@@ -53,23 +53,43 @@ export function detectAgentTarget(appHint, windowTitle) {
   return null;
 }
 
+export const AGENT_EFFORT_ADDENDUM = '\n\nThe speaker is prompting an AI agent. In the same JSON object, also include "effort" set to one of: "ultra_fast", "low", "medium", "high", "extra_high", or "ultra" based on task difficulty and urgency (use "" for trivial acknowledgements).';
+
+const EFFORT_LABELS = new Map([
+  ["ultra_fast", "Effort Ultra Fast"],
+  ["ultra-fast", "Effort Ultra Fast"],
+  ["ultra fast", "Effort Ultra Fast"],
+  ["ultrafast", "Effort Ultra Fast"],
+  ["low", "Effort Low"],
+  ["medium", "Effort Medium"],
+  ["high", "Effort High"],
+  ["extra_high", "Effort Extra High"],
+  ["extra-high", "Effort Extra High"],
+  ["extra high", "Effort Extra High"],
+  ["extrahigh", "Effort Extra High"],
+  ["xhigh", "Effort Extra High"],
+  ["ultra", "Effort Ultra"],
+]);
+
+/** Normalize an LLM-emitted effort enum into the capsule's concise English label. */
+export function formatEffortLabel(value) {
+  const key = String(value ?? "").trim().toLowerCase().replace(/^effort\s+/u, "");
+  return EFFORT_LABELS.get(key) ?? null;
+}
+
 /**
  * Recommend a concise English effort hint for an AI agent prompt.
- * Returns null when the destination is not an agent tool or the utterance is a trivial ack.
- *
- * Possible outputs:
- *   "Effort · Ultra Fast"
- *   "Effort · Low"
- *   "Effort · Medium"
- *   "Effort · High"
- *   "Effort · Extra High"
- *   "Effort · Ultra"
+ * Prefers the primary LLM's semantic `modelEffort` when present; otherwise falls back
+ * to the 0ms heuristic (used for minimal/localDirect/on-device paths).
  */
-export function recommendEffortHint(text, { appHint = "", windowTitle = "", tier = "full" } = {}) {
+export function recommendEffortHint(text, { appHint = "", windowTitle = "", tier = "full", modelEffort = "" } = {}) {
   const agent = detectAgentTarget(appHint, windowTitle);
   if (!agent) return null;
   const cleaned = String(text ?? "").trim();
   if (!cleaned || TRIVIAL_ACK.test(cleaned)) return null;
+
+  const llmLabel = formatEffortLabel(modelEffort);
+  if (llmLabel) return llmLabel;
 
   const units = shortDictationUnits(cleaned);
   // Only trigger on full/minimal (or brief) when substantial or actionable
@@ -108,11 +128,11 @@ export function recommendEffortHint(text, { appHint = "", windowTitle = "", tier
 
   // Ultra Fast: urgent low-difficulty ask
   if (urgent && score <= 1) {
-    return "Effort · Ultra Fast";
+    return "Effort Ultra Fast";
   }
-  if (score <= 1) return "Effort · Low";
-  if (score <= 3) return "Effort · Medium";
-  if (score <= 6) return "Effort · High";
-  if (score <= 8 || (ultraHits === 0 && units < 180)) return "Effort · Extra High";
-  return "Effort · Ultra";
+  if (score <= 1) return "Effort Low";
+  if (score <= 3) return "Effort Medium";
+  if (score <= 6) return "Effort High";
+  if (score <= 8 || (ultraHits === 0 && units < 180)) return "Effort Extra High";
+  return "Effort Ultra";
 }

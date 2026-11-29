@@ -93,7 +93,8 @@ export function parsePolishOutput(raw, { source, allowParagraphs = false } = {})
       if (typeof prose === "string") {
         const text = transcriptOnly(prose, source);
         if (text.length === 0) return { ok: false, text: "", reason, mode: "json", failure: "empty-text" };
-        return { ok: true, text, reason, mode: "json", ...learned(parsed) };
+        const effort = typeof parsed.effort === "string" ? parsed.effort.trim() : "";
+        return { ok: true, text, reason, mode: "json", ...learned(parsed), ...(effort ? { effort } : {}) };
       }
       // An object without a text field is not insertable.
       return { ok: false, text: "", reason, mode: "json", failure: "no-text-field" };

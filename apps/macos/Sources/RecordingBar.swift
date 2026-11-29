@@ -398,6 +398,11 @@ final class PillView: NSView {
     }
     /// Font of the result line.
     static let resultFont = InterfaceTypography.localizedAppKit(14, weight: .medium)
+    /// Serif font for the ending effort recommendation label (matches cleanupSubtitleFont).
+    static let effortFont = NSFont(name: "BigCaslon-Medium", size: 14)
+        ?? NSFont(name: "Georgia", size: 13)
+        ?? NSFont(name: "Times New Roman", size: 13)
+        ?? resultFont
     private static let dictationTitleSize: CGFloat = 21
     private static let recognitionTitleScale = 18 / dictationTitleSize
     private static let stackedDictationTitleScale = 15 / dictationTitleSize
@@ -483,7 +488,7 @@ final class PillView: NSView {
             if model.warning { return 70 }
             if model.isEffortHint {
                 let text = model.resultText as NSString
-                let width = text.size(withAttributes: [.font: resultFont]).width
+                let width = text.size(withAttributes: [.font: effortFont]).width
                 return min(240, max(120, ceil(width) + 46))
             }
             let text = (model.resultText.isEmpty ? L10n.text("（无内容）") : model.resultText) as NSString
@@ -975,7 +980,7 @@ final class PillView: NSView {
         else if model.warning { text = L10n.text("错误") }
         else { text = model.resultText.isEmpty ? L10n.text("（无内容）") : model.resultText }
         drawText(text, x: model.warning ? 31 : 34, centerY: rowY, width: bounds.width - (model.warning ? 37 : 46),
-                 font: PillView.resultFont,
+                 font: model.isEffortHint ? PillView.effortFont : PillView.resultFont,
                  color: PillView.ink)
     }
 

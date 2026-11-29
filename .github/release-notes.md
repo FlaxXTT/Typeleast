@@ -3,15 +3,13 @@ TypeLeast：按一下，说话。再按一下，文字写到光标处。
 ## 本次更新 / What is new
 
 <!-- typeleast-update:zh -->
-- 升级 0ms 确定性路由：补齐口语隐式自纠识别，消除「就算了吧」「第一次…最后结果」「方案不对」等关键词假阳性，并自动升档紧凑多点列举短句。
-- 新增 5 维清洁度「极简短句 0 元本地直出」（支持 15–25 字干净单句免调云端 0ms 输出），云端主模型未配置小模型时合并 `brief` 至统一自适应精排。
-- 新增 Agent 工具 Effort 轻提示：在 Antigravity、OpenCode、Claude Code、ChatGPT、Codex、Cursor 等 AI 工具中听写结束时，在语音胶囊末尾以简短英文提示推荐强度（如 `Effort · High`、`Effort · Ultra Fast`）。
+- 升级 Agent 工具 Effort 推荐为「主模型语义 + 启发式兜底」混合模式：`full` 档在 Agent 窗口内由主整理模型在同一次 JSON 中直接评估任务难度与紧迫性，短句与本地直出仍走 0ms 启发式。
+- 调整语音胶囊末尾 Effort 轻提示样式：采用有衬线字体（`BigCaslon-Medium`），去掉中间点符号，展示为 `Effort Low` / `Effort High` / `Effort Ultra Fast` 等纯英文短标签。
 <!-- /typeleast-update -->
 
 <!-- typeleast-update:en -->
-- Upgraded 0ms deterministic routing: added spoken implicit self-correction detection, eliminated idiomatic/evaluative false positives, and escalated compact multi-item list utterances.
-- Added 5-signal cleanliness gating for zero-cost local direct output on clean short sentences (up to 25 units) and unified cloud primary `brief` traffic into adaptive full cleanup when no small model is configured.
-- Added concise English Effort hints (`Effort · Ultra Fast` through `Effort · Ultra`) at the end of the voice capsule when dictating into AI agent tools such as Antigravity, OpenCode, Claude Code, ChatGPT, Codex, and Cursor.
+- Upgraded Agent Effort recommendations to a hybrid mode: full-tier dictations in AI agent apps now obtain semantic effort ratings directly inside the same cleanup JSON call, while short/local-direct utterances keep 0ms heuristics.
+- Refined the ending voice capsule Effort badge typography to serif (`BigCaslon-Medium`) without middle dots (e.g. `Effort Low`, `Effort High`, `Effort Ultra Fast`).
 <!-- /typeleast-update -->
 
 ## 安装 / Installation

@@ -2,6 +2,11 @@
 
 每个版本的安装包都在 [Releases](https://github.com/FlaxXTT/Typeleast/releases) 页面。
 
+## 2.1.30（2026-11-29）
+
+- 升级 Agent 工具 Effort 推荐为「主模型语义 + 启发式兜底」混合模式：在 Agent 窗口进入 `full` 档时，由主整理模型在同一次 JSON 响应中直接输出 `effort` 强度判断，短句与本地直出仍走 0ms 启发式。
+- 调整语音胶囊末尾 Effort 提示样式：改用有衬线字体（`BigCaslon-Medium`）并去掉中间点分隔符，展示更简洁的 `Effort Low` / `Effort Medium` / `Effort High` / `Effort Extra High` / `Effort Ultra` / `Effort Ultra Fast`。
+
 ## 2.1.29（2026-11-29）
 
 - 升级 0ms 确定性路由：补齐口语隐式自纠识别（如「呃不是」「哦三楼」「等一下」「换成」「我是说」），消除「就算了吧」「第一次…最后结果」「方案不对」等关键词假阳性，并自动升档紧凑多点列举短句。

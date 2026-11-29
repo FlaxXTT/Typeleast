@@ -482,6 +482,7 @@ export class VoicePolishService {
         appHint: request.appHint,
         windowTitle: request.fieldContext?.windowTitle,
         tier: request._cleanupTier ?? "full",
+        modelEffort: result.effort,
       });
       if (effortHint) result.effortHint = effortHint;
     }
