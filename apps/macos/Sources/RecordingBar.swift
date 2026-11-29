@@ -398,10 +398,10 @@ final class PillView: NSView {
     }
     /// Font of the result line.
     static let resultFont = InterfaceTypography.localizedAppKit(14, weight: .medium)
-    /// Serif font for the ending effort recommendation label (matches cleanupSubtitleFont).
-    static let effortFont = NSFont(name: "BigCaslon-Medium", size: 14)
-        ?? NSFont(name: "Georgia", size: 13)
-        ?? NSFont(name: "Times New Roman", size: 13)
+    /// Serif font for the ending effort recommendation label (compact, matches cleanupSubtitleFont).
+    static let effortFont = NSFont(name: "BigCaslon-Medium", size: 12)
+        ?? NSFont(name: "Georgia", size: 11.5)
+        ?? NSFont(name: "Times New Roman", size: 11.5)
         ?? resultFont
     private static let dictationTitleSize: CGFloat = 21
     private static let recognitionTitleScale = 18 / dictationTitleSize
@@ -489,7 +489,7 @@ final class PillView: NSView {
             if model.isEffortHint {
                 let text = model.resultText as NSString
                 let width = text.size(withAttributes: [.font: effortFont]).width
-                return min(240, max(120, ceil(width) + 46))
+                return min(180, max(68, ceil(width) + 30))
             }
             let text = (model.resultText.isEmpty ? L10n.text("（无内容）") : model.resultText) as NSString
             let width = text.size(withAttributes: [.font: resultFont]).width
@@ -940,23 +940,18 @@ final class PillView: NSView {
                                    end: CGPoint(x: x + 16, y: bounds.midY), options: [])
     }
 
-    private func drawEffortGlyph(at centre: NSPoint, color: NSColor) {
-        let bolt = NSBezierPath()
-        bolt.move(to: NSPoint(x: centre.x + 0.8, y: centre.y + 4.4))
-        bolt.line(to: NSPoint(x: centre.x - 3.0, y: centre.y - 0.3))
-        bolt.line(to: NSPoint(x: centre.x + 0.2, y: centre.y - 0.3))
-        bolt.line(to: NSPoint(x: centre.x - 0.8, y: centre.y - 4.4))
-        bolt.line(to: NSPoint(x: centre.x + 3.0, y: centre.y + 0.3))
-        bolt.line(to: NSPoint(x: centre.x - 0.2, y: centre.y + 0.3))
-        bolt.close()
-        color.setFill()
-        bolt.fill()
-    }
-
     private func drawResult() {
         let rowY = bounds.midY
-        let effortTint = NSColor(calibratedRed: 0.48, green: 0.75, blue: 1.0, alpha: 1.0)
-        let tint = model.warning ? VoiceBarPalette.warning : (model.isEffortHint ? effortTint : VoiceBarPalette.ink)
+        if model.isEffortHint {
+            let label = model.resultText
+            let textWidth = ceil((label as NSString).size(withAttributes: [.font: PillView.effortFont]).width)
+            let x = max(12, (bounds.width - textWidth) / 2)
+            drawText(label, x: x, centerY: rowY, width: bounds.width - 24,
+                     font: PillView.effortFont,
+                     color: PillView.ink)
+            return
+        }
+        let tint = model.warning ? VoiceBarPalette.warning : VoiceBarPalette.ink
         let centre = NSPoint(x: 18, y: rowY)
         tint.withAlphaComponent(0.22).setFill()
         NSBezierPath(ovalIn: NSRect(x: centre.x - 8, y: centre.y - 8, width: 16, height: 16)).fill()
@@ -970,8 +965,6 @@ final class PillView: NSView {
             stem.lineCapStyle = .round
             stem.stroke()
             NSBezierPath(ovalIn: NSRect(x: centre.x - 1, y: centre.y - 4, width: 2, height: 2)).fill()
-        } else if model.isEffortHint {
-            drawEffortGlyph(at: centre, color: tint)
         } else {
             drawCheck(at: centre, color: tint)
         }
@@ -980,7 +973,7 @@ final class PillView: NSView {
         else if model.warning { text = L10n.text("错误") }
         else { text = model.resultText.isEmpty ? L10n.text("（无内容）") : model.resultText }
         drawText(text, x: model.warning ? 31 : 34, centerY: rowY, width: bounds.width - (model.warning ? 37 : 46),
-                 font: model.isEffortHint ? PillView.effortFont : PillView.resultFont,
+                 font: PillView.resultFont,
                  color: PillView.ink)
     }
 

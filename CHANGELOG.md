@@ -2,6 +2,11 @@
 
 每个版本的安装包都在 [Releases](https://github.com/FlaxXTT/Typeleast/releases) 页面。
 
+## 2.1.31（2026-11-29）
+
+- 语音胶囊末尾 Effort 提示改为按各家 AI 工具原生档位精准映射并去掉 `Effort` 前缀（例如 ChatGPT/Codex 用 `Ultra Fast / Low / Medium / High / Extra High / Ultra`，Claude Code 用 `Low / Default / High / Xhigh / Max`，Antigravity/Gemini 用 `Minimal / Low / Medium / High / Extra High`，OpenCode 用 `Minimal / Low / Medium / High / Xhigh / Max`，Cursor 等编辑器用 `Low / Default / High / Extra High / Max`）。
+- 胶囊样式进一步极简化：移除左侧闪电图标，纯文字居中展示，并将有衬线字号调小至 12pt（`BigCaslon-Medium`）。
+
 ## 2.1.30（2026-11-29）
 
 - 升级 Agent 工具 Effort 推荐为「主模型语义 + 启发式兜底」混合模式：在 Agent 窗口进入 `full` 档时，由主整理模型在同一次 JSON 响应中直接输出 `effort` 强度判断，短句与本地直出仍走 0ms 启发式。

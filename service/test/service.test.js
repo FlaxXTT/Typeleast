@@ -1045,45 +1045,55 @@ test("recommendEffortHint detects agent tools and recommends concise English eff
   assert.equal(recommendEffortHint("帮我重构整个认证架构并排查并发竞态", { appHint: "com.tencent.xinWeChat", tier: "full" }), null);
   assert.equal(recommendEffortHint("好的", { appHint: "com.google.antigravity", tier: "minimal" }), null);
 
-  // Effort tiers by urgency and difficulty
+  // Per-vendor native effort labels (no "Effort" prefix)
   assert.equal(
     recommendEffortHint("赶紧帮我改个名字，把按钮文案改一下", { appHint: "com.openai.chat", tier: "minimal" }),
-    "Effort Ultra Fast",
+    "Ultra Fast",
+  );
+  assert.equal(
+    recommendEffortHint("赶紧帮我改个名字，把按钮文案改一下", { appHint: "com.google.antigravity", tier: "minimal" }),
+    "Minimal",
   );
   assert.equal(
     recommendEffortHint("帮我解释一下这个配置项的作用", { appHint: "com.antigravity.app", tier: "minimal" }),
-    "Effort Low",
+    "Low",
   );
   assert.equal(
     recommendEffortHint("帮我给登录表单新增邮箱格式校验逻辑，并补上对应的单元测试，确保边界输入也能正确报错。", {
       appHint: "com.googlecode.iterm2", windowTitle: "Claude Code", tier: "full",
     }),
-    "Effort Medium",
+    "Default",
   );
   assert.equal(
     recommendEffortHint("帮我重构一下路由模块并排查刚才出现的性能问题，保证现有测试全部通过。", {
       appHint: "com.googlecode.iterm2", windowTitle: "OpenCode", tier: "full",
     }),
-    "Effort High",
+    "High",
   );
   assert.equal(
     recommendEffortHint("排查一下这个服务在高并发下的内存泄漏和竞态问题，重构连接池的状态机，并优化数据库查询索引。", {
       appHint: "com.googlecode.iterm2", windowTitle: "OpenCode", tier: "full",
     }),
-    "Effort Extra High",
+    "Xhigh",
   );
   assert.equal(
     recommendEffortHint("请做一次全面审计和彻底重构，从零设计这套分布式权限鉴权与加密签名架构，系统性排查并发死锁与跨模块状态机竞态，给出完整设计方案、迁移脚本、性能基准对比和回归测试，不要停直到完全解决所有安全与性能瓶颈。" + "我们需要覆盖所有边缘场景并验证数据一致性。".repeat(8), {
-      appHint: "com.google.antigravity", tier: "full",
+      appHint: "com.openai.chat", tier: "full",
     }),
-    "Effort Ultra",
+    "Ultra",
   );
-  // LLM-supplied effort overrides heuristic when valid
+  assert.equal(
+    recommendEffortHint("请做一次全面审计和彻底重构，从零设计这套分布式权限鉴权与加密签名架构，系统性排查并发死锁与跨模块状态机竞态，给出完整设计方案、迁移脚本、性能基准对比和回归测试，不要停直到完全解决所有安全与性能瓶颈。" + "我们需要覆盖所有边缘场景并验证数据一致性。".repeat(8), {
+      appHint: "com.googlecode.iterm2", windowTitle: "Claude Code", tier: "full",
+    }),
+    "Max",
+  );
+  // LLM-supplied effort overrides heuristic when valid and maps to target tool's native tier
   assert.equal(
     recommendEffortHint("帮我解释一下这个配置项的作用", {
       appHint: "com.google.antigravity", tier: "full", modelEffort: "extra_high",
     }),
-    "Effort Extra High",
+    "Extra High",
   );
 });
 
@@ -1098,7 +1108,7 @@ test("full-tier dictation in an agent tool requests and uses LLM effort in the s
   });
   assert.equal(agentModel.calls.length, 1);
   assert.match(agentModel.calls[0].body.messages[0].content, /also include "effort"/);
-  assert.equal(agentRes.effortHint, "Effort High");
+  assert.equal(agentRes.effortHint, "High");
 
   const chatModel = fakeModel(JSON.stringify({ text: promptText }));
   const chatRes = await makeService({ model: chatModel }).polish({

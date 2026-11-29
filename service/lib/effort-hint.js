@@ -55,30 +55,65 @@ export function detectAgentTarget(appHint, windowTitle) {
 
 export const AGENT_EFFORT_ADDENDUM = '\n\nThe speaker is prompting an AI agent. In the same JSON object, also include "effort" set to one of: "ultra_fast", "low", "medium", "high", "extra_high", or "ultra" based on task difficulty and urgency (use "" for trivial acknowledgements).';
 
-const EFFORT_LABELS = new Map([
-  ["ultra_fast", "Effort Ultra Fast"],
-  ["ultra-fast", "Effort Ultra Fast"],
-  ["ultra fast", "Effort Ultra Fast"],
-  ["ultrafast", "Effort Ultra Fast"],
-  ["low", "Effort Low"],
-  ["medium", "Effort Medium"],
-  ["high", "Effort High"],
-  ["extra_high", "Effort Extra High"],
-  ["extra-high", "Effort Extra High"],
-  ["extra high", "Effort Extra High"],
-  ["extrahigh", "Effort Extra High"],
-  ["xhigh", "Effort Extra High"],
-  ["ultra", "Effort Ultra"],
+const EFFORT_KEYS = new Map([
+  ["ultra_fast", "ultra_fast"],
+  ["ultra-fast", "ultra_fast"],
+  ["ultra fast", "ultra_fast"],
+  ["ultrafast", "ultra_fast"],
+  ["minimal", "ultra_fast"],
+  ["low", "low"],
+  ["default", "medium"],
+  ["auto", "medium"],
+  ["medium", "medium"],
+  ["high", "high"],
+  ["extra_high", "extra_high"],
+  ["extra-high", "extra_high"],
+  ["extra high", "extra_high"],
+  ["extrahigh", "extra_high"],
+  ["xhigh", "extra_high"],
+  ["max", "ultra"],
+  ["ultra", "ultra"],
 ]);
 
-/** Normalize an LLM-emitted effort enum into the capsule's concise English label. */
-export function formatEffortLabel(value) {
-  const key = String(value ?? "").trim().toLowerCase().replace(/^effort\s+/u, "");
-  return EFFORT_LABELS.get(key) ?? null;
+/**
+ * Native effort tier names per AI agent tool / vendor (without an "Effort" prefix).
+ * Canonical levels: ultra_fast | low | medium | high | extra_high | ultra.
+ */
+const AGENT_EFFORT_PALETTES = {
+  // OpenAI ChatGPT / Codex
+  chatgpt:     { ultra_fast: "Ultra Fast", low: "Low", medium: "Medium",  high: "High", extra_high: "Extra High", ultra: "Ultra" },
+  codex:       { ultra_fast: "Ultra Fast", low: "Low", medium: "Medium",  high: "High", extra_high: "Extra High", ultra: "Ultra" },
+  // Anthropic Claude Code / Claude
+  "claude-code": { ultra_fast: "Low",      low: "Low", medium: "Default", high: "High", extra_high: "Xhigh",      ultra: "Max" },
+  claude:      { ultra_fast: "Low",        low: "Low", medium: "Default", high: "High", extra_high: "Xhigh",      ultra: "Max" },
+  // Google Antigravity / Gemini
+  antigravity: { ultra_fast: "Minimal",    low: "Low", medium: "Medium",  high: "High", extra_high: "Extra High", ultra: "Extra High" },
+  gemini:      { ultra_fast: "Minimal",    low: "Low", medium: "Medium",  high: "High", extra_high: "Extra High", ultra: "Extra High" },
+  // OpenCode model variants
+  opencode:    { ultra_fast: "Minimal",    low: "Low", medium: "Medium",  high: "High", extra_high: "Xhigh",      ultra: "Max" },
+  // Editor agents (Cursor / Windsurf / Zed / Copilot)
+  cursor:      { ultra_fast: "Low",        low: "Low", medium: "Default", high: "High", extra_high: "Extra High", ultra: "Max" },
+  windsurf:    { ultra_fast: "Low",        low: "Low", medium: "Default", high: "High", extra_high: "Extra High", ultra: "Max" },
+  zed:         { ultra_fast: "Low",        low: "Low", medium: "Default", high: "High", extra_high: "Extra High", ultra: "Max" },
+  copilot:     { ultra_fast: "Low",        low: "Low", medium: "Default", high: "High", extra_high: "Extra High", ultra: "Max" },
+  // DeepSeek
+  deepseek:    { ultra_fast: "Low",        low: "Low", medium: "Default", high: "High", extra_high: "High",       ultra: "High" },
+};
+
+const DEFAULT_EFFORT_PALETTE = {
+  ultra_fast: "Ultra Fast", low: "Low", medium: "Default", high: "High", extra_high: "Extra High", ultra: "Ultra",
+};
+
+/** Normalize a canonical or LLM-emitted effort enum into the target tool's native label. */
+export function formatEffortLabel(value, agentId = "") {
+  const key = EFFORT_KEYS.get(String(value ?? "").trim().toLowerCase().replace(/^effort\s+/u, ""));
+  if (!key) return null;
+  const palette = AGENT_EFFORT_PALETTES[agentId] ?? DEFAULT_EFFORT_PALETTE;
+  return palette[key] ?? null;
 }
 
 /**
- * Recommend a concise English effort hint for an AI agent prompt.
+ * Recommend a concise native English effort label for an AI agent prompt.
  * Prefers the primary LLM's semantic `modelEffort` when present; otherwise falls back
  * to the 0ms heuristic (used for minimal/localDirect/on-device paths).
  */
@@ -88,7 +123,7 @@ export function recommendEffortHint(text, { appHint = "", windowTitle = "", tier
   const cleaned = String(text ?? "").trim();
   if (!cleaned || TRIVIAL_ACK.test(cleaned)) return null;
 
-  const llmLabel = formatEffortLabel(modelEffort);
+  const llmLabel = formatEffortLabel(modelEffort, agent.id);
   if (llmLabel) return llmLabel;
 
   const units = shortDictationUnits(cleaned);
@@ -126,13 +161,12 @@ export function recommendEffortHint(text, { appHint = "", windowTitle = "", tier
     score -= 2;
   }
 
-  // Ultra Fast: urgent low-difficulty ask
-  if (urgent && score <= 1) {
-    return "Effort Ultra Fast";
-  }
-  if (score <= 1) return "Effort Low";
-  if (score <= 3) return "Effort Medium";
-  if (score <= 6) return "Effort High";
-  if (score <= 8 || (ultraHits === 0 && units < 180)) return "Effort Extra High";
-  return "Effort Ultra";
+  let level;
+  if (urgent && score <= 1) level = "ultra_fast";
+  else if (score <= 1) level = "low";
+  else if (score <= 3) level = "medium";
+  else if (score <= 6) level = "high";
+  else if (score <= 8 || (ultraHits === 0 && units < 180)) level = "extra_high";
+  else level = "ultra";
+  return formatEffortLabel(level, agent.id);
 }

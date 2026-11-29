@@ -3,13 +3,13 @@ TypeLeast：按一下，说话。再按一下，文字写到光标处。
 ## 本次更新 / What is new
 
 <!-- typeleast-update:zh -->
-- 升级 Agent 工具 Effort 推荐为「主模型语义 + 启发式兜底」混合模式：`full` 档在 Agent 窗口内由主整理模型在同一次 JSON 中直接评估任务难度与紧迫性，短句与本地直出仍走 0ms 启发式。
-- 调整语音胶囊末尾 Effort 轻提示样式：采用有衬线字体（`BigCaslon-Medium`），去掉中间点符号，展示为 `Effort Low` / `Effort High` / `Effort Ultra Fast` 等纯英文短标签。
+- 语音胶囊末尾推荐强度改为按各家 AI 工具原生档位直接显示（去掉 `Effort` 前缀），如 ChatGPT/Codex（`Ultra Fast / Low / Medium / High / Extra High / Ultra`）、Claude Code（`Low / Default / High / Xhigh / Max`）、Antigravity/Gemini（`Minimal / Low / Medium / High / Extra High`）、OpenCode（`Minimal / Low / Medium / High / Xhigh / Max`）及 Cursor（`Low / Default / High / Extra High / Max`）。
+- 移除胶囊左侧闪电图标，改为纯文字居中排布，并将有衬线字体调小至 12pt，更克制耐看。
 <!-- /typeleast-update -->
 
 <!-- typeleast-update:en -->
-- Upgraded Agent Effort recommendations to a hybrid mode: full-tier dictations in AI agent apps now obtain semantic effort ratings directly inside the same cleanup JSON call, while short/local-direct utterances keep 0ms heuristics.
-- Refined the ending voice capsule Effort badge typography to serif (`BigCaslon-Medium`) without middle dots (e.g. `Effort Low`, `Effort High`, `Effort Ultra Fast`).
+- Mapped ending capsule effort recommendations directly to each AI tool's native tier names without the "Effort" prefix (e.g. `Default`, `Minimal`, `Low`, `Medium`, `High`, `Xhigh`, `Extra High`, `Max`, `Ultra`, `Ultra Fast`).
+- Removed the lightning icon in the ending effort capsule and refined the centered serif label to a slightly smaller 12pt size.
 <!-- /typeleast-update -->
 
 ## 安装 / Installation
