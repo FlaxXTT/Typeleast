@@ -11,9 +11,13 @@
  *
  * @module typeleast-service/openai-compat
  */
+import { execFile } from "node:child_process";
 import { createDeadline, ModelCallError } from "./llm.js";
 
 /** Longest accepted key, model id and base URL. */
+const APPLE_BASE_URL = "http://127.0.0.1/typeleast-apple-intelligence";
+export const isAppleIntelligence = (route) => route?.baseURL === APPLE_BASE_URL;
+
 const LIMITS = { apiKey: 512, model: 200, baseURL: 300 };
 
 /**
@@ -32,6 +36,7 @@ export function normalizeRoute(value) {
   const model = typeof value.model === "string" ? value.model.trim() : "";
   const apiKey = typeof value.apiKey === "string" ? value.apiKey.trim() : "";
   if (!baseURL || !model || baseURL.length > LIMITS.baseURL || model.length > LIMITS.model || apiKey.length > LIMITS.apiKey) return null;
+  if (baseURL === APPLE_BASE_URL && (model !== "apple-intelligence" || apiKey)) return null;
   let url;
   try {
     url = new URL(baseURL);
@@ -87,6 +92,26 @@ function thinkingFields(control, mode, effort) {
 }
 
 function postCompletion(route, body, signal, fetchImpl) {
+  if (isAppleIntelligence(route)) {
+    const executable = process.env.TYPELEAST_APPLE_INTELLIGENCE_WORKER;
+    if (process.platform !== "darwin" || !executable) {
+      throw new ModelCallError("error", "Apple Intelligence unavailable", { code: "APPLE_INTELLIGENCE_UNAVAILABLE" });
+    }
+    return new Promise((resolve, reject) => {
+      const worker = execFile(executable, ["--apple-intelligence-worker"], { signal, maxBuffer: 256 * 1024 }, (error, stdout) => {
+        if (error) {
+          const unavailable = error.code === 3 || error.code === "ENOENT";
+          reject(new ModelCallError("error", "Apple Intelligence could not complete the request", {
+            code: unavailable ? "APPLE_INTELLIGENCE_UNAVAILABLE" : "APPLE_INTELLIGENCE_GENERATION_FAILED",
+          }));
+          return;
+        }
+        resolve(new Response(JSON.stringify({ choices: [{ message: { content: stdout.trim() }, finish_reason: "stop" }] })));
+      });
+      worker.stdin.on("error", () => {});
+      worker.stdin.end(JSON.stringify(body));
+    });
+  }
   return fetchImpl(`${route.baseURL}/chat/completions`, {
     method: "POST",
     redirect: "error",
@@ -212,7 +237,7 @@ async function contextLimit(response) {
 
 /** A label for history and /health that identifies the route without the key. */
 export function routeLabel(route) {
-  return `custom:${route.host}`;
+  return isAppleIntelligence(route) ? "apple-intelligence" : `custom:${route.host}`;
 }
 
 /**

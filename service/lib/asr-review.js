@@ -1,6 +1,14 @@
-/** Detect an unusually long repeated ASR loop without changing the transcript. */
+/** Detect an unusually long repeated ASR or greedy-decoding loop without changing the transcript. */
 export function hasRepetitionLoop(text) {
-  const units = Array.from(String(text ?? '').normalize('NFKC').replace(/\s/gu, ''));
+  const raw = String(text ?? '').normalize('NFKC');
+  // Catch line-level greedy decoding loops (3+ identical substantive lines in a row).
+  const lines = raw.split(/\r?\n/u).map(l => l.trim()).filter(l => l.length >= 10);
+  let sameLineRun = 1;
+  for (let i = 1; i < lines.length; i += 1) {
+    sameLineRun = lines[i] === lines[i - 1] ? sameLineRun + 1 : 1;
+    if (sameLineRun >= 3) return true;
+  }
+  const units = Array.from(raw.replace(/\s/gu, ''));
   if (units.length < 64) return false;
   // Periods up to eight cover character and short-token loops. A match is only
   // a reason to review, not proof the user did not intentionally repeat it.

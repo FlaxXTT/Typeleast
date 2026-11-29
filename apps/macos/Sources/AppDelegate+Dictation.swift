@@ -12,15 +12,30 @@ enum TranslationShortcutAction: Equatable {
 
 // UI and hotkey entry points remain stable; the controller owns the recording lifecycle.
 extension AppDelegate {
+    var cloudCleanupNeedsCredentials: Bool {
+        LLMPreset.find(settings.llmPresetID).needsKey && !settings.llmModel.isEmpty
+            && LLMPreset.isAllowedBaseURL(settings.llmBaseURL)
+    }
+
+    var dictationNeedsCredentials: Bool {
+        settings.onlineASRProvider != .local || settings.historyRetention != .never
+            || (settings.dictationCleanupEnabled && cloudCleanupNeedsCredentials)
+    }
+
     func toggleDictation() {
         if onboarding.handleShortcut(.dictation) { return }
         guard !settings.needsPractice else { showOnboarding(); return }
-        dictation.toggleDictation()
+        afterCredentialUnlockIfNeeded(phase == .idle && dictationNeedsCredentials) { [weak self] in
+            self?.dictation.toggleDictation()
+        }
     }
     func toggleDictation(translateTo: String?) {
         guard !onboarding.isKeyWindow else { return }
         guard !settings.needsPractice else { showOnboarding(); return }
-        dictation.toggleDictation(translateTo: translateTo)
+        let needsCredentials = settings.onlineASRProvider != .local || cloudCleanupNeedsCredentials
+        afterCredentialUnlockIfNeeded(phase == .idle && needsCredentials) { [weak self] in
+            self?.dictation.toggleDictation(translateTo: translateTo)
+        }
     }
     func stopRecording(auto: Bool = false) { dictation.stopRecording(auto: auto) }
     func cancelDictation() { if onboarding.isKeyWindow { onboarding.practice.cancel() } else { dictation.cancelDictation() } }

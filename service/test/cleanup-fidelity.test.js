@@ -57,7 +57,7 @@ test('all dictation tiers ask the model to preserve questions and retain returne
     assert.equal(calls.length, 1);
     const system = calls[0].messages[0].content;
     assert.match(system, expectedTier);
-    assert.match(system, /keep direct and rhetorical questions as questions/iu);
+    assert.match(system, /keep (?:direct and rhetorical questions as questions|each direct or rhetorical question as a question)/iu);
     assert.match(system, /restore a missing question mark/iu);
     assert.equal(result.text, expected);
   }

@@ -2380,7 +2380,7 @@ do {
         }
         return dictation.phase == .idle
     }
-    let serviceFailure = Task<String, Error> { throw OnlineASR.Failure.rejected("55000000") }
+    let serviceFailure = Task<OnlineASRTranscript, Error> { throw OnlineASR.Failure.rejected("55000000") }
     dictation.sendToServer(audioURL: audio, appBundleId: "fixture.editor", language: "auto",
                            strength: "prompt", keepAudioPath: audio.path, seconds: 48, field: nil,
                            insert: false, liveDoubao: serviceFailure)

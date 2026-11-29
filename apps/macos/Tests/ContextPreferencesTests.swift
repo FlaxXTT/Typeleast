@@ -15,6 +15,31 @@ func contextPreferencesTests() {
     defaults.set("prompt", forKey: "voice.strength")
     check("existing installation is never forced through new tutorial", !Settings(defaults: defaults).needsPractice)
 
+    let sceneDirectory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: sceneDirectory) }
+    let sceneSettings = Settings(defaults: defaults, promptDirectory: sceneDirectory)
+    checkEq("missing ASR scene preference preserves the custom file behavior", sceneSettings.doubaoASRScene, .custom)
+    checkEq("an empty custom scene sends no context", sceneSettings.doubaoASRContext, "")
+    do {
+        let url = try sceneSettings.preparePrompt(.doubaoASRContext)
+        let custom = "技术讨论，可能混用中文和英文。"
+        try custom.write(to: url, atomically: true, encoding: .utf8)
+        checkEq("the editable ASR scene is read on demand", sceneSettings.doubaoASRContext, custom)
+        for preset in [DoubaoASRScene.software, .research, .meeting] {
+            sceneSettings.doubaoASRScene = preset
+            checkEq("the selected ASR preset supplies its own context", sceneSettings.doubaoASRContext, preset.context)
+            check("the ASR preset is nonempty", !sceneSettings.doubaoASRContext.isEmpty)
+        }
+        sceneSettings.doubaoASRScene = .off
+        checkEq("turning off the scene omits context", sceneSettings.doubaoASRContext, "")
+        let reopenedScene = Settings(defaults: defaults, promptDirectory: sceneDirectory)
+        checkEq("ASR scene selection persists across launches", reopenedScene.doubaoASRScene, .off)
+        reopenedScene.doubaoASRScene = .custom
+        checkEq("switching away and back preserves custom ASR context", reopenedScene.doubaoASRContext, custom)
+    } catch {
+        check("write and reload ASR scene settings", false)
+    }
+
     settings.translateTarget = "ja"
     checkEq("selection translation follows the shortcut language by default", settings.preferredSelectionTranslateTarget, "ja")
     settings.selectionTranslateTarget = "fr"

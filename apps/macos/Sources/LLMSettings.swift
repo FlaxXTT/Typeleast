@@ -35,6 +35,8 @@ struct LLMPreset: Identifiable, Equatable {
                   modelHint: "deepseek/deepseek-chat", needsKey: true, keyPage: "https://openrouter.ai/keys"),
         LLMPreset(id: "openai", name: "OpenAI", baseURL: "https://api.openai.com/v1",
                   modelHint: "gpt-4o-mini", needsKey: true, keyPage: "https://platform.openai.com/api-keys"),
+        LLMPreset(id: AppleIntelligence.presetID, name: "Apple Intelligence",
+                  baseURL: AppleIntelligence.endpoint, modelHint: AppleIntelligence.modelID, needsKey: false, keyPage: ""),
         LLMPreset(id: "ollama", name: L10n.text("本机 Ollama"), baseURL: "http://127.0.0.1:11434/v1",
                   modelHint: "qwen2.5:7b", needsKey: false, keyPage: "https://ollama.com"),
         LLMPreset(id: "custom", name: L10n.text("自定义（OpenAI 兼容）"), baseURL: "",
@@ -382,12 +384,12 @@ extension Settings {
 
     /// Base URL and model are remembered per preset, so switching back keeps them.
     var llmBaseURL: String {
-        get { UserDefaults.standard.string(forKey: "llm.baseURL." + llmPresetID) ?? LLMPreset.find(llmPresetID).baseURL }
+        get { llmPresetID == AppleIntelligence.presetID ? AppleIntelligence.endpoint : UserDefaults.standard.string(forKey: "llm.baseURL." + llmPresetID) ?? LLMPreset.find(llmPresetID).baseURL }
         set { UserDefaults.standard.set(newValue.trimmingCharacters(in: .whitespaces), forKey: "llm.baseURL." + llmPresetID); notifyChanged() }
     }
 
     var llmModel: String {
-        get { UserDefaults.standard.string(forKey: "llm.model." + llmPresetID) ?? "" }
+        get { llmPresetID == AppleIntelligence.presetID ? AppleIntelligence.modelID : UserDefaults.standard.string(forKey: "llm.model." + llmPresetID) ?? "" }
         set { UserDefaults.standard.set(newValue.trimmingCharacters(in: .whitespaces), forKey: "llm.model." + llmPresetID); notifyChanged() }
     }
 
@@ -459,6 +461,7 @@ extension Settings {
     }
 
     func savedLLMRoute(presetID: String, model: String) -> LLMRoute? {
+        if presetID == AppleIntelligence.presetID { return AppleIntelligence.route }
         let preset = LLMPreset.find(presetID)
         let base = UserDefaults.standard.string(forKey: "llm.baseURL." + presetID) ?? preset.baseURL
         let name = model.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -470,12 +473,12 @@ extension Settings {
 
     /// Saved keys are used if macOS permits access without an authentication prompt.
     var hasConfiguredBackupProviders: Bool {
-        guard automaticProviderFallback else { return false }
+        guard llmPresetID != AppleIntelligence.presetID, automaticProviderFallback else { return false }
         return !backupPresets(excludingSelected: true).isEmpty
     }
 
     private func backupPresets(excludingSelected: Bool) -> [LLMPreset] {
-        guard automaticProviderFallback else { return [] }
+        guard llmPresetID != AppleIntelligence.presetID, automaticProviderFallback else { return [] }
         let selected = llmPresetID
         return LLMPreset.all.filter { preset in
             guard (!excludingSelected || preset.id != selected), preset.needsKey,

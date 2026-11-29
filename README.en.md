@@ -1,8 +1,10 @@
 <h1 align="center">TypeLeast</h1>
 
 <p align="center">
-  <a href="https://github.com/FlaxXTT/Typeleast/releases/latest"><img src="apps/macos/Resources/BrandIcon.png" width="100" height="100" alt="TypeLeast app icon, linking to the download page"></a>
+  <a href="https://github.com/FlaxXTT/Typeleast/releases/latest"><picture><source media="(prefers-reduced-motion: reduce)" srcset="apps/macos/Resources/BrandIcon.png"><img src="docs/media/readme/typeleast-icon.gif" width="100" height="100" alt="TypeLeast app icon, linking to the download page"></picture></a>
 </p>
+
+<p align="center"><strong>A free, open-source alternative to Typeless, with system-wide translation and Skill management.</strong></p>
 
 <p align="center">Press Fn, speak, then press again. A clean draft appears at the cursor.</p>
 
@@ -12,6 +14,18 @@
   <a href="https://www.bilibili.com/video/BV1eQnH6zESN/">Bilibili</a> ·
   <a href="README.md">简体中文</a>
 </p>
+
+<p align="center">
+  <img src="docs/media/readme/typeleast-dictation.gif" width="840" alt="TypeLeast turns a long spoken draft into a short, structured request">
+</p>
+
+<p align="center">
+  <a href="docs/media/readme/typeleast-architecture-en.png"><img src="docs/media/readme/typeleast-architecture-en.png" width="840" alt="TypeLeast architecture. Swift records audio and routes it to local MLX or cloud Doubao recognition. Node.js can clean up the transcript, and Swift pastes the result at the cursor. Separate shortcuts open translation and Harness EQ."></a>
+</p>
+
+**Free to use.** TypeLeast requires no account or subscription and sets no dictation quota. Use on-device speech recognition and local Ollama to avoid per-use API charges. Cloud providers may bill separately.
+
+### A look at the app
 
 <p align="center">
   <img src="docs/media/readme/typeleast-home.png" width="840" alt="TypeLeast home screen on macOS, showing dictation stats, the activity calendar, shortcuts, and selected models">

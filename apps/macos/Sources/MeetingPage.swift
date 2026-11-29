@@ -128,12 +128,12 @@ private struct MeetingControls: View {
         let canStart = setup == nil || setup == .configured
         return Card(padding: 24) {
             VStack(alignment: .leading, spacing: 8) {
-                SettingRow(title: L10n.text("会议模型"),
-                           detail: provider == .local ? nil : L10n.text("录音结束或导入后上传，可能按用量计费。")) {
+                SettingRow(title: L10n.text("会议模型"), detail: nil) {
                     ASRProviderPicker(selection: model.setting(\.meetingASRProvider), localLabel: "MOSS · " + L10n.text("本地"),
                                       doubaoLabel: DoubaoMeetingASR.modelName)
                         .disabled(meeting.busy)
                 }
+                .help(provider == .local ? "" : L10n.text("录音结束或导入后上传，可能按用量计费。"))
                 if let setup {
                     HStack {
                         Button(setup.actionTitle) {
@@ -179,19 +179,15 @@ private struct MeetingControls: View {
                         Button(L10n.text("导入音频")) { chooseFile() }.buttonStyle(SecondaryButtonStyle()).disabled(!canStart)
                         Button(L10n.text("开始录音")) { meeting.startRecording(deviceUID: model.settings.inputDeviceUID) }
                             .buttonStyle(PrimaryButtonStyle(feedback: .magnetic)).disabled(!canStart)
+                            .help(L10n.text("仅录麦克风 · 最长 {0} 分钟", limit))
                     }
                 }
                 if !meeting.message.isEmpty {
                     Text(meeting.message).font(InterfaceTypography.localized(14)).foregroundColor(Color.red)
                 }
-                if !meeting.busy {
-                    if let guidance = setup?.guidance {
-                        Label(guidance, systemImage: "info.circle")
-                            .font(Theme.captionFont).foregroundStyle(Theme.secondary)
-                    } else {
-                        Text(L10n.text("仅录麦克风 · 最长 {0} 分钟", limit))
-                            .font(Theme.captionFont).foregroundStyle(Theme.secondary)
-                    }
+                if !meeting.busy, let guidance = setup?.guidance {
+                    Label(guidance, systemImage: "info.circle")
+                        .font(Theme.captionFont).foregroundStyle(Theme.secondary)
                 }
             }
         }
@@ -301,8 +297,6 @@ private struct DoubaoMeetingSettings: View {
     private var storageControls: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(L10n.text("会议录音 · 私有 TOS 桶")).font(.subheadline.weight(.semibold))
-            Text(L10n.text("豆包通过限时链接读取录音。"))
-                .font(Theme.captionFont).foregroundStyle(Theme.secondary)
             if let saved = DoubaoMeetingStorage.saved() {
                 Text(saved.bucket + " · " + saved.region).foregroundStyle(Theme.secondary)
             }

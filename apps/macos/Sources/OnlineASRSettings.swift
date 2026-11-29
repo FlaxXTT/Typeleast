@@ -30,16 +30,16 @@ struct OnlineASRSettings: View {
 
     var body: some View {
         SettingsSection(title: L10n.text("语音识别来源"), tiltOnHover: true) {
-            SettingRow(title: L10n.text("听写模型"),
-                       detail: dictationUploadDetail) {
+            SettingRow(title: L10n.text("听写模型"), detail: nil) {
                 ASRProviderPicker(selection: model.setting(\.onlineASRProvider))
             }
+            .help(dictationUploadDetail ?? "")
             if !dictationOnly {
-                SettingRow(title: L10n.text("会议模型"),
-                           detail: model.settings.meetingASRProvider == .local ? nil : L10n.text("录音结束或导入后上传，可能按用量计费。")) {
+                SettingRow(title: L10n.text("会议模型"), detail: nil) {
                     ASRProviderPicker(selection: model.setting(\.meetingASRProvider), localLabel: "MOSS · " + L10n.text("本地"),
                                       doubaoLabel: DoubaoMeetingASR.modelName)
                 }
+                .help(model.settings.meetingASRProvider == .local ? "" : L10n.text("录音结束或导入后上传，可能按用量计费。"))
             }
             ForEach(cloudProviders, id: \.self) { provider in
                 OnlineASRCredentials(provider: provider)

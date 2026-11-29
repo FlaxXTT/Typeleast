@@ -64,13 +64,13 @@ final class TouchIDVault {
         }
     }
 
-    func unlock(allowBiometryRecovery: Bool) async throws {
+    func unlock(allowBiometryRecovery: Bool, interactive: Bool = true) async throws {
         if isUnlocked { return }
         let envelope = try JSONDecoder().decode(Envelope.self, from: Data(contentsOf: manifest))
         let unlocked: Session
         do {
-            unlocked = try await open(envelope)
-        } catch let error as LAError where allowBiometryRecovery && error.code == .biometryLockout {
+            unlocked = try await open(envelope, interactive: interactive, reuseRecentUnlock: true)
+        } catch let error as LAError where interactive && allowBiometryRecovery && error.code == .biometryLockout {
             try await restoreBiometryIfLockedOut()
             unlocked = try await open(envelope)
         }
@@ -151,10 +151,14 @@ final class TouchIDVault {
         }
     }
 
-    private func open(_ envelope: Envelope) async throws -> Session {
+    private func open(_ envelope: Envelope, interactive: Bool = true, reuseRecentUnlock: Bool = false) async throws -> Session {
         try check(Self.noPasswordUI)
         let context = LAContext()
         context.localizedFallbackTitle = ""
+        context.interactionNotAllowed = !interactive
+        if reuseRecentUnlock {
+            context.touchIDAuthenticationAllowableReuseDuration = LATouchIDAuthenticationMaximumAllowableReuseDuration
+        }
         defer { context.invalidate() }
         var problem: NSError?
         guard context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &problem),

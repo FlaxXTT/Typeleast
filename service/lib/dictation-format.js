@@ -1,3 +1,5 @@
+import { mapOutsideLiterals } from "./punctuation.js";
+
 const markdownRequest = /(?:用|使用|采用|写成|输出为)\s*markdown\b|\b(?:use|format (?:it |this )?as|write (?:it |this )?in|return (?:it |this )?as)\s+markdown\b/iu;
 const plainRequest = /纯文本|純文字|纯文字|(?:别|不(?:要|用|许)|禁止)[^。！？，,.!\n]{0,16}markdown\b|\b(?:plain text|no markdown|without markdown|don.t use markdown)\b/iu;
 const aiHandoff = /(?:发给|發給|交给|交給|提供给|提供給|贴给|貼給)\s*(?:另一个|另一個|一个|一個|其他|下一个|下一個)\s*(?:AI|大(?:语言|語言)?模型|语言模型|語言模型)|\b(?:send|pass|give|paste|hand (?:it |this )?off)\b[^.!?\n]{0,80}\b(?:to another (?:AI|language model)|to the next (?:AI|language model))\b/iu;
@@ -76,4 +78,72 @@ export function plainDictationText(text, source) {
     offset = block.index + block[0].length;
   }
   return (output + plainLines(text.slice(offset), source, sourceLines)).trim();
+}
+
+// Only fill in missing paragraph breaks at explicit topic or perspective changes.
+const sentences = new Intl.Segmenter(undefined, { granularity: "sentence" });
+const topicPivot = /^(?:接下来(?:我想|要|谈|讲|是)|回到|换个(?:角度|话题)|另一方面|说到|至于|再说|我相信|我有(?:的)?时候|(?:now (?:let.s|about)|turning to|as for|on the other hand|sometimes I)\b)/iu;
+
+export function separateProseTopics(text) {
+  const minimum = 55;
+  if (text.length < minimum * 2 || /\n\s*\n|(?:^|\n)\s*(?:\d+[.)、]|[•*-])\s/u.test(text)) return text;
+  const breaks = [];
+  let previous = 0;
+  for (const { segment, index } of sentences.segment(text)) {
+    if (index - previous < minimum || text.length - index < minimum || !topicPivot.test(segment.trimStart())) continue;
+    breaks.push(index);
+    previous = index;
+  }
+  if (breaks.length === 0) return text;
+  const bounds = [0, ...breaks, text.length];
+  return bounds.slice(0, -1).map((from, i) => text.slice(from, bounds[i + 1]).trim()).join("\n\n");
+}
+
+const acknowledgement = /^(?:嗯+|呃+|啊+|对|当然|ok(?:ay)?)$/iu;
+const breath = /^(?:[嗯呃啊]+|um|uh)$/iu;
+const clauseBreak = /([，,。.!！?？；;]+)/u;
+const deliberateRepeat = /[\p{N}]|说(?:两|三|几)遍|再说一次|强调|务必|一定/u;
+const optionalSubject = /^(?:我们|你们|他们|她们|我|你|他|她)/u;
+const interruptedRestart = /(^|[ \t，,。])((?:我|你|他|她)?(?:想|觉得|认为|希望|需要|说)|这个|那个|就是)(?:[ \t]*[-—–]+[ \t]*\2)+/gu;
+const repeatedDiscourseWord = /(这个|那个|就是)\1+/gu;
+
+function repeatedClause(previous, current) {
+  if (/[!?！？]/u.test(previous.end + current.end)) return false;
+  const left = previous.text.trim();
+  const right = current.text.trim();
+  if (/^(?:ok|okay)$/iu.test(left) && left.toLowerCase() === right.toLowerCase()) return true;
+  if (right.length < 4 || deliberateRepeat.test(left + right)) return false;
+  return left === right || left === right + "对" || left.replace(optionalSubject, "") === right;
+}
+
+function removeNearbyRepeats(line) {
+  const speech = line.replace(interruptedRestart, "$1$2").replace(repeatedDiscourseWord, "$1");
+  const parts = speech.split(clauseBreak);
+  const out = [];
+  for (let i = 0; i < parts.length; i += 2) {
+    const clause = { text: parts[i], end: parts[i + 1] ?? "" };
+    const value = clause.text.trim();
+    if (!value && !clause.end) continue;
+    if (breath.test(value) && parts.length > 2) continue;
+    let prior = out.length - 1;
+    while (prior > 0 && prior > out.length - 4 && acknowledgement.test(out[prior].text.trim())
+           && !/^(?:ok|okay)$/iu.test(value)) prior -= 1;
+    // Preserve deliberate repetitions of a complete sentence, especially emphatic
+    // refrains. Adjacent fragments and stutters across filler remain eligible.
+    const sentenceRepeat = prior === out.length - 1 && /[。.]$/u.test(out[prior]?.end ?? "")
+      && out[prior]?.text.trim() === value;
+    if (prior >= 0 && !sentenceRepeat && repeatedClause(out[prior], clause)) {
+      out.length = prior + 1;
+      const first = out[prior];
+      if (first.text.trim() === value + "对") first.text = first.text.trimEnd().slice(0, -1);
+      first.end = clause.end;
+    } else {
+      out.push(clause);
+    }
+  }
+  return out.length ? out.map(({ text, end }) => text + end).join("") : line;
+}
+
+export function removeMechanicalRepeats(text) {
+  return mapOutsideLiterals(text, part => part.split("\n").map(removeNearbyRepeats).join("\n"));
 }

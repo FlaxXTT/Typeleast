@@ -267,6 +267,7 @@ export function createHandler(options) {
         const body = JSON.parse((await readBody(req, MAX_JSON_BYTES)).toString("utf8") || "{}");
         const result = await service.polish({
           rawText: body.text,
+          protectedTerms: body.protectedTerms,
           skipCleanup: body.skipCleanup === true,
           shortCleanup: body.shortCleanup,
           betaSession: typeof body.betaSession === "string" ? body.betaSession : null,

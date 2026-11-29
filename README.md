@@ -1,17 +1,43 @@
 <h1 align="center">TypeLeast</h1>
 
 <p align="center">
-  <a href="https://github.com/FlaxXTT/Typeleast/releases/latest"><img src="apps/macos/Resources/BrandIcon.png" width="100" height="100" alt="TypeLeast 软件图标，点击打开下载页"></a>
+  <a href="https://github.com/FlaxXTT/Typeleast/releases/latest"><picture><source media="(prefers-reduced-motion: reduce)" srcset="apps/macos/Resources/BrandIcon.png"><img src="docs/media/readme/typeleast-icon.gif" width="100" height="100" alt="TypeLeast 软件图标，点击打开下载页"></picture></a>
 </p>
+
+<p align="center"><strong>免费的 Typeless 平替</strong><br>支持全局翻译和 Skills 管理。</p>
 
 <p align="center">按一下 Fn，说完再按一下。整理好的文字直接写到光标处。</p>
 
 <p align="center">
-  <a href="https://github.com/FlaxXTT/Typeleast/releases/latest"><strong>下载 macOS 版</strong></a> ·
+  <a href="https://github.com/FlaxXTT/Typeleast/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/readme/button-download-dark.svg"><img src="docs/media/readme/button-download-light.svg" width="141" alt="下载最新版"></picture></a>
+  &nbsp;
+  <a href="#41-秒看完"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/readme/button-more-dark.svg"><img src="docs/media/readme/button-more-light.svg" width="127" alt="看演示"></picture></a>
+</p>
+
+<p align="center">
   <a href="https://typeleast.promptking.workers.dev/">官网</a> ·
   <a href="https://www.bilibili.com/video/BV1eQnH6zESN/">B 站视频</a> ·
   <a href="README.en.md">English</a>
 </p>
+
+<p align="center">
+  <img src="docs/media/readme/typeleast-dictation.gif" width="840" alt="TypeLeast 把一段长口述整理成清楚的分点需求">
+</p>
+
+<p align="center">
+  <a href="docs/media/readme/typeleast-architecture-zh.png"><img src="docs/media/readme/typeleast-architecture-zh.png" width="840" alt="TypeLeast 技术架构。Swift 客户端录音并选择本地 MLX 或云端豆包识别，Node.js 按需整理转写文字，最后由 Swift 粘贴到光标处。图中也列出了翻译和 Harness EQ 的两个快捷入口。"></a>
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/media/readme/free-dark.svg">
+    <img src="docs/media/readme/free-light.svg" width="740" alt="TypeLeast 无需注册和订阅，听写不限次数。用本机识别和 Ollama 可省掉 API 费，云服务按各自规则计费。">
+  </picture>
+</p>
+
+<p align="center"><sub>本地听写免费。整理和翻译也可以走本机 Ollama，云服务费用由服务商收取。</sub></p>
+
+### 软件界面
 
 <p align="center">
   <img src="docs/media/readme/typeleast-home.png" width="840" alt="TypeLeast 的 macOS 首页，展示听写统计、使用热力图、快捷键和当前模型">

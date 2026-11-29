@@ -32,8 +32,22 @@ function decodeJsonString(literal) {
   try {
     return JSON.parse('"' + literal + '"');
   } catch {
-    return literal.replace(/\\n/gu, "\n").replace(/\\"/gu, '"');
+    const escaped = literal.replace(/[\u0000-\u001f]/gu, character => JSON.stringify(character).slice(1, -1));
+    try { return JSON.parse('"' + escaped + '"'); }
+    catch { return literal.replace(/\\n/gu, "\n").replace(/\\"/gu, '"'); }
   }
+}
+
+// A model can write the notes *inside* its text string, even with valid JSON.
+const noteHeading = /(?:^|\r?\n)[ \t]*(?:[-*•][ \t]+|#{1,6}[ \t]+)?(?:\*{1,2}|\x60)?"?(Terminology corrections?|Corrections for spelling changes|Spelling corrections|user intention|asr_error|corrected_term)"?(?:\*{1,2}|\x60)?[ \t]*(?:[:：]|(?=\r?$))/gimu;
+
+function transcriptOnly(text, source) {
+  const dictated = source?.toLowerCase();
+  if (dictated === undefined) return text.trim();
+  for (const match of text.matchAll(noteHeading)) {
+    if (!dictated.includes(match[1].toLowerCase())) return text.slice(0, match.index).trim();
+  }
+  return text.trim();
 }
 
 /** Bounded corrections and intention from a reply, for the app's history. */
@@ -57,7 +71,7 @@ function learned(parsed) {
  * @param {string} raw - the model's reply.
  * @returns {{ok: boolean, text: string, reason: string|null, mode: "json"|"regex"|"plain"|"none", failure?: string}}
  */
-export function parsePolishOutput(raw) {
+export function parsePolishOutput(raw, { source, allowParagraphs = false } = {}) {
   const original = String(raw ?? "").trim();
   const stripped = stripFence(original);
   if (stripped.length === 0) return { ok: false, text: "", reason: null, mode: "none", failure: "empty" };
@@ -73,8 +87,11 @@ export function parsePolishOutput(raw) {
         // goes into the failure code, which reaches the logs, /health and history.
         return { ok: false, text: "", reason, mode: "json", failure: "unexpected-status" };
       }
-      if (typeof parsed.text === "string") {
-        const text = parsed.text.trim();
+      const prose = allowParagraphs && Array.isArray(parsed.text) && parsed.text.length <= 64
+        && parsed.text.every(part => typeof part === "string" && part.trim())
+        ? parsed.text.map(part => part.trim()).join("\n\n") : parsed.text;
+      if (typeof prose === "string") {
+        const text = transcriptOnly(prose, source);
         if (text.length === 0) return { ok: false, text: "", reason, mode: "json", failure: "empty-text" };
         return { ok: true, text, reason, mode: "json", ...learned(parsed) };
       }
@@ -88,7 +105,12 @@ export function parsePolishOutput(raw) {
   // 2. Recover a text field from a malformed body.
   const field = stripped.match(/"text"\s*:\s*"((?:[^"\\]|\\.)*)"/u);
   if (field !== null) {
-    const text = decodeJsonString(field[1]).trim();
+    const decoded = decodeJsonString(field[1]).trim();
+    const text = transcriptOnly(decoded, source);
+    const tail = stripped.slice(field.index + field[0].length).trimStart();
+    if (source !== undefined && text === decoded && tail && !/^[,}]/u.test(tail)) {
+      return { ok: false, text: "", reason: null, mode: "none", failure: "ambiguous-text-boundary" };
+    }
     const reasonField = stripped.match(/"reason"\s*:\s*"((?:[^"\\]|\\.)*)"/u);
     const reason = reasonField === null ? null : decodeJsonString(reasonField[1]);
     if (text.length > 0) return { ok: true, text, reason, mode: "regex" };
@@ -99,5 +121,7 @@ export function parsePolishOutput(raw) {
   if (looksLikeJson(stripped)) {
     return { ok: false, text: "", reason: null, mode: "none", failure: "unparsable-json" };
   }
-  return { ok: true, text: stripped, reason: null, mode: "plain" };
+  const plain = transcriptOnly(stripped, source);
+  if (!plain) return { ok: false, text: "", reason: null, mode: "none", failure: "empty-text" };
+  return { ok: true, text: plain, reason: null, mode: "plain" };
 }

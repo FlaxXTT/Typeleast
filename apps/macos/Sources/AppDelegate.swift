@@ -85,8 +85,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, MenuActionTarget, AppA
     var healthRetryTimer: Timer?
     /// Polls quickly while the speech model loads or downloads, for the progress bar.
     private var progressPoll: DispatchWorkItem?
-    private var attemptedCredentialUnlock = false
-    private var unlockWhenCacheReady = false
+    private var pendingCredentialAction: (() -> Void)?
     private var pendingShortcut: (slot: String, work: DispatchWorkItem)?
     private var heldShortcutSlot: String?
     private let healthRefresh = CoalescingRefresh<(HealthResponse, SpeechModelCatalog?)>()
@@ -127,8 +126,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, MenuActionTarget, AppA
         NSApp.appearance = configuredAppearance
         model.credentialsLocked = KeychainStore.requiresUnlock
         if opensHome, settings.onboardingDone, !launchedAsLoginItem { hub.openMainWindow() }
-        if model.credentialsLocked, opensHome, !launchedAsLoginItem {
-            authenticateCredentials(allowBiometryRecovery: false) { [weak self] _ in
+        if model.credentialsLocked, opensHome {
+            authenticateCredentials(allowBiometryRecovery: false, interactive: false) { [weak self] _ in
                 self?.beginUserCacheLoad(opensHome: opensHome)
             }
         } else {
@@ -157,23 +156,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, MenuActionTarget, AppA
         }
     }
 
-    private func authenticateCredentials(allowBiometryRecovery: Bool, completion: @escaping (Bool) -> Void) {
+    private func authenticateCredentials(allowBiometryRecovery: Bool, interactive: Bool = true,
+                                         completion: @escaping (Bool) -> Void) {
         guard !model.credentialsUnlocking else { return }
-        attemptedCredentialUnlock = true
         model.credentialsUnlocking = true
         model.credentialUnlockError = nil
         Task { @MainActor [weak self] in
             guard let self else { return }
             do {
-                try await TouchIDVault.shared.unlock(allowBiometryRecovery: allowBiometryRecovery)
+                try await TouchIDVault.shared.unlock(allowBiometryRecovery: allowBiometryRecovery, interactive: interactive)
             } catch {
                 let failure = error as NSError
                 DiagnosticsLog.write("keychain.touch-id.fail", ["status": String(TouchIDVault.status(error)), "code": String(failure.code)])
-                switch (error as? LAError)?.code {
-                case .userCancel, .systemCancel, .appCancel: break
-                case .biometryLockout:
-                    self.model.credentialUnlockError = L10n.text("macOS 已锁定 Touch ID。点击解锁，按系统提示恢复。")
-                default: self.model.credentialUnlockError = L10n.text("Touch ID 解锁失败，请重试。")
+                if interactive {
+                    switch (error as? LAError)?.code {
+                    case .userCancel, .systemCancel, .appCancel: break
+                    case .biometryLockout:
+                        self.model.credentialUnlockError = L10n.text("macOS 已锁定 Touch ID。点击解锁，按系统提示恢复。")
+                    default: self.model.credentialUnlockError = L10n.text("Touch ID 解锁失败，请重试。")
+                    }
                 }
             }
             self.model.credentialsUnlocking = false
@@ -189,28 +190,48 @@ final class AppDelegate: NSObject, NSApplicationDelegate, MenuActionTarget, AppA
     }
 
     func unlockCredentials() {
-        unlockCredentials(allowBiometryRecovery: true)
+        requestCredentialUnlock(allowBiometryRecovery: true)
     }
 
-    private func unlockCredentials(allowBiometryRecovery: Bool) {
-        guard model.credentialsLocked, phase == .idle else { return }
-        guard model.userCacheReady else { unlockWhenCacheReady = true; return }
+    private func requestCredentialUnlock(allowBiometryRecovery: Bool, completion: ((Bool) -> Void)? = nil) {
+        guard phase == .idle else { completion?(false); return }
+        guard model.userCacheReady else {
+            if pendingCredentialAction == nil {
+                pendingCredentialAction = { [weak self] in
+                    self?.requestCredentialUnlock(allowBiometryRecovery: allowBiometryRecovery, completion: completion)
+                }
+            } else {
+                completion?(false)
+            }
+            return
+        }
+        guard model.credentialsLocked else { completion?(true); return }
+        guard !model.credentialsUnlocking else { completion?(false); return }
         authenticateCredentials(allowBiometryRecovery: allowBiometryRecovery) { [weak self] unlocked in
-            guard let self, unlocked else { return }
+            guard let self, unlocked else { completion?(false); return }
             HistoryStore.shared.retryAfterUnlock()
             self.model.reloadHistory()
             self.applyState()
+            completion?(true)
         }
     }
 
-    private func reopenHub() {
-        hub.reopenMainWindow()
-        requestInitialCredentialUnlock()
+    func afterCredentialUnlockIfNeeded(_ needsCredentials: Bool, unavailable: (() -> Void)? = nil,
+                                       perform action: @escaping () -> Void) {
+        if !needsCredentials || !model.credentialsLocked { action(); return }
+        let target = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        requestCredentialUnlock(allowBiometryRecovery: false) { [weak self] unlocked in
+            // An authentication sheet may outlive the document originally selected.
+            guard unlocked, self?.phase == .idle,
+                  NSWorkspace.shared.frontmostApplication?.processIdentifier == target else {
+                unavailable?()
+                return
+            }
+            action()
+        }
     }
 
-    private func requestInitialCredentialUnlock() {
-        if !attemptedCredentialUnlock { unlockCredentials(allowBiometryRecovery: false) }
-    }
+    private func reopenHub() { hub.reopenMainWindow() }
 
     private func finishLaunch(opensHome: Bool) {
         model.actions = self
@@ -251,10 +272,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, MenuActionTarget, AppA
         HistoryStore.shared.applyRetention(settings.historyRetention)
         applyState()
         startService()
-        if unlockWhenCacheReady {
-            unlockWhenCacheReady = false
-            requestInitialCredentialUnlock()
-        }
+        let pendingAction = pendingCredentialAction
+        pendingCredentialAction = nil
+        pendingAction?()
 
         if settings.warmUpPill && !settings.needsPractice {
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.recordingBar.warmUp() }
@@ -585,7 +605,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, MenuActionTarget, AppA
         let work = DispatchWorkItem { [weak self] in
             guard let self, self.pendingShortcut?.slot == slot else { return }
             self.pendingShortcut = nil
-            if self.beginHeldDictation() { self.heldShortcutSlot = slot }
+            self.heldShortcutSlot = slot
+            self.afterCredentialUnlockIfNeeded(self.dictationNeedsCredentials, unavailable: { [weak self] in
+                if self?.heldShortcutSlot == slot { self?.heldShortcutSlot = nil }
+            }) { [weak self] in
+                guard let self, self.heldShortcutSlot == slot else { return }
+                if !self.beginHeldDictation() { self.heldShortcutSlot = nil }
+            }
         }
         pendingShortcut = (slot, work)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: work)
@@ -644,7 +670,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, MenuActionTarget, AppA
         case .speech(let target):
             toggleDictation(translateTo: target)
         case .selectedText(let target):
-            if let selection { dictation.translateSelection(selection, to: target) }
+            if let selection {
+                afterCredentialUnlockIfNeeded(cloudCleanupNeedsCredentials) { [weak self] in
+                    self?.dictation.translateSelection(selection, to: target)
+                }
+            }
         }
     }
 
@@ -656,32 +686,42 @@ final class AppDelegate: NSObject, NSApplicationDelegate, MenuActionTarget, AppA
         }
         selectionTranslator.preferredTarget = { [weak self] in self?.settings.preferredSelectionTranslateTarget ?? "en" }
         selectionTranslator.translate = { [weak self] text, target, cancellation, done in
-            guard let self, let route = self.settings.activeLLMRoute else {
-                return done(.failure(ServiceError.translationFailed(reason: "no-api-key")))
-            }
-            let language = self.settings.language, variants = self.settings.variantsHeader, ownPrompt = self.settings.customTranslatePrompt
-            DispatchQueue.global(qos: .userInitiated).async {
-                let result = Result { try self.client.polishSync(text: text, language: language, strength: "prompt", llm: route,
-                                                                 translateTo: target, variants: variants, translatePrompt: ownPrompt,
-                                                                 cancellation: cancellation) }
-                DispatchQueue.main.async {
-                    switch result {
-                    // A failed translation comes back as the original text: say so instead of showing it.
-                    case .success(let response) where !response.fallback && !response.insertableText.isEmpty:
-                        done(.success(response.insertableText))
-                    case .success(let response):
-                        DiagnosticsLog.write("translation.fail", ["reason": response.fallbackReason ?? "empty-output"])
-                        if let partial = response.translationProgress {
-                            done(.failure(ServiceError.translationIncomplete(partial)))
-                        } else {
-                            done(.failure(ServiceError.translationFailed(reason: response.fallbackReason)))
-                        }
-                    case .failure(let error): done(.failure(error))
-                    }
-                }
+            guard let self else { return }
+            self.afterCredentialUnlockIfNeeded(self.cloudCleanupNeedsCredentials, unavailable: {
+                done(.failure(ServiceError.translationFailed(reason: "keychain-unavailable")))
+            }) { [weak self] in
+                self?.translateQuickSelection(text, target: target, cancellation: cancellation, done: done)
             }
         }
         selectionTranslator.start()
+    }
+
+    private func translateQuickSelection(_ text: String, target: String, cancellation: ServiceRequestCancellation,
+                                         done: @escaping (Result<String, Error>) -> Void) {
+        guard let route = settings.activeLLMRoute else {
+            return done(.failure(ServiceError.translationFailed(reason: "no-api-key")))
+        }
+        let language = self.settings.language, variants = self.settings.variantsHeader, ownPrompt = self.settings.customTranslatePrompt
+        DispatchQueue.global(qos: .userInitiated).async {
+            let result = Result { try self.client.polishSync(text: text, language: language, strength: "prompt", llm: route,
+                                                             translateTo: target, variants: variants, translatePrompt: ownPrompt,
+                                                             cancellation: cancellation) }
+            DispatchQueue.main.async {
+                switch result {
+                // A failed translation comes back as the original text: say so instead of showing it.
+                case .success(let response) where !response.fallback && !response.insertableText.isEmpty:
+                    done(.success(response.insertableText))
+                case .success(let response):
+                    DiagnosticsLog.write("translation.fail", ["reason": response.fallbackReason ?? "empty-output"])
+                    if let partial = response.translationProgress {
+                        done(.failure(ServiceError.translationIncomplete(partial)))
+                    } else {
+                        done(.failure(ServiceError.translationFailed(reason: response.fallbackReason)))
+                    }
+                case .failure(let error): done(.failure(error))
+                }
+            }
+        }
     }
 
     /// A clean Fn tap. Stopping is immediate; starting waits a moment, and if the
@@ -1062,7 +1102,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, MenuActionTarget, AppA
     func menuPasteLast() { pasteLast() }
     func menuOpenHub(_ page: HubPage) {
         hub.show(page: page)
-        requestInitialCredentialUnlock()
     }
     func menuRequestAccessibility() { requestAccessibility() }
     func menuRestartService() { restartService() }

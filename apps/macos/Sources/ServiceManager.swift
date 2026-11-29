@@ -255,6 +255,7 @@ final class ServiceManager {
         p.currentDirectoryURL = URL(fileURLWithPath: dir)
         var env = ServiceLocator.serviceEnvironment(ProcessInfo.processInfo.environment)
         if let mirror = modelMirror, !mirror.isEmpty { env["HF_ENDPOINT"] = mirror }
+        env["TYPELEAST_APPLE_INTELLIGENCE_WORKER"] = Bundle.main.executableURL?.path
         p.environment = env
         let out = Pipe(), err = Pipe()
         p.standardOutput = out

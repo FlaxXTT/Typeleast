@@ -4,13 +4,14 @@ import Foundation
 // Settings.swift - UserDefaults-backed configuration for TypeLeast.
 
 enum PromptKind {
-    case minimalCleanup, briefCleanup, asrEngineering, translation, promptClarify, promptBreakdown, promptDraft
+    case minimalCleanup, briefCleanup, asrEngineering, doubaoASRContext, translation, promptClarify, promptBreakdown, promptDraft
 
     var filename: String {
         switch self {
         case .minimalCleanup: return "minimal-cleanup.md"
         case .briefCleanup: return "brief-cleanup.md"
         case .asrEngineering: return "asr-engineering.md"
+        case .doubaoASRContext: return "doubao-asr-context.md"
         case .translation: return "translation-prompt.md"
         case .promptClarify: return "prompt-mode-clarify.md"
         case .promptBreakdown: return "prompt-mode-breakdown.md"
@@ -20,6 +21,7 @@ enum PromptKind {
 
     func defaultText() throws -> String {
         if self == .translation { return Settings.defaultTranslatePrompt }
+        if self == .doubaoASRContext { return "" }
         let name = self == .asrEngineering ? "cleanup.md" : filename
         return try String(contentsOf: bundledFile(name), encoding: .utf8)
     }
@@ -44,6 +46,29 @@ enum PromptKind {
         guard let data = try? Data(contentsOf: bundledFile("default-revisions.json")),
               let revisions = try? JSONDecoder().decode([String: [String]].self, from: data) else { return false }
         return revisions[filename]?.contains(hash) == true
+    }
+}
+
+enum DoubaoASRScene: String, CaseIterable {
+    case off, software, research, meeting, custom
+
+    var label: String {
+        switch self {
+        case .off: return L10n.text("不使用场景提示")
+        case .software: return L10n.text("软件开发")
+        case .research: return L10n.text("学术研究")
+        case .meeting: return L10n.text("会议讨论")
+        case .custom: return L10n.text("自定义")
+        }
+    }
+
+    var context: String {
+        switch self {
+        case .software: return "这段口述是软件开发讨论，常有中英混说，涉及编程工具、框架、命令或接口。相似发音的工具名称根据句中用途区分。"
+        case .research: return "这段口述讨论学术研究，可能混用中文和英文，涉及论文、作者姓名、研究方法、统计术语、数值和单位。"
+        case .meeting: return "这段口述来自工作会议，讨论议题、负责人、日期、待办、决定和未决事项。可能出现人名、团队名和项目名。"
+        case .off, .custom: return ""
+        }
     }
 }
 
@@ -393,7 +418,7 @@ final class Settings {
         let useSmallModel = shortDictationMode == .smallModel
         let route = useSmallModel ? savedLLMRoute(presetID: shortDictationProvider, model: shortDictationModel)
             .map { configuredCleanupRoute($0, full: false) } : nil
-        return ShortDictationCleanup(maxUnits: 25, route: route, fullAbove: 100, useSmallModel: useSmallModel)
+        return ShortDictationCleanup(maxUnits: 25, route: route, fullAbove: 100, useSmallModel: useSmallModel, semanticRouting: true)
     }
 
     var funASRWorkspaceID: String {
@@ -473,6 +498,18 @@ final class Settings {
     func restorePrompt(_ kind: PromptKind) throws {
         try promptDocument(kind).write(kind.defaultText())
         if kind == .translation { d.removeObject(forKey: Self.legacyTranslatePromptKey) }
+    }
+
+    var doubaoASRScene: DoubaoASRScene {
+        get { DoubaoASRScene(rawValue: d.string(forKey: "voice.doubaoASRScene") ?? "") ?? .custom }
+        set { d.set(newValue.rawValue, forKey: "voice.doubaoASRScene"); changed() }
+    }
+
+    /// The custom file is independent of the picker, and saves take effect on the next dictation.
+    var doubaoASRContext: String {
+        let scene = doubaoASRScene
+        if scene != .custom { return scene.context }
+        return (try? promptDocument(.doubaoASRContext).read()) ?? ""
     }
 
     /// Read the latest editor save. Older preferences are used until the translation document is created.

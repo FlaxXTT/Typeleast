@@ -32,7 +32,7 @@ test("custom dictation prompts also retain the question and rhetorical tone rule
   const prompts = [minimalCleanupSystemPrompt(custom), briefCleanupSystemPrompt(custom), cleanupSystemPrompt("", custom)];
   for (const prompt of prompts) {
     assert.ok(prompt.startsWith(custom));
-    assert.match(prompt, /keep direct and rhetorical questions as questions/iu);
+    assert.match(prompt, /keep each direct or rhetorical question as a question/iu);
     assert.match(prompt, /keep statements of uncertainty as statements/iu);
   }
 });

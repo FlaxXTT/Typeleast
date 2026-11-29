@@ -2,6 +2,13 @@
 
 每个版本的安装包都在 [Releases](https://github.com/FlaxXTT/Typeleast/releases) 页面。
 
+## 2.1.28（2026-11-29）
+
+- 全面重构三档整理提示词（`minimal-cleanup.md`、`brief-cleanup.md`、`cleanup.md`），新增中文云端精排专档（`cleanup-zh.md`）与端侧小模型紧凑纯文本专档（`cleanup-zh-compact.md`），移除示例泄漏并大幅缩减系统提示词体积。
+- 用 0ms 确定性路由替代高延迟、易误判的 LLM 语义分类器，并清理重复追加的提示词段落与侵入式 `⟦TL:⟧` 英文标签。
+- 新增行级重复循环检测，修复 `fact-review.js` 的 JSON 代码围栏解析问题，并在 Apple Intelligence 端侧模型上跳过易触发误回退的二次 LLM 核查。
+- 同步纳入 Apple Intelligence 端侧整理支持与拼写/语音识别交互改进。
+
 ## 2.1.27（2026-11-27）
 
 - 首页开屏采用「声纹」。五柱从左到右依次伸展并轻弹，随后淡出到首页。

@@ -21,7 +21,7 @@ import { canonicalStrength, LANGUAGES } from "./config.js";
 import { taskFor } from "./dictation-task.js";
 import { redactSecrets } from "./context.js";
 import { promptVersionFor, readSavedPrompt } from "./prompt.js";
-import { completeOpenAI, normalizeRoute, routeLabel } from "./openai-compat.js";
+import { completeOpenAI, isAppleIntelligence, normalizeRoute, routeLabel } from "./openai-compat.js";
 import { modelCompletion, modelRoutes } from "./model-failover.js";
 import { createDeadline } from "./llm.js";
 import { tidy } from "./tidy.js";
@@ -38,6 +38,20 @@ import { buildProfile } from "./tasks/profile.js";
 import { ModelRecommender } from "./tasks/model-recommend.js";
 import { MeetingJobs } from "./tasks/meeting.js";
 import { timing } from "./tasks/timing.js";
+
+const SELF_CORRECTION_CUE = /(?:不对|不對|说错了|說錯了|讲错了|講錯了|口误|口誤|嘴瓢|算了|改(?:成|为|為)|\b(?:sorry|actually|i meant|no wait)\b)/iu;
+const MULTI_TOPIC_CUE = /(?:第一|首先|其次|另外|还有|還有|顺便|順便|对了|對了|差点忘了|差點忘了|最后|最後|二是|三是|\b(?:first|second|also|by the way|finally)\b)/giu;
+
+/** Fast 0ms deterministic tiering replaces slow/biased LLM semantic routing. */
+export function deterministicCleanupTier(rawText, { maxUnits = 25, fullAbove = 120, pendingCorrection = false } = {}) {
+  if (pendingCorrection) return "full";
+  const units = shortDictationUnits(rawText);
+  const hasSelfCorr = SELF_CORRECTION_CUE.test(rawText);
+  const topicMatches = (rawText.match(MULTI_TOPIC_CUE) ?? []).length;
+  if (units <= maxUnits && !hasSelfCorr && topicMatches === 0 && rawText.length <= 512) return "minimal";
+  if (units <= fullAbove && !hasSelfCorr && topicMatches <= 1) return "brief";
+  return "full";
+}
 
 /** Longest transcript cleaned by the model, in characters. */
 export const TEXT_LIMIT = 32000;
@@ -189,12 +203,25 @@ export class VoicePolishService {
     const tiered = Number.isInteger(fullAbove) && fullAbove > limit && fullAbove <= 400;
     const units = taskKind === "dictation" && !correction?.pending && Number.isInteger(limit) && limit >= 1 && limit <= 40
       ? shortDictationUnits(rawText) : Infinity;
-    const short = Number.isFinite(units) && units <= limit;
-    const brief = tiered && units > limit && units <= fullAbove;
+    const semantic = taskKind === "dictation" && tiered && policy.semanticRouting === true;
+    const mainRoute = normalizeRoute(request.llm);
+    const briefRoute = !isAppleIntelligence(mainRoute) && tiered && policy.useSmallModel === true ? normalizeRoute(policy.route) : null;
+    let tier;
+    let independent = false;
+    if (semantic) {
+      tier = deterministicCleanupTier(rawText, {
+        maxUnits: Number.isInteger(limit) ? limit : 25,
+        fullAbove: Number.isInteger(fullAbove) ? Math.max(fullAbove, 120) : 120,
+        pendingCorrection: Boolean(correction?.pending),
+      });
+    } else {
+      tier = units <= limit ? "minimal" : tiered && units <= fullAbove ? "brief" : "full";
+    }
+    const short = tier === "minimal";
+    const brief = tier === "brief";
     const lighter = short || brief;
     const useSmall = (short && !tiered) || (brief && policy.useSmallModel === true);
-    const mainRoute = normalizeRoute(request.llm);
-    const custom = useSmall ? normalizeRoute(policy.route) : mainRoute;
+    const custom = useSmall ? (semantic ? briefRoute ?? mainRoute : normalizeRoute(policy.route)) : mainRoute;
     const sameModel = short && !tiered && custom?.model.toLowerCase() === mainRoute?.model.toLowerCase();
     if (lighter && (!custom || sameModel || (short && rawText.length > 512))) {
       return await this.recordAndReturn(request, base);
@@ -212,8 +239,8 @@ export class VoicePolishService {
     base.model = custom.model;
     this.lastRoute = { provider: base.provider, model: base.model };
 
-    const routes = modelRoutes(custom, lighter ? [] : request.llmBackups);
-    const deferred = !lighter && request.hasConfiguredBackups === true;
+    const routes = modelRoutes(custom, lighter || isAppleIntelligence(custom) ? [] : request.llmBackups);
+    const deferred = !lighter && !isAppleIntelligence(custom) && request.hasConfiguredBackups === true;
     const ctx = this.taskContext({ request, base, route: custom, routes, deferred, started, rawText });
     if (short) {
       const cleanupOverride = tiered && this.stateDir ? await readSavedPrompt(this.stateDir, "minimal-cleanup.md", this.logger) : "";
@@ -228,7 +255,11 @@ export class VoicePolishService {
     if (translateTo) return await runTranslation(ctx, translateTo);
     if (strength === "promptbeta") return await this.assistant.run(ctx, betaSkip);
     const cleanupOverride = this.stateDir ? await readSavedPrompt(this.stateDir, "asr-engineering.md", this.logger) : "";
-    return await runDictation(ctx, { cleanupOverride, pendingCorrection: correction?.pending });
+    return await runDictation(ctx, { cleanupOverride, pendingCorrection: correction?.pending, semanticFull: semantic, independent });
+  }
+
+  async classifyCleanup(rawText) {
+    return deterministicCleanupTier(rawText);
   }
 
   /**
@@ -253,6 +284,7 @@ export class VoicePolishService {
       logger: this.logger,
       stats: this.stats,
       complete: invoke,
+      repairComplete: (options) => this.complete({ ...options, route: successfulRoute }),
       reviewComplete: (options) => this.complete({
         ...options,
         route: {

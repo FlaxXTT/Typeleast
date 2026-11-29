@@ -1,5 +1,11 @@
 import AppKit
 
+if CommandLine.arguments.dropFirst().first == "--apple-intelligence-worker" {
+    Task.detached { exit(await AppleIntelligence.runWorker()) }
+    RunLoop.main.run()
+    exit(2)
+}
+
 // Registered as an application for the Apps list; runtime policy follows the Dock setting.
 
 // Older updaters invoke this compatibility receiver; it does not pre-read credentials.

@@ -3,19 +3,17 @@ TypeLeast：按一下，说话。再按一下，文字写到光标处。
 ## 本次更新 / What is new
 
 <!-- typeleast-update:zh -->
-- 首页开屏采用「声纹」。五柱从左到右依次伸展并轻弹，随后淡出到首页。
-- 长口述自动理清目标、限制和交付事项。普通 Fn 听写整理完成后直接粘贴到光标处。
-- 明确口述的符号可转为 #、@、! 等字符，并保留普通语句中的词义。
-- 听写遇到临时识别错误时，用同一模型和原录音重试一次。仍失败时，可按现有设置在 History 找回录音或已识别的文字。
-- 带依赖的 Skill 调用会附上名称、用途、用法和本机 SKILL.md 路径。
+- 全面重构三档整理提示词，新增中文云端精排专档与端侧 Apple Intelligence 紧凑纯文本专档，消除示例泄漏并大幅降低整理耗时与回退率。
+- 以 0ms 确定性路由替代 LLM 语义分类器，移除重复提示词拼接与阻塞自纠的英文保护标签，单次调用即可产出清晰分段与纯文本层级列表。
+- 新增行级重复循环保护，修复事实核查的 JSON 代码围栏解析问题，提升端侧与云端模型的整理稳定性。
+- 支持 macOS Apple Intelligence 端侧整理与多项听写体验优化。
 <!-- /typeleast-update -->
 
 <!-- typeleast-update:en -->
-- The Home logo reveals its five bars from left to right with a subtle bounce before the overlay fades.
-- Long dictation organizes goals, constraints, and deliverables. The standard Fn shortcut pastes the result at the cursor.
-- Explicitly dictated symbols can appear as #, @, or !, while ordinary references keep their meaning.
-- Temporary recognition failures retry once with the same model and recording. History can preserve the audio or recovered text according to your settings.
-- Linked Skills include their name, purpose, usage, and local SKILL.md path when invoked.
+- Redesigned all three cleanup prompt tiers and added dedicated Chinese cloud and on-device compact prompts, eliminating example leakage and cutting prompt bloat and fallback rates.
+- Replaced the slow LLM semantic router with 0ms deterministic tiering, removed redundant prompt addenda and invasive English tag wrappers, and improved single-pass plain-text structuring.
+- Added line-level repetition-loop detection, fixed fenced JSON parsing in fact review, and streamlined on-device Apple Intelligence cleanup.
+- Added macOS Apple Intelligence on-device cleanup support and dictation workflow improvements.
 <!-- /typeleast-update -->
 
 ## 安装 / Installation

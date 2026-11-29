@@ -927,7 +927,7 @@ final class ServiceClient {
         return (json + wav, json.count)
     }
 
-    func polishSync(text: String, language: String, strength: String, llm: LLMRoute?, translateTo: String?, variants: String?, profile: String = "", fieldContext: Data? = nil, betaSession: String? = nil, source: String? = nil, translatePrompt: String? = nil, baseline: String? = nil, appHint: String? = nil, generationTicket: Int? = nil, llmBackups: [LLMRoute] = [], hasConfiguredBackups: Bool = false, retryInitial: Bool = false, betaSkip: Bool = false, skipCleanup: Bool = false, shortCleanup: ShortDictationCleanup? = nil, cancellation: ServiceRequestCancellation? = nil, onCleanupStart: (() -> Void)? = nil) throws -> DictateResponse {
+    func polishSync(text: String, language: String, strength: String, llm: LLMRoute?, translateTo: String?, variants: String?, profile: String = "", fieldContext: Data? = nil, betaSession: String? = nil, source: String? = nil, translatePrompt: String? = nil, baseline: String? = nil, appHint: String? = nil, generationTicket: Int? = nil, llmBackups: [LLMRoute] = [], hasConfiguredBackups: Bool = false, retryInitial: Bool = false, betaSkip: Bool = false, skipCleanup: Bool = false, shortCleanup: ShortDictationCleanup? = nil, protectedTerms: [String] = [], cancellation: ServiceRequestCancellation? = nil, onCleanupStart: (() -> Void)? = nil) throws -> DictateResponse {
         let generation = generationTicket ?? epoch()
         return try withPortRetry { try withTokenRetry { token in
             var body: [String: Any] = ["text": text, "language": language, "strength": strength, "task": translateTo == nil ? (strength == "promptbeta" ? "assistant" : "dictation") : "translation"]
@@ -940,6 +940,7 @@ final class ServiceClient {
             if betaSkip { body["betaSkip"] = true }
             if skipCleanup { body["skipCleanup"] = true }
             if let shortCleanup { body["shortCleanup"] = shortCleanup.requestObject }
+            if !protectedTerms.isEmpty { body["protectedTerms"] = protectedTerms }
             if let fieldContext, let context = try? JSONSerialization.jsonObject(with: fieldContext) { body["fieldContext"] = context }
             if let translateTo { body["translateTo"] = translateTo }
             if let variants { body["variants"] = variants }
@@ -1239,12 +1240,14 @@ struct ShortDictationCleanup: Equatable {
     let route: LLMRoute?
     var fullAbove: Int? = nil
     var useSmallModel = false
+    var semanticRouting = false
 
     var requestObject: [String: Any] {
         var policy: [String: Any] = ["maxUnits": maxUnits]
         if let fullAbove {
             policy["fullAbove"] = fullAbove
             policy["useSmallModel"] = useSmallModel
+            if semanticRouting { policy["semanticRouting"] = true }
         }
         if let route {
             var fields = ["baseURL": route.baseURL, "model": route.model, "apiKey": route.apiKey]

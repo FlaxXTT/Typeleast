@@ -87,7 +87,7 @@ final class DictationController {
     private var captureRequest: UUID?
     private var heldShortcut = false
     private var dictationTask: Task<Void, Never>?
-    private var doubaoCapture: (audio: DoubaoLiveAudio, language: String, result: Task<String, Error>)?
+    private var doubaoCapture: (audio: DoubaoLiveAudio, language: String, scene: String, result: Task<OnlineASRTranscript, Error>)?
     private var pendingAssistant = false
     /// 提示词模式's draft copied from a browser, whose fields Accessibility cannot read.
     private var copiedSelection: String?
@@ -270,16 +270,19 @@ final class DictationController {
             let language = settings.recognitionLanguage(for: model.speech?.modelId)
             let smoothing = settings.doubaoSpeechSmoothing
             let hotwords = settings.doubaoHotwords
+            let scene = settings.doubaoASRContext
             let tables = settings.doubaoVocabularyTables
             let maxSeconds = recorder.maxSeconds
+            let includeWordTimings = !pendingAssistant && pendingTranslate == nil && settings.dictationCleanupEnabled
             let result = Task.detached(priority: .userInitiated) {
                 let key = KeychainStore.read(account: OnlineASRProvider.doubao.keychainAccount) ?? ""
                 let config = OnlineASRConfiguration(provider: .doubao, apiKey: key, workspaceID: "",
-                                                    doubaoSpeechSmoothing: smoothing, doubaoHotwords: hotwords, doubaoTables: tables)
+                                                    doubaoSpeechSmoothing: smoothing, doubaoHotwords: hotwords, doubaoTables: tables,
+                                                    includeWordTimings: includeWordTimings, doubaoASRContext: scene)
                 return try await OnlineASR.transcribeLive(audio: audio, maxSeconds: maxSeconds,
                                                           language: language, configuration: config)
             }
-            doubaoCapture = (audio, language, result)
+            doubaoCapture = (audio, language, scene, result)
         }
         // An answer to Prompt Beta: the questions stay visible so the user can answer them one by one.
         if pendingAssistant && betaPending != nil { beta.setBusy(L10n.text("正在听。说完按 {0}。", assistantKeyLabel)) }
@@ -371,7 +374,7 @@ final class DictationController {
             sendToServer(audioURL: r.url, appBundleId: app, language: language, strength: strength,
                          keepAudioPath: keep ? r.url.path : nil, seconds: r.seconds, field: field,
                          insert: true, deleteWhenDone: !keep, betaSession: betaSession, translateTo: translateTo,
-                         baseline: baseline, take: take, liveDoubao: doubao?.result, stoppedAt: stoppedAt)
+                         baseline: baseline, take: take, liveDoubao: doubao?.result, doubaoScene: doubao?.scene, stoppedAt: stoppedAt)
         } catch {
             doubao?.result.cancel()
             playSound(start: false)
@@ -525,7 +528,7 @@ final class DictationController {
                       keepAudioPath: String?, seconds: Double?, field: FocusedField?,
                       insert: Bool, deleteWhenDone: Bool = false, betaSession: String? = nil,
                       translateTo: String? = nil, baseline: String? = nil, take: RecordingBar.Take? = nil,
-                      liveDoubao: Task<String, Error>? = nil, stoppedAt: TimeInterval? = nil,
+                      liveDoubao: Task<OnlineASRTranscript, Error>? = nil, doubaoScene: String? = nil, stoppedAt: TimeInterval? = nil,
                       retryEntryID: String? = nil, recoveringFailure: Bool = false, recognizedText: String? = nil) {
         phase = .thinking
         registerEscape()
@@ -548,6 +551,17 @@ final class DictationController {
         let profile = skipCleanup ? "" : history.profile
         let ownPrompt = translateTo == nil ? nil : settings.customTranslatePrompt
         let asrProvider = liveDoubao == nil ? settings.onlineASRProvider : .doubao
+        let hotwords = asrProvider == .doubao ? settings.doubaoHotwords : ""
+        let scene = asrProvider == .doubao ? (doubaoScene ?? settings.doubaoASRContext) : ""
+        let spellingTerms: [String]
+        if ordinaryDictation && !skipCleanup {
+            let spellingContext = settings.readFieldContext ? field?.context : nil
+            let nearby = spellingContext.map { [$0.after, $0.selected, $0.before].joined(separator: "\n") } ?? ""
+            let saved = Vocabulary.hotwords(from: hotwords) + settings.vocabularyReplacements.map(\.replacement)
+            spellingTerms = DictationSpelling.candidates(saved: saved, context: nearby)
+        } else {
+            spellingTerms = []
+        }
         let usesOnlineASR = asrProvider != .local
         let selectedModel = model.speechCatalog?.activeModelId
         let speechModelID = usesOnlineASR ? nil : (selectedModel?.isEmpty == false ? selectedModel : model.speech?.modelId)
@@ -578,13 +592,29 @@ final class DictationController {
                 self.withBackupIfNeeded(outcome, generation: progressID, language: recognizedLanguage, strength: strength,
                                         translateTo: translateTo, variants: variants, profile: profile, context: context,
                                         baseline: baseline, appBundleId: appBundleId, translatePrompt: ownPrompt,
-                                        currentRoute: llm, betaSession: betaSession, preserveTranscriptOnFailure: ordinaryDictation) { resolved, usedRoute in
-                self.finishRequest(resolved, appBundleId: appBundleId, language: recognizedLanguage, strength: strength,
+                                        currentRoute: llm, betaSession: betaSession, preserveTranscriptOnFailure: ordinaryDictation,
+                                        spellingTerms: spellingTerms) { resolved, usedRoute in
+                let protectedResult = resolved.map { result in
+                    var response = result
+                    guard !spellingTerms.isEmpty, response.qualityReview == nil, !response.noiseSuspected,
+                          !response.raw.isEmpty, !response.insertableText.isEmpty else { return response }
+                    if let checked = DictationSpelling.preserving(spellingTerms, in: response.insertableText,
+                                                                  recognized: response.raw) {
+                        response.text = checked
+                    } else {
+                        response.text = response.raw
+                        response.fallback = true
+                        response.fallbackReason = "term-spelling-unverified"
+                    }
+                    return response
+                }
+                self.finishRequest(protectedResult, appBundleId: appBundleId, language: recognizedLanguage, strength: strength,
                                    audioPath: keepAudioPath, seconds: seconds, field: field, insert: insert, llm: usedRoute ?? llm, variants: variants,
                                    betaSession: betaSession, betaInfo: previousBeta?.info, translateTo: translateTo, baseline: baseline,
                                    reviewContext: context, reviewProfile: profile, reviewTranslatePrompt: ownPrompt,
                                    usesOnlineASR: usesOnlineASR, take: take, failedRecognition: ordinaryDictation ? asrProvider : nil,
-                                   speechModelID: speechModelID, retryEntryID: retryEntryID, recoveringFailure: recoveringFailure)
+                                   speechModelID: speechModelID, retryEntryID: retryEntryID, recoveringFailure: recoveringFailure,
+                                   stoppedAt: ordinaryDictation ? stoppedAt : nil)
                 }
             }
         }
@@ -611,7 +641,6 @@ final class DictationController {
         }
         let workspaceID = settings.funASRWorkspaceID
         let speechSmoothing = settings.doubaoSpeechSmoothing
-        let hotwords = asrProvider == .doubao ? settings.doubaoHotwords : ""
         let tables = settings.doubaoVocabularyTables
         let recognizeOnline = self.recognizeOnline
         if !ordinaryDictation { recordingBar.showThinking(detail: L10n.text("正在识别…")) }
@@ -620,6 +649,7 @@ final class DictationController {
                 try Task.checkCancellation()
                 let wav = liveDoubao == nil && recognizedText == nil ? try readAudio() : nil
                 var cloudConfiguration: OnlineASRConfiguration?
+                var liveRecognition: OnlineASRTranscript?
                 let origin = asrProvider.label
                 let rawResponse: (String) -> DictateResponse = { text in
                     var response = DictateResponse(text: text, raw: text, fallback: false)
@@ -634,7 +664,8 @@ final class DictationController {
                     if usesOnlineASR {
                         let configuration = cloudConfiguration ?? OnlineASRConfiguration(provider: asrProvider,
                             apiKey: KeychainStore.read(account: asrProvider.keychainAccount) ?? "", workspaceID: workspaceID,
-                            doubaoSpeechSmoothing: speechSmoothing, doubaoHotwords: hotwords, doubaoTables: tables)
+                            doubaoSpeechSmoothing: speechSmoothing, doubaoHotwords: hotwords, doubaoTables: tables,
+                            doubaoASRContext: scene)
                         cloudConfiguration = configuration
                         try Task.checkCancellation()
                         return try await rawResponse(recognizeOnline(audio, effectiveLanguage, configuration))
@@ -644,16 +675,17 @@ final class DictationController {
                 }
                 let recognize = {
                     guard let liveDoubao else { return try await transcribeRecording() }
-                    let text = try await withTaskCancellationHandler {
+                    let transcript = try await withTaskCancellationHandler {
                         try await liveDoubao.value
                     } onCancel: { liveDoubao.cancel() }
                     if let stoppedAt {
                         let ms = Int((ProcessInfo.processInfo.systemUptime - stoppedAt) * 1000)
                         DiagnosticsLog.write("doubao.live-asr-final", ["ms": String(ms)])
                     }
-                    return rawResponse(text)
+                    liveRecognition = transcript
+                    return rawResponse(transcript.text)
                 }
-                let recognized: DictateResponse
+                var recognized: DictateResponse
                 if let recognizedText {
                     recognized = rawResponse(recognizedText)
                 } else if retryEntryID != nil {
@@ -671,13 +703,29 @@ final class DictationController {
                     complete(.success(recognized), recognizedLanguage)
                     return
                 }
+                if let liveRecognition, let review = DictationSpelling.review(liveRecognition, candidates: spellingTerms),
+                   let audio = try? readAudio(), let clip = DictationSpelling.clip(review, from: audio) {
+                    let started = ProcessInfo.processInfo.systemUptime
+                    let key = KeychainStore.read(account: asrProvider.keychainAccount) ?? ""
+                    let configuration = OnlineASRConfiguration(provider: asrProvider, apiKey: key, workspaceID: workspaceID)
+                    let replay = try? await OnlineASR.replayDoubaoSpelling(wav: clip, language: recognizedLanguage,
+                                                                          configuration: configuration)
+                    try Task.checkCancellation()
+                    let original = recognized.raw
+                    if let replay { recognized = rawResponse(DictationSpelling.confirmed(review, replay: replay, in: original)) }
+                    DiagnosticsLog.write("dictation.spelling-recheck", [
+                        "ms": String(Int((ProcessInfo.processInfo.systemUptime - started) * 1000)),
+                        "corrected": String(recognized.raw != original),
+                    ])
+                }
                 let spoken = recognized.raw
                 do {
                     var response = try client.polishSync(text: spoken, language: recognizedLanguage, strength: strength,
                         llm: llm, translateTo: translateTo, variants: variants, profile: profile,
                         fieldContext: context, betaSession: betaSession, translatePrompt: ownPrompt, baseline: baseline,
                         appHint: appBundleId, generationTicket: ticket, hasConfiguredBackups: canFailOver,
-                        skipCleanup: skipCleanup, shortCleanup: shortCleanup, onCleanupStart: onCleanupStart)
+                        skipCleanup: skipCleanup, shortCleanup: shortCleanup,
+                        protectedTerms: DictationSpelling.anchors(spellingTerms, in: spoken), onCleanupStart: onCleanupStart)
                     if response.model == nil { response.model = recognized.model ?? origin }
                     if ordinaryDictation, response.qualityReview == nil, !response.noiseSuspected {
                         if response.task == nil { response.task = "dictation" }
@@ -712,6 +760,7 @@ final class DictationController {
                                     translatePrompt: String?, currentRoute: LLMRoute?, betaSession: String? = nil,
                                     source: String? = nil, originalText: String? = nil, betaSkip: Bool = false,
                                     showsCapsule: Bool = true, preserveTranscriptOnFailure: Bool = false,
+                                    spellingTerms: [String] = [],
                                     completion: @escaping (Result<DictateResponse, Error>, LLMRoute?) -> Void) {
         guard case .success(let response) = outcome, response.offerFailover else { completion(outcome, nil); return }
         let isAssistant = strength == VoiceStrength.promptbeta.rawValue
@@ -731,7 +780,7 @@ final class DictationController {
                     translateTo: translateTo, variants: variants, profile: profile, fieldContext: context,
                     betaSession: retrySession, source: source, translatePrompt: translatePrompt, baseline: baseline, appHint: appBundleId,
                     generationTicket: ticket, llmBackups: Array(routes.dropFirst()), retryInitial: isAssistant && betaSession == nil, betaSkip: betaSkip,
-                    onCleanupStart: onCleanupStart)
+                    protectedTerms: DictationSpelling.anchors(spellingTerms, in: text), onCleanupStart: onCleanupStart)
                 if !answer.fallback && answer.beta?.notice == nil { answer.switchedProvider = true }
                 return answer
             }
@@ -961,7 +1010,7 @@ final class DictationController {
                        reviewContext: Data? = nil, reviewProfile: String = "", reviewTranslatePrompt: String? = nil,
                        usesOnlineASR: Bool = false, take: RecordingBar.Take? = nil, preview: TranslationPreview? = nil,
                        failedRecognition: OnlineASRProvider? = nil, speechModelID: String? = nil,
-                       retryEntryID: String? = nil, recoveringFailure: Bool = false) {
+                       retryEntryID: String? = nil, recoveringFailure: Bool = false, stoppedAt: TimeInterval? = nil) {
         let insert = insert && preview == nil
         unregisterEscape()
         captureTake = nil
@@ -1136,7 +1185,8 @@ final class DictationController {
                                           typingSeconds: Double(counts.cjk) + Double(counts.latin) * 1.5)
                 let deliver = { [weak self] in
                     self?.insertText(text, fallback: resp.fallback, entryId: historyID, appBundleId: appBundleId, field: field,
-                                     showsCapsule: take == nil && !animatePaste, offersHistoryRecovery: keepsHistory)
+                                     showsCapsule: take == nil && !animatePaste, offersHistoryRecovery: keepsHistory,
+                                     stoppedAt: stoppedAt)
                 }
                 if animatePaste {
                     phase = .thinking
@@ -1227,7 +1277,8 @@ final class DictationController {
     // MARK: insertion
 
     func insertText(_ text: String, fallback: Bool, entryId: String?, appBundleId: String, field: FocusedField?,
-                    showsCapsule: Bool = true, offersHistoryRecovery: Bool = true, showsDeliveryErrors: Bool = false) {
+                    showsCapsule: Bool = true, offersHistoryRecovery: Bool = true, showsDeliveryErrors: Bool = false,
+                    stoppedAt: TimeInterval? = nil) {
         let generation = progressID
         let text = Delivery.prepare(text, appBundleId: appBundleId, field: field)
         Delivery.deliver(text, appBundleId: appBundleId, field: field, onWaiting: { [weak self] _ in
@@ -1237,8 +1288,12 @@ final class DictationController {
             self.applyState()
         }) { [weak self] outcome in
             guard let self = self else { return }
-            if case .pasted(let result) = outcome, let id = entryId {
-                HistoryStore.shared.update(id: id) { $0.inserted = result.ok }
+            if case .pasted(let result) = outcome {
+                if let id = entryId { HistoryStore.shared.update(id: id) { $0.inserted = result.ok } }
+                if result.ok, let stoppedAt {
+                    let ms = Int((ProcessInfo.processInfo.systemUptime - stoppedAt) * 1000)
+                    DiagnosticsLog.write("dictation.stop-to-paste", ["ms": String(ms)])
+                }
             }
             guard self.progressID == generation, self.phase == .idle else { return }
             switch outcome {

@@ -244,10 +244,12 @@ struct SettingsPage: View {
                 }
                 .labelsHidden().frame(width: 180).hoverFeedback(.fixed)
             }
-            SettingRow(title: L10n.text("小模型 ID"), detail: L10n.text("小模型不可用时直接输出。")) {
+            if settings.shortDictationProvider != AppleIntelligence.presetID {
+            SettingRow(title: L10n.text("小模型 ID"), detail: nil) {
                 TextField(L10n.text("模型 ID"), text: model.setting(\.shortDictationModel))
                     .textFieldStyle(.plain).capsuleInput()
                     .frame(width: 180)
+            }
             }
         }
     }
@@ -255,11 +257,29 @@ struct SettingsPage: View {
     private var promptFiles: some View {
         VStack(alignment: .leading, spacing: 16) {
             SettingsSection {
-                PromptFileRow(kind: .minimalCleanup, title: L10n.text("识别纠错提示词"), detail: L10n.text("25 字或词以内"))
+                let scene = model.settings.doubaoASRScene
+                SettingRow(title: L10n.text("豆包 ASR 场景提示词"),
+                           detail: scene.context.isEmpty ? nil : scene.context) {
+                    Picker("", selection: model.setting(\.doubaoASRScene)) {
+                        ForEach(DoubaoASRScene.allCases, id: \.self) { option in
+                            Text(option.label).tag(option)
+                        }
+                    }
+                    .labelsHidden().frame(width: 200).hoverFeedback(.fixed)
+                    .accessibilityLabel(L10n.text("豆包 ASR 场景提示词"))
+                }
+                if scene == .custom {
+                    Divider()
+                    PromptFileRow(kind: .doubaoASRContext, title: L10n.text("自定义场景提示词"),
+                                  detail: L10n.text("与热词一起发送给豆包。留空时只使用热词。"))
+                }
+            }
+            SettingsSection {
+                PromptFileRow(kind: .minimalCleanup, title: L10n.text("识别纠错提示词"), detail: nil)
                 Divider()
-                PromptFileRow(kind: .briefCleanup, title: L10n.text("简要整理提示词"), detail: L10n.text("26–100 字或词"))
+                PromptFileRow(kind: .briefCleanup, title: L10n.text("简要整理提示词"), detail: nil)
                 Divider()
-                PromptFileRow(kind: .asrEngineering, title: L10n.text("ASR Engineering 提示词"), detail: L10n.text("101 字或词起"))
+                PromptFileRow(kind: .asrEngineering, title: L10n.text("ASR Engineering 提示词"), detail: nil)
             }
             SettingsSection {
                 PromptFileRow(kind: .translation, title: L10n.text("翻译提示词"),
@@ -865,71 +885,73 @@ struct ModelSection: View {
                         .hoverFeedback(.fixed)
                     }
                 }
-                SettingRow(title: L10n.text("接口地址"), detail: LLMPreset.isAllowedBaseURL(settings.llmBaseURL) ? nil : L10n.text("需要 https（本机可用 http://127.0.0.1）")) {
-                    TextField("https://…/v1", text: model.setting(\.llmBaseURL))
-                        .textFieldStyle(.plain).capsuleInput()
-                        .frame(width: 300)
-                }
-                if preset.needsKey {
-                    SettingRow(title: "API Key", detail: nil, loading: keyLoading) {
-                        HStack(spacing: 8) {
-                            SecureField(keyLocked ? L10n.text("钥匙串已锁定") : keySaved ? L10n.text("已保存，留空保持不变") : "sk-…", text: $keyDraft)
-                                .textFieldStyle(.plain).capsuleInput()
-                                .frame(width: 220)
-                            // Deletion is an explicit action; a blank draft keeps the saved key.
-                            Button(normalizedKeyDraft.isEmpty && keySaved ? L10n.text("删除") : L10n.text("保存")) {
-                                saveKey(deleting: normalizedKeyDraft.isEmpty && keySaved)
-                            }
-                            .buttonStyle(SecondaryButtonStyle(feedback: normalizedKeyDraft.isEmpty && keySaved ? .fixed : .standard))
-                            .disabled(keyLoading || (normalizedKeyDraft.isEmpty && !keySaved))
-                        }
-                        .disabled(keyLocked)
-                    }
-                }
-                SettingRow(title: L10n.text("模型"), detail: nil) {
-                    HStack(spacing: 8) {
-                        TextField(preset.modelHint, text: model.setting(\.llmModel))
+                if preset.id != AppleIntelligence.presetID {
+                    SettingRow(title: L10n.text("接口地址"), detail: LLMPreset.isAllowedBaseURL(settings.llmBaseURL) ? nil : L10n.text("需要 https（本机可用 http://127.0.0.1）")) {
+                        TextField("https://…/v1", text: model.setting(\.llmBaseURL))
                             .textFieldStyle(.plain).capsuleInput()
-                            .frame(width: 200)
-                        if !models.isEmpty {
-                            Menu(L10n.text("选择")) {
-                                ForEach(models) { item in
-                                    let capability = capabilities[item.id.lowercased()] ?? item.thinking
-                                    let label = capability.map { capability in
-                                        let levels = capability.effortLevels?.map(Self.effortLabel).joined(separator: "/") ?? ""
-                                        return [item.id, capability.mode.label, levels].filter { !$0.isEmpty }.joined(separator: " · ")
-                                    } ?? item.id
-                                    Button(label) { model.setting(\.llmModel).wrappedValue = item.id }
+                            .frame(width: 300)
+                    }
+                    if preset.needsKey {
+                        SettingRow(title: "API Key", detail: nil, loading: keyLoading) {
+                            HStack(spacing: 8) {
+                                SecureField(keyLocked ? L10n.text("钥匙串已锁定") : keySaved ? L10n.text("已保存，留空保持不变") : "sk-…", text: $keyDraft)
+                                    .textFieldStyle(.plain).capsuleInput()
+                                    .frame(width: 220)
+                                // Deletion is an explicit action; a blank draft keeps the saved key.
+                                Button(normalizedKeyDraft.isEmpty && keySaved ? L10n.text("删除") : L10n.text("保存")) {
+                                    saveKey(deleting: normalizedKeyDraft.isEmpty && keySaved)
+                                }
+                                .buttonStyle(SecondaryButtonStyle(feedback: normalizedKeyDraft.isEmpty && keySaved ? .fixed : .standard))
+                                .disabled(keyLoading || (normalizedKeyDraft.isEmpty && !keySaved))
+                            }
+                            .disabled(keyLocked)
+                        }
+                    }
+                    SettingRow(title: L10n.text("模型"), detail: nil) {
+                        HStack(spacing: 8) {
+                            TextField(preset.modelHint, text: model.setting(\.llmModel))
+                                .textFieldStyle(.plain).capsuleInput()
+                                .frame(width: 200)
+                            if !models.isEmpty {
+                                Menu(L10n.text("选择")) {
+                                    ForEach(models) { item in
+                                        let capability = capabilities[item.id.lowercased()] ?? item.thinking
+                                        let label = capability.map { capability in
+                                            let levels = capability.effortLevels?.map(Self.effortLabel).joined(separator: "/") ?? ""
+                                            return [item.id, capability.mode.label, levels].filter { !$0.isEmpty }.joined(separator: " · ")
+                                        } ?? item.id
+                                        Button(label) { model.setting(\.llmModel).wrappedValue = item.id }
+                                    }
+                                }
+                                .frame(width: 70)
+                                .hoverFeedback(.fixed)
+                            }
+                            Button(L10n.text("获取列表")) { fetchModels() }
+                                .buttonStyle(SecondaryButtonStyle())
+                                .disabled(busy || keyLocked)
+                        }
+                    }
+                    if thinking?.mode == .toggle {
+                        ToggleRow(title: L10n.text("完整整理时开启思考"), detail: nil, isOn: model.setting(\.cleanupThinking))
+                    } else if !settings.llmModel.isEmpty {
+                        SettingRow(title: L10n.text("思考"), detail: nil) {
+                            Text(thinking?.mode.label ?? L10n.text("未验证")).foregroundColor(Theme.secondary)
+                        }
+                    }
+                    if let levels = thinking?.effortLevels, !levels.isEmpty,
+                       thinking?.mode == .alwaysOn || (thinking?.mode == .toggle && settings.cleanupThinking) {
+                        SettingRow(title: L10n.text("推理强度"), detail: nil) {
+                            Picker("", selection: model.setting(\.cleanupReasoningEffort)) {
+                                Text(L10n.text("模型默认")).tag("")
+                                ForEach(levels, id: \.self) { effort in
+                                    Text(Self.effortLabel(effort)).tag(effort)
                                 }
                             }
-                            .frame(width: 70)
-                            .hoverFeedback(.fixed)
+                            .labelsHidden().frame(width: 180).hoverFeedback(.fixed)
                         }
-                        Button(L10n.text("获取列表")) { fetchModels() }
-                            .buttonStyle(SecondaryButtonStyle())
-                            .disabled(busy || keyLocked)
                     }
+                    ToggleRow(title: L10n.text("服务故障时自动切换"), detail: L10n.text("文字会发给备用服务商。"), isOn: model.setting(\.automaticProviderFallback))
                 }
-                if thinking?.mode == .toggle {
-                    ToggleRow(title: L10n.text("完整整理时开启思考"), detail: nil, isOn: model.setting(\.cleanupThinking))
-                } else if !settings.llmModel.isEmpty {
-                    SettingRow(title: L10n.text("思考"), detail: nil) {
-                        Text(thinking?.mode.label ?? L10n.text("未验证")).foregroundColor(Theme.secondary)
-                    }
-                }
-                if let levels = thinking?.effortLevels, !levels.isEmpty,
-                   thinking?.mode == .alwaysOn || (thinking?.mode == .toggle && settings.cleanupThinking) {
-                    SettingRow(title: L10n.text("推理强度"), detail: nil) {
-                        Picker("", selection: model.setting(\.cleanupReasoningEffort)) {
-                            Text(L10n.text("模型默认")).tag("")
-                            ForEach(levels, id: \.self) { effort in
-                                Text(Self.effortLabel(effort)).tag(effort)
-                            }
-                        }
-                        .labelsHidden().frame(width: 180).hoverFeedback(.fixed)
-                    }
-                }
-                ToggleRow(title: L10n.text("服务故障时自动切换"), detail: L10n.text("文字会发给备用服务商。"), isOn: model.setting(\.automaticProviderFallback))
                 HStack(spacing: 10) {
                     if busy { LoadingCircularProgress(size: 20) }
                     Button(busy ? L10n.text("测试中…") : L10n.text("测试连接")) { test() }
@@ -992,6 +1014,7 @@ struct ModelSection: View {
 
     /// Read a saved key only after the user asks to use it.
     private func draftRoute() -> LLMRoute? {
+        if preset.id == AppleIntelligence.presetID { return AppleIntelligence.route }
         let base = settings.llmBaseURL
         guard LLMPreset.isAllowedBaseURL(base), !settings.llmModel.isEmpty else { return nil }
         let key = keyForRequest()
@@ -1081,7 +1104,7 @@ struct ModelSection: View {
             }
             return
         }
-        let shouldProbe = settings.cleanupThinkingCapability?.needsProbe ?? true
+        let shouldProbe = preset.id != AppleIntelligence.presetID && (settings.cleanupThinkingCapability?.needsProbe ?? true)
         let testRoute = shouldProbe ? route : settings.configuredCleanupRoute(route, full: true)
         let context = requestContext
         let request = requests.begin(context: context)
@@ -1100,7 +1123,7 @@ struct ModelSection: View {
                         LLMThinkingCache().store([route.model: capability], for: route.baseURL)
                     }
                     let thinks = answer.code == "thinking"
-                    status = L10n.text("连接成功，用时 ") + String(Int(answer.ms ?? 0)) + L10n.text(" 毫秒") + (saved ? L10n.text("，Key 已保存") : L10n.text("，但 Key 无法存入钥匙串"))
+                    status = L10n.text("连接成功，用时 ") + String(Int(answer.ms ?? 0)) + L10n.text(" 毫秒") + (preset.needsKey ? (saved ? L10n.text("，Key 已保存") : L10n.text("，但 Key 无法存入钥匙串")) : "")
                         + (thinks ? L10n.text("。此模型先思考，整理较慢") : "")
                     if shouldProbe, answer.thinkingCapability == nil, settings.cleanupThinkingCapability == nil {
                         status += L10n.text("。思考开关未验证")
@@ -1126,6 +1149,8 @@ struct ModelSection: View {
 
     private static func explain(code: String?, message: String?) -> String {
         switch code ?? "" {
+        case "APPLE_INTELLIGENCE_UNAVAILABLE": return L10n.text("Apple Intelligence 不可用。请在系统设置检查是否已开启并下载模型。")
+        case "APPLE_INTELLIGENCE_GENERATION_FAILED": return L10n.text("Apple Intelligence 未能完成请求。")
         case "HTTP_401", "HTTP_403": return L10n.text("Key 无效或没有权限（{0}）", code ?? "")
         case "HTTP_400": return L10n.text("模型 ID 可能有误（HTTP 400），请点「获取列表」选择")
         case "HTTP_404": return L10n.text("地址或模型 ID 错误（HTTP 404）")

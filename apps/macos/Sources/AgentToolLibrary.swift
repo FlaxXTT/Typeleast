@@ -2603,8 +2603,11 @@ struct AgentToolLibraryView: View {
     private var resources: some View {
         let visible = model.visible
         if visible.isEmpty {
+            let emptyLabel = model.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                ? (model.kind == .skill ? "还没有可用的 Skill" : "还没有 MCP")
+                : "没有匹配的工具"
             SettingsSection {
-                Text(L10n.text(model.kind == .skill ? "导入独立的 Markdown 提示词后会显示在这里。" : "导入 MCP 配置文件后会显示在这里。"))
+                Text(L10n.text(emptyLabel))
                     .font(Theme.captionFont)
                     .foregroundStyle(Theme.secondary)
                     .padding(.vertical, 4)

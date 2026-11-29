@@ -63,6 +63,44 @@ func meetingTests() {
     let speakerTurns = doubao?.result.map { MeetingResult.online($0.transcript, duration: 2) }
     checkEq("Doubao meeting speaker labels remain stable", speakerTurns?.segments.map(\.speaker), ["S01", "S02", "S01"])
     checkEq("Doubao meeting turns preserve timestamps", speakerTurns?.segments.map(\.start), [0.3, 0.9, 1.5])
+    let termFrame = Data(#"""
+        {"result":{"text":"我准备用 Cloud Code。","utterances":[
+            {"start_time":100,"end_time":1100,"text":"我准备用 Cloud Code。","words":[
+                {"start_time":520,"end_time":710,"text":"Cloud"},
+                {"start_time":720,"end_time":1040,"text":"Code"}
+            ]}
+        ]}}
+        """#.utf8)
+    let termPayload = try? JSONDecoder().decode(OnlineASR.DoubaoEnvelope.self, from: termFrame)
+    let termTranscript = termPayload?.result?.transcript ?? OnlineASRTranscript(text: "")
+    let savedTerms = DictationSpelling.candidates(saved: [], context: "在 Claude Code 开发")
+    let review = DictationSpelling.review(termTranscript, candidates: savedTerms)
+    checkEq("mixed-language dictation identifies just the uncertain phrase", review?.original, "Cloud Code")
+    checkEq("nearby text supplies one spelling without forcing it", review?.spelling, "Claude Code")
+    checkEq("Doubao word alignment supplies a bounded audio clip", review?.startMilliseconds, 520)
+    checkEq("Doubao word alignment ends at the end of the target", review?.endMilliseconds, 1040)
+    if let review {
+        checkEq("a second ASR reading confirms the spelling", DictationSpelling.confirmed(review, replay: "Claude Code.", in: termTranscript.text),
+                "我准备用 Claude Code。")
+        checkEq("a second reading of the literal English phrase keeps it", DictationSpelling.confirmed(review, replay: "Cloud Code.", in: termTranscript.text),
+                termTranscript.text)
+        checkEq("conflicting audio evidence does not force either spelling",
+                DictationSpelling.confirmed(review, replay: "Claude Code, Cloud Code", in: termTranscript.text), termTranscript.text)
+        let wav = Wav.wrap(pcm: Data(repeating: 0, count: 64_000))
+        checkEq("spelling replay includes only the term with small margins",
+                DictationSpelling.clip(review, from: wav).flatMap { Wav.parse($0)?.dataBytes }, 30_720)
+    }
+    check("untimed ASR results can skip audio rechecking",
+          DictationSpelling.review(OnlineASRTranscript(text: termTranscript.text), candidates: savedTerms) == nil)
+    checkEq("cleanup preserves the exact spelling and casing of recognized identifiers",
+            DictationSpelling.preserving(["RAG", "Next.js"], in: "先验证 rag。\n\n再测试 next.js.", recognized: "先谈 RAG，然后说 Next.js。"),
+            "先验证 RAG。\n\n再测试 Next.js.")
+    check("dropping a recognized term invalidates the cleanup draft",
+          DictationSpelling.preserving(["RAG"], in: "先验证模型。", recognized: "先验证 RAG。") == nil)
+    let dictationTiming = OnlineASR.doubaoRequest(language: "auto", meeting: false, speechSmoothing: true,
+                                                  includeWordTimings: true)["request"] as? [String: Any]
+    checkEq("dictation requests word timing without meeting diarization", dictationTiming?["show_utterances"] as? Bool, true)
+    check("dictation does not request speaker identification", dictationTiming?["enable_speaker_info"] == nil)
     let smoothingOff = OnlineASR.doubaoRequest(language: "auto", meeting: true, speechSmoothing: false)["request"] as? [String: Any]
     checkEq("Doubao requests explicitly disable smoothing", smoothingOff?["enable_ddc"] as? Bool, false)
     checkEq("smoothing off keeps automatic punctuation", smoothingOff?["enable_punc"] as? Bool, true)
@@ -78,6 +116,22 @@ func meetingTests() {
     let terms = corpus?["context"].flatMap { try? JSONDecoder().decode([String: [[String: String]]].self, from: Data($0.utf8)) }
     checkEq("Doubao sends the deduplicated hotwords inside a serialized corpus context", terms?["hotwords"],
             [["word": "TypeLeast"], ["word": "语音识别"]])
+    let withScene = OnlineASR.doubaoRequest(language: "auto", meeting: false, speechSmoothing: true,
+                                         hotwords: "Claude Code\nCloud Code", sceneContext: "  开发工具和云端脚本  ")
+    let sceneRequest = withScene["request"] as? [String: Any]
+    let sceneCorpus = sceneRequest?["corpus"] as? [String: String]
+    let combined = sceneCorpus?["context"].flatMap {
+        try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any]
+    }
+    checkEq("Doubao combines custom context and hotwords in one field", combined?["context_type"] as? String, "dialog_ctx")
+    checkEq("Doubao trims the scene but keeps both spelling candidates", combined?["context_data"] as? [[String: String]],
+            [["text": "开发工具和云端脚本"]])
+    checkEq("Adding a scene does not replace the hotwords", combined?["hotwords"] as? [[String: String]],
+            [["word": "Claude Code"], ["word": "Cloud Code"]])
+    let sceneOnly = OnlineASR.doubaoRequest(language: "auto", meeting: false, speechSmoothing: true, sceneContext: "开发")
+    let blankScene = OnlineASR.doubaoRequest(language: "auto", meeting: false, speechSmoothing: true, sceneContext: " \n")
+    check("a scene can be sent without hotwords", (sceneOnly["request"] as? [String: Any])?["corpus"] != nil)
+    check("an empty scene does not create a context field", (blankScene["request"] as? [String: Any])?["corpus"] == nil)
     let withTables = OnlineASR.doubaoRequest(language: "auto", meeting: true, speechSmoothing: true,
                                            hotwords: "Claude Code", tables: .init(hotwords: " boost ", replacements: " correct "))["request"]
         as? [String: Any]
@@ -132,8 +186,8 @@ private func onlineMeetingTest(importURL: URL) {
     let settings = Settings(defaults: defaults)
     checkEq("existing settings keep Doubao smoothing on", settings.doubaoSpeechSmoothing, true)
     checkEq("existing settings keep AI cleanup on", settings.dictationCleanupEnabled, true)
-    checkEq("dictation defaults to direct through 25 and brief through 100", settings.shortDictationCleanup,
-            ShortDictationCleanup(maxUnits: 25, route: nil, fullAbove: 100))
+    checkEq("dictation defaults to semantic routing with legacy tier compatibility", settings.shortDictationCleanup,
+            ShortDictationCleanup(maxUnits: 25, route: nil, fullAbove: 100, semanticRouting: true))
     defaults.set("direct", forKey: "voice.shortDictationMode")
     checkEq("legacy direct preference adopts the three tiers", settings.shortDictationMode, .mainModel)
     settings.shortDictationMode = .smallModel

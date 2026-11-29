@@ -31,6 +31,18 @@ struct OnlineASRConfiguration: Sendable {
     var doubaoSpeechSmoothing = true
     var doubaoHotwords = ""
     var doubaoTables = DoubaoVocabularyTables()
+    var includeWordTimings = false
+    var doubaoASRContext = ""
+}
+
+struct OnlineASRWord: Decodable, Sendable {
+    let startMilliseconds: Int
+    let endMilliseconds: Int
+    let text: String
+
+    enum CodingKeys: String, CodingKey {
+        case startMilliseconds = "start_time", endMilliseconds = "end_time", text
+    }
 }
 
 struct OnlineASRUtterance: Sendable {
@@ -38,6 +50,7 @@ struct OnlineASRUtterance: Sendable {
     let endMilliseconds: Int?
     let speakerID: String?
     let text: String
+    var words: [OnlineASRWord] = []
 }
 
 struct OnlineASRTranscript: Sendable {
@@ -136,15 +149,31 @@ enum OnlineASR {
     }
 
     static func transcribeLive(audio: DoubaoLiveAudio, maxSeconds: Int,
-                               language: String, configuration: OnlineASRConfiguration) async throws -> String {
+                               language: String, configuration: OnlineASRConfiguration) async throws -> OnlineASRTranscript {
         let request = try doubaoConnection(configuration)
-        let result = try await connect(request, duration: Double(maxSeconds), endOfRecording: audio.endOfRecording) { socket in
+        var result = try await connect(request, duration: Double(maxSeconds), endOfRecording: audio.endOfRecording) { socket in
             try await recognizeDoubao(socket, language: language, meeting: false,
                                       configuration: configuration) { send in
                 try await audio.send(send)
             }
         }
-        return result.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        result.text = result.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return result
+    }
+
+    /// A bounded second reading with the same ASR route and no vocabulary bias.
+    static func replayDoubaoSpelling(wav: Data, language: String,
+                                     configuration: OnlineASRConfiguration) async throws -> String {
+        guard Wav.isCanonical(wav), wav.count > 44 else { throw Failure.invalidAudio }
+        let request = try doubaoConnection(configuration)
+        let pcm = wav.dropFirst(44)
+        let neutral = OnlineASRConfiguration(provider: .doubao, apiKey: configuration.apiKey, workspaceID: "",
+                                              doubaoSpeechSmoothing: false)
+        return try await connect(request, duration: duration(pcm), responseTimeout: 1.5) { socket in
+            try await recognizeDoubao(socket, language: language, meeting: false, configuration: neutral) { send in
+                try await sendPCM(pcm, send: send)
+            }.text
+        }
     }
 
     /// Retry with the same route once. The caller owns the WAV and supplies the
@@ -382,7 +411,8 @@ enum OnlineASR {
     }
 
     static func doubaoRequest(language: String, meeting: Bool, speechSmoothing: Bool, hotwords: String = "",
-                              tables: DoubaoVocabularyTables = .init()) -> [String: Any] {
+                              tables: DoubaoVocabularyTables = .init(), includeWordTimings: Bool = false,
+                              sceneContext: String = "") -> [String: Any] {
         var audio: [String: Any] = ["format": "pcm", "codec": "raw", "rate": 16_000, "bits": 16, "channel": 1]
         let locales = ["zh": "zh-CN", "en": "en-US", "yue": "yue-CN", "ja": "ja-JP", "ko": "ko-KR"]
         if let locale = locales[language] { audio["language"] = locale }
@@ -393,7 +423,14 @@ enum OnlineASR {
         ]
         let words = Vocabulary.hotwords(from: hotwords).prefix(5_000)
         var corpus: [String: String] = [:]
-        if !words.isEmpty, let context = try? json(["hotwords": words.map { ["word": $0] }]) {
+        var contextFields: [String: Any] = [:]
+        if !words.isEmpty { contextFields["hotwords"] = words.map { ["word": $0] } }
+        let scene = sceneContext.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !scene.isEmpty {
+            contextFields["context_type"] = "dialog_ctx"
+            contextFields["context_data"] = [["text": scene]]
+        }
+        if !contextFields.isEmpty, let context = try? json(contextFields) {
             corpus["context"] = String(decoding: context, as: UTF8.self)
         }
         let boostID = tables.hotwords.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -401,10 +438,8 @@ enum OnlineASR {
         if !boostID.isEmpty { corpus["boosting_table_id"] = boostID }
         if !correctID.isEmpty { corpus["correct_table_id"] = correctID }
         if !corpus.isEmpty { options["corpus"] = corpus }
-        if meeting {
-            options["show_utterances"] = true
-            options["enable_speaker_info"] = true
-        }
+        if meeting || includeWordTimings { options["show_utterances"] = true }
+        if meeting { options["enable_speaker_info"] = true }
         return ["audio": audio, "request": options]
     }
 
@@ -412,7 +447,8 @@ enum OnlineASR {
                                     configuration: OnlineASRConfiguration) async throws -> (result: DoubaoEnvelope.Result?, last: Bool) {
         let request = doubaoRequest(language: language, meeting: meeting,
                                     speechSmoothing: configuration.doubaoSpeechSmoothing, hotwords: configuration.doubaoHotwords,
-                                    tables: configuration.doubaoTables)
+                                    tables: configuration.doubaoTables, includeWordTimings: configuration.includeWordTimings,
+                                    sceneContext: configuration.doubaoASRContext)
         try await socket.send(.data(doubaoFrame(type: 0x10, serialization: 0x10,
                                                payload: json(request))))
         return try await doubaoResult(socket)
@@ -434,7 +470,8 @@ enum OnlineASR {
             while true {
                 let response = try await doubaoResult(socket)
                 if let result = response.result, result.text != nil || (meeting && result.utterances?.isEmpty == false) {
-                    let next = meeting ? result.transcript : OnlineASRTranscript(text: result.text ?? "")
+                    let next = (meeting || configuration.includeWordTimings)
+                        ? result.transcript : OnlineASRTranscript(text: result.text ?? "")
                     if next.text != transcript.text || !next.utterances.isEmpty { transcript = next }
                 }
                 if response.last { return transcript }
@@ -492,13 +529,22 @@ enum OnlineASR {
                 let end: Int?
                 let text: String?
                 let additions: Additions?
+                let words: [OnlineASRWord]?
                 enum CodingKeys: String, CodingKey {
-                    case start = "start_time", end = "end_time", text, additions
+                    case start = "start_time", end = "end_time", text, additions, words
+                }
+                init(from decoder: Decoder) throws {
+                    let values = try decoder.container(keyedBy: CodingKeys.self)
+                    start = try? values.decode(Int.self, forKey: .start)
+                    end = try? values.decode(Int.self, forKey: .end)
+                    text = try? values.decode(String.self, forKey: .text)
+                    additions = try? values.decode(Additions.self, forKey: .additions)
+                    words = try? values.decode([OnlineASRWord].self, forKey: .words)
                 }
                 var timed: OnlineASRUtterance? {
                     guard let start, let text else { return nil }
                     return OnlineASRUtterance(startMilliseconds: start, endMilliseconds: end,
-                                              speakerID: additions?.speakerID, text: text)
+                                              speakerID: additions?.speakerID, text: text, words: words ?? [])
                 }
             }
             let text: String?
