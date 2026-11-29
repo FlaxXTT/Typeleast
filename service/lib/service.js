@@ -38,9 +38,85 @@ import { buildProfile } from "./tasks/profile.js";
 import { ModelRecommender } from "./tasks/model-recommend.js";
 import { MeetingJobs } from "./tasks/meeting.js";
 import { timing } from "./tasks/timing.js";
+import { recommendEffortHint } from "./effort-hint.js";
 
-const SELF_CORRECTION_CUE = /(?:不对|不對|说错了|說錯了|讲错了|講錯了|口误|口誤|嘴瓢|算了|改(?:成|为|為)|\b(?:sorry|actually|i meant|no wait)\b)/iu;
-const MULTI_TOPIC_CUE = /(?:第一|首先|其次|另外|还有|還有|顺便|順便|对了|對了|差点忘了|差點忘了|最后|最後|二是|三是|\b(?:first|second|also|by the way|finally)\b)/giu;
+const SELF_CORRECTION_CUE = new RegExp([
+  // Unambiguous spoken self-correction verbs/phrases
+  "(?:说错了|說錯了|讲错了|講錯了|打错了|打錯了|念错了|唸錯了|口误|口誤|嘴瓢|重来|重來|我是说|我是說|准确来说|準確來說|准确说|準確說|改(?:成|为|為)|换(?:成|为|為)|換(?:成|为|為))",
+  // Contextual Chinese retraction markers after a clause boundary or filler (avoids evaluative "方案不对" / "这不是")
+  "(?:(?:^|[，,、。！？!?\\s])(?:呃|额|嗯|啊|哎|哦|噢|诶)*\\s*(?:不是|不对|不對)(?=[，,、\\s]|不是|不对|不對|应该|應該|是|改|换|換|要|用))",
+  // Spoken pause/retraction cues ("等一下", "等等")
+  "(?:(?:^|[，,、。！？!?\\s])(?:呃|额|嗯|啊|哎|哦|噢|诶)?\\s*(?:等一下|等等)(?=[，,、\\s]|是|要|改|换|換|把|给|給|用))",
+  // Resignation/retraction "算了" when not idiomatic "就算了/算了吧"
+  "(?:(?<![就也都]|还是|還是)算了(?!吧|呗|唄))",
+  // Inline filler immediately overriding a number/date/time/floor ("在二楼，哦三楼会议室")
+  "(?:[，,、\\s](?:哦|噢|呃|额|哎)[，,、\\s]*(?:[零〇一二两兩三四五六七八九十百千万萬\\d]+|[周星期][一二三四五六日天]|上午|下午|晚上|明天|后天|後天|下周|下週))",
+  // English spoken self-correction cues (avoids bare evaluative "actually")
+  "(?:\\b(?:sorry|i meant|no wait|wait no|scratch that|make that|or rather)\\b|(?:^|[，,、。.\\s])actually(?=[，,\\s]*(?:no|make|let'?s|change|never ?mind|wait)))",
+].join("|"), "iu");
+
+const MULTI_TOPIC_CUE = new RegExp([
+  // Chinese discourse enumerators (avoids "第一次", "最后结果", "说对了", "你还有吗")
+  "第一(?=[，,、：:\\s]|点|點|个|個|是|步|条|條|项|項|件|方面)",
+  "(?:^|[，,、。！？!?\\s])(?:首先|其次|另外|顺便|順便|差点忘了|差點忘了|一是|二是|三是)",
+  "(?:^|[，,、。！？!?\\s])(?:还有|還有)(?=[，,、：:\\s]|一(?:个|個|点|點|件|条|條|项|項)|就是|是)",
+  "(?:^|[，,、。！？!?\\s])(?:对了|對了)(?=[，,、：:\\s])",
+  "(?:^|[，,、。！？!?\\s])(?:最后|最後)(?=[，,、：:\\s]|一(?:点|點|个|個|条|條|项|項|步|件)|再|还|還|要|是|把|给|給|帮|幫|说|說|提|补充|補充)",
+  // English discourse markers (avoids "first time", "a second")
+  "(?:^|[,.;\\s])(?:first(?:ly)?(?!\\s+(?:time|day|place|version|draft))|second(?:ly)?(?!\\s+(?:time|day|place|version|draft))|third(?:ly)?|also|by the way|finally)(?=[,:\\s])",
+].join("|"), "giu");
+
+const COMPACT_LIST_CUE = /(?:几个|幾個|几点|幾點|[三四五六七八九两兩\d]+(?:个|個|点|點|条|條|项|項|件事|东西|東西|地方|问题|問題)|分别是|分別是|如下|以下几|以下幾)/u;
+
+const SPOKEN_FILLER_FOR_LLM = /(?:(?:那个|那個|这个|這個)(?=[，,、\s]|呃|额|嗯|啊|就是|然后|然後)|就是说|就是說|就是|然后|然後|其实|其實|大概|好像|怎么说|怎麼說|怎么讲|怎麼講|的话|的話|什么的|什麼的|\b(?:um|uh|er|erm|like|you know|i mean|sort of|kind of|basically|literally)\b)/iu;
+const ALLOWED_ZH_REDUPLICATION = new Set([
+  "看看", "试试", "想想", "等等", "慢慢", "好好", "刚刚", "谢谢", "哈哈", "呵呵", "嘻嘻",
+  "人人", "天天", "年年", "常常", "往往", "轻轻", "悄悄", "早早", "快快", "多多", "少少",
+  "高高", "小小", "大大", "长长", "短短", "妈妈", "爸爸", "哥哥", "姐姐", "弟弟", "妹妹",
+  "爷爷", "奶奶", "宝宝", "星星", "点点", "件件", "条条", "处处", "时时", "事事", "家家",
+  "户户", "个个", "次次", "回回", "声声", "步步", "层层", "重重", "默默", "渐渐", "微微",
+  "聊聊", "问问", "听听", "说说", "写写", "改改", "查查", "找找", "算算", "走走", "坐坐",
+  "稳稳", "顺顺", "亮亮", "确确", "实实", "仅仅", "偏偏", "白白", "活活", "生生", "硬硬",
+  "软软", "暖暖", "凉凉", "满满", "空空", "松松", "紧紧", "准准", "乖乖", "呆呆", "傻傻",
+  "偷偷", "暗暗", "静静",
+]);
+const QUESTION_CUE = /(?:吗|嗎|是不是|能不能|可不可以|有没有|有沒有|怎么|怎麼|为什么|為什麼|多少|几点|幾點|哪儿|哪兒|哪里|哪裡|哪个|哪個|谁|誰|啥|\b(?:what|why|how|when|where|who|which|can you|could you|would you|do you|is it|are there)\b)/iu;
+
+function hasStutterRepeat(text) {
+  if (/\b([a-z]{2,})\s+\1\b/iu.test(text)) return true;
+  if (/([\p{Script=Han}])\1{2,}/u.test(text)) return true;
+  if (/([\p{Script=Han}]{2,3})\1/u.test(text)) return true;
+  for (const m of text.matchAll(/([\p{Script=Han}])\1/gu)) {
+    if (!ALLOWED_ZH_REDUPLICATION.has(m[0])) return true;
+  }
+  return false;
+}
+
+/**
+ * Decide whether a `minimal`-tier utterance is clean enough for 0ms / ¥0 local tidy()
+ * instead of spending a cloud/model call. Uses 5 cleanliness/risk gates rather than
+ * a rigid short-character cutoff so clean 15–25 unit sentences also bypass the model.
+ */
+export function canLocalTidyDirect(rawText, { units = shortDictationUnits(rawText), maxUnits = 25, protectedTerms = [] } = {}) {
+  const text = String(rawText ?? "").trim();
+  if (!text || units <= 0 || units > maxUnits || text.length > 512) return false;
+  if (SPOKEN_FILLER_FOR_LLM.test(text)) return false;
+  if (hasStutterRepeat(text)) return false;
+  const hasHan = /\p{Script=Han}/u.test(text);
+  const hasLatin = /[A-Za-z]/u.test(text);
+  if (hasHan && hasLatin) return false;
+  if (/\b[A-Za-z](?:[\s-]+[A-Za-z]){2,}\b/u.test(text)) return false;
+  if (Array.isArray(protectedTerms) && protectedTerms.some(t => typeof t === "string" && t.length >= 2 && text.includes(t))) return false;
+  const hasPunct = /[，,。！？!?；;：:、]/u.test(text);
+  if (units > 12 && !hasPunct) return false;
+  if (QUESTION_CUE.test(text) && !/[?？]\s*$/u.test(text)) return false;
+  const internalPauses = (text.match(/[，,、；;：:]/gu) ?? []).length;
+  if (internalPauses > 1) return false;
+  const endMarks = (text.match(/[。！？!?]/gu) ?? []).length;
+  if (endMarks > 1) return false;
+  if (endMarks === 1 && !/[。！？!?]\s*$/u.test(text)) return false;
+  return true;
+}
 
 /** Fast 0ms deterministic tiering replaces slow/biased LLM semantic routing. */
 export function deterministicCleanupTier(rawText, { maxUnits = 25, fullAbove = 120, pendingCorrection = false } = {}) {
@@ -48,8 +124,10 @@ export function deterministicCleanupTier(rawText, { maxUnits = 25, fullAbove = 1
   const units = shortDictationUnits(rawText);
   const hasSelfCorr = SELF_CORRECTION_CUE.test(rawText);
   const topicMatches = (rawText.match(MULTI_TOPIC_CUE) ?? []).length;
-  if (units <= maxUnits && !hasSelfCorr && topicMatches === 0 && rawText.length <= 512) return "minimal";
-  if (units <= fullAbove && !hasSelfCorr && topicMatches <= 1) return "brief";
+  const pauseCount = (rawText.match(/[，,、；;：:]/gu) ?? []).length;
+  const hasCompactList = COMPACT_LIST_CUE.test(rawText) && pauseCount >= 2;
+  if (units <= maxUnits && !hasSelfCorr && topicMatches === 0 && !hasCompactList && rawText.length <= 512) return "minimal";
+  if (units <= fullAbove && !hasSelfCorr && topicMatches <= 1 && !(hasCompactList && pauseCount >= 3)) return "brief";
   return "full";
 }
 
@@ -214,8 +292,21 @@ export class VoicePolishService {
         fullAbove: Number.isInteger(fullAbove) ? Math.max(fullAbove, 120) : 120,
         pendingCorrection: Boolean(correction?.pending),
       });
+      // Route A: for cloud primary models without a configured small model, promote brief -> full
+      // so 26-120 unit multi-point dictations use the unified adaptive prompt instead of brief-cleanup.md.
+      if (tier === "brief" && !briefRoute && !isAppleIntelligence(mainRoute)) {
+        tier = "full";
+      }
     } else {
       tier = units <= limit ? "minimal" : tiered && units <= fullAbove ? "brief" : "full";
+    }
+    request._cleanupTier = tier;
+    if (semantic && tier === "minimal" && !isAppleIntelligence(mainRoute)
+        && canLocalTidyDirect(rawText, { units, maxUnits: Number.isInteger(limit) ? limit : 25, protectedTerms: request.protectedTerms })) {
+      const tidied = tidy(rawText);
+      return await this.recordAndReturn(request, {
+        ...base, text: tidied.text, ms: timing(started, 0), localDirect: true, postprocess: tidied.applied,
+      });
     }
     const short = tier === "minimal";
     const brief = tier === "brief";
@@ -386,6 +477,14 @@ export class VoicePolishService {
         }
       }
     }
+    if (!result.fallback && !result.beta?.sessionId && !result.qualityReview && !result.translated && result.text) {
+      const effortHint = recommendEffortHint(result.text, {
+        appHint: request.appHint,
+        windowTitle: request.fieldContext?.windowTitle,
+        tier: request._cleanupTier ?? "full",
+      });
+      if (effortHint) result.effortHint = effortHint;
+    }
     result.suggestions = [];
     return result;
   }
@@ -496,6 +595,7 @@ export class VoicePolishService {
         ...(polished.qualityReview ? { qualityReview: polished.qualityReview } : {}),
         ...(polished.beta ? { beta: polished.beta } : {}),
         ...(polished.translated ? { translated: polished.translated } : {}),
+        ...(polished.effortHint ? { effortHint: polished.effortHint } : {}),
       };
       this.setProgress(request.requestId,{stage:"complete",completed:1,total:1});
       this.stats.dictations += 1;

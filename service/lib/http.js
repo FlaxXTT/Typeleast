@@ -310,6 +310,7 @@ export function createHandler(options) {
           ...(result.intention ? { intention: result.intention } : {}),
           ...(result.qualityReview ? { qualityReview: result.qualityReview } : {}),
           ...(result.beta ? { beta: result.beta } : {}),
+          ...(result.effortHint ? { effortHint: result.effortHint } : {}),
         });
         return;
       }

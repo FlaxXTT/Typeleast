@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { VoicePolishService } from "../lib/service.js";
+import { canLocalTidyDirect, deterministicCleanupTier, VoicePolishService } from "../lib/service.js";
+import { detectAgentTarget, recommendEffortHint } from "../lib/effort-hint.js";
 import { BRIEF_CLEANUP_PROMPT, CLEANUP_PROMPT, MINIMAL_CLEANUP_PROMPT } from "../lib/prompts/cleanup.js";
 import { dictationFormatInstruction, removeMechanicalRepeats } from "../lib/dictation-format.js";
 import { readdirSync } from "node:fs";
@@ -974,11 +975,20 @@ test("the recommendation comes only from the app's official page, read from the 
   assert.equal(titled.app, "ChatGPT");
 });
 
-test("deterministic cleanup routing selects minimal, brief, and full in 0ms without an extra LLM call", async () => {
+test("deterministic cleanup routing selects localDirect, minimal, brief, and full in 0ms without an extra LLM call", async () => {
   const route = { ...ROUTE, model: "fast-small" };
   const shortCleanup = { maxUnits: 25, fullAbove: 120, semanticRouting: true, useSmallModel: true, route };
+  // Clean short sentence bypasses cloud model at 0ms / ¥0
+  const localModel = fakeModel(JSON.stringify({ text: "should not be called" }));
+  const localRes = await makeService({ model: localModel }).polish({
+    rawText: "把通知关掉。", llm: ROUTE, shortCleanup,
+  });
+  assert.equal(localModel.calls.length, 0);
+  assert.equal(localRes.localDirect, true);
+  assert.equal(localRes.text, "把通知关掉。");
+
   for (const [rawText, cleanupModel, prompt] of [
-    ["把通知关掉。", ROUTE.model, /Lightly clean/],
+    ["那个，把通知关掉。", ROUTE.model, /Lightly clean/],
     ["周三核对草稿，确认后周四发给编辑。另外请把最新数据附在后面，方便大家一起核对后再定稿。", route.model, /Number only distinct/],
     ["先说今天这个事，不对，改一下顺序：第一先核对名单，第二确认预算，第三发给财务。", ROUTE.model, /先通读全文再自适应重构版式|Read the full utterance/],
   ]) {
@@ -989,6 +999,119 @@ test("deterministic cleanup routing selects minimal, brief, and full in 0ms with
     assert.equal(model.calls[0].body.model, cleanupModel);
     assert.match(model.calls[0].body.messages[0].content, prompt);
   }
+
+  // Route A: cloud primary model without a small model promotes brief -> full (unified adaptive prompt)
+  const routeAModel = fakeModel(JSON.stringify({ text: "周三核对草稿，确认后周四发给编辑。" }));
+  await makeService({ model: routeAModel }).polish({
+    rawText: "周三核对草稿，确认后周四发给编辑。另外请把最新数据附在后面，方便大家一起核对后再定稿。",
+    llm: ROUTE,
+    shortCleanup: { maxUnits: 25, fullAbove: 120, semanticRouting: true, useSmallModel: false },
+  });
+  assert.equal(routeAModel.calls.length, 1);
+  assert.match(routeAModel.calls[0].body.messages[0].content, /先通读全文再自适应重构版式|Read the full utterance/);
+});
+
+test("canLocalTidyDirect allows clean 15-25 unit sentences and blocks filler, stutter, mixed-script, and missing punctuation", () => {
+  for (const clean of [
+    "好的，收到。",
+    "收到，我一会儿看完就回复你。",
+    "麻烦帮我把昨天的会议纪要发一下。",
+    "明天上午十点我们开个短会。",
+    "你看看这个方案怎么样？",
+  ]) {
+    assert.equal(canLocalTidyDirect(clean), true, `expected local direct for: ${clean}`);
+  }
+  for (const needsLLM of [
+    "那个，明天下午就是三点开会吧。",
+    "帮我查一下 api 的文档",
+    "你明天有空吗",
+    "我我我想问下怎么改",
+    "帮我把文件发发给我",
+    "今天天气很好，我们去吃火锅，顺便买杯咖啡。",
+    "今天下午三点在三楼会议室开项目复盘会记得带电脑",
+  ]) {
+    assert.equal(canLocalTidyDirect(needsLLM), false, `expected LLM cleanup for: ${needsLLM}`);
+  }
+});
+
+test("recommendEffortHint detects agent tools and recommends concise English effort levels", () => {
+  assert.equal(detectAgentTarget("com.google.antigravity", "")?.id, "antigravity");
+  assert.equal(detectAgentTarget("com.googlecode.iterm2", "OpenCode — workspace")?.id, "opencode");
+  assert.equal(detectAgentTarget("com.googlecode.iterm2", "Claude Code")?.id, "claude-code");
+  assert.equal(detectAgentTarget("com.openai.chat", "")?.id, "chatgpt");
+  assert.equal(detectAgentTarget("com.tencent.xinWeChat", "微信"), null);
+
+  // Non-agent apps and trivial acks emit no effort hint
+  assert.equal(recommendEffortHint("帮我重构整个认证架构并排查并发竞态", { appHint: "com.tencent.xinWeChat", tier: "full" }), null);
+  assert.equal(recommendEffortHint("好的", { appHint: "com.google.antigravity", tier: "minimal" }), null);
+
+  // Effort tiers by urgency and difficulty
+  assert.equal(
+    recommendEffortHint("赶紧帮我改个名字，把按钮文案改一下", { appHint: "com.openai.chat", tier: "minimal" }),
+    "Effort · Ultra Fast",
+  );
+  assert.equal(
+    recommendEffortHint("帮我解释一下这个配置项的作用", { appHint: "com.google.antigravity", tier: "minimal" }),
+    "Effort · Low",
+  );
+  assert.equal(
+    recommendEffortHint("帮我给登录表单新增邮箱格式校验逻辑，并补上对应的单元测试，确保边界输入也能正确报错。", {
+      appHint: "com.googlecode.iterm2", windowTitle: "Claude Code", tier: "full",
+    }),
+    "Effort · Medium",
+  );
+  assert.equal(
+    recommendEffortHint("帮我重构一下路由模块并排查刚才出现的性能问题，保证现有测试全部通过。", {
+      appHint: "com.googlecode.iterm2", windowTitle: "OpenCode", tier: "full",
+    }),
+    "Effort · High",
+  );
+  assert.equal(
+    recommendEffortHint("排查一下这个服务在高并发下的内存泄漏和竞态问题，重构连接池的状态机，并优化数据库查询索引。", {
+      appHint: "com.googlecode.iterm2", windowTitle: "OpenCode", tier: "full",
+    }),
+    "Effort · Extra High",
+  );
+  assert.equal(
+    recommendEffortHint("请做一次全面审计和彻底重构，从零设计这套分布式权限鉴权与加密签名架构，系统性排查并发死锁与跨模块状态机竞态，给出完整设计方案、迁移脚本、性能基准对比和回归测试，不要停直到完全解决所有安全与性能瓶颈。" + "我们需要覆盖所有边缘场景并验证数据一致性。".repeat(8), {
+      appHint: "com.google.antigravity", tier: "full",
+    }),
+    "Effort · Ultra",
+  );
+});
+
+test("deterministicCleanupTier catches spoken self-corrections, avoids false positives, and escalates compact lists", () => {
+  // Spoken / implicit self-corrections must escalate to full
+  for (const text of [
+    "明天下午三点开会，呃不是，四点半",
+    "在二楼，哦三楼会议室",
+    "发邮件，算了，直接发微信吧",
+    "周三开会，等一下，周四开会",
+    "把颜色换成深蓝色",
+    "不对不对，应该是五点",
+    "我是说下周二发布",
+    "Send it on Tuesday, wait no, Wednesday",
+    "Book for 3pm, make that 4pm",
+  ]) {
+    assert.equal(deterministicCleanupTier(text), "full", `expected full for self-correction: ${text}`);
+  }
+  // Idiomatic / evaluative phrases must NOT falsely escalate to full
+  for (const text of [
+    "这事儿就算了吧，别管了。",
+    "我们第一次合作，最后结果还不错。",
+    "我觉得这个方案不对，最好再确认一下。",
+    "你说对了，这个确实没问题。",
+    "This is our first time trying this, actually pretty good.",
+  ]) {
+    assert.equal(deterministicCleanupTier(text), "minimal", `expected minimal (no false positive): ${text}`);
+  }
+  // Compact multi-item lists must not be trapped in minimal (2-item -> brief, 3+ clause lists -> full)
+  assert.equal(deterministicCleanupTier("帮我改两个地方：按钮变蓝、字号调大"), "brief");
+  assert.equal(deterministicCleanupTier("帮我改三个东西：按钮变蓝、字号调大、加个导出"), "full");
+  assert.equal(
+    deterministicCleanupTier("这个页面要改几个地方，顶部导航简化，中间卡片加同比，底部按钮悬浮，导出支持 CSV 和 Excel"),
+    "full",
+  );
 });
 
 test("Apple Intelligence cleanup never sends text to a cloud small model or backup", async () => {

@@ -2,6 +2,12 @@
 
 每个版本的安装包都在 [Releases](https://github.com/FlaxXTT/Typeleast/releases) 页面。
 
+## 2.1.29（2026-11-29）
+
+- 升级 0ms 确定性路由：补齐口语隐式自纠识别（如「呃不是」「哦三楼」「等一下」「换成」「我是说」），消除「就算了吧」「第一次…最后结果」「方案不对」等关键词假阳性，并自动升档紧凑多点列举短句。
+- 新增 5 维清洁度判定的「极简短句 0 元本地直出」（放宽至 25 词元上限，干净单句跳过云端模型直接 0ms 输出），并对未配置短句小模型的云端主模型合并 `brief` 至统一自适应精排档。
+- 新增 Agent 工具 Effort 推荐提示：在 Antigravity、OpenCode、Claude Code、ChatGPT、Codex、Cursor 等工具内听写结束时，根据任务复杂度与紧迫性，在语音胶囊末尾以简短英文（如 `Effort · Ultra Fast` / `Effort · Medium` / `Effort · High` / `Effort · Ultra`）轻提示推荐强度。
+
 ## 2.1.28（2026-11-29）
 
 - 全面重构三档整理提示词（`minimal-cleanup.md`、`brief-cleanup.md`、`cleanup.md`），新增中文云端精排专档（`cleanup-zh.md`）与端侧小模型紧凑纯文本专档（`cleanup-zh-compact.md`），移除示例泄漏并大幅缩减系统提示词体积。

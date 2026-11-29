@@ -1183,10 +1183,11 @@ final class DictationController {
                 let counts = DictationStats.countWords(text)
                 ActivityLog.shared.record(words: counts.cjk + counts.latin, latinWords: counts.latin, seconds: seconds,
                                           typingSeconds: Double(counts.cjk) + Double(counts.latin) * 1.5)
+                let effortHint = !resp.fallback ? resp.effortHint?.trimmingCharacters(in: .whitespacesAndNewlines) : nil
                 let deliver = { [weak self] in
                     self?.insertText(text, fallback: resp.fallback, entryId: historyID, appBundleId: appBundleId, field: field,
                                      showsCapsule: take == nil && !animatePaste, offersHistoryRecovery: keepsHistory,
-                                     stoppedAt: stoppedAt)
+                                     stoppedAt: stoppedAt, effortHint: effortHint)
                 }
                 if animatePaste {
                     phase = .thinking
@@ -1195,7 +1196,11 @@ final class DictationController {
                         guard let self, self.progressID == generation, self.phase == .thinking else { return }
                         self.phase = .idle
                         self.unregisterEscape()
-                        self.recordingBar.hide()
+                        if let effortHint, !effortHint.isEmpty {
+                            self.recordingBar.showEffortHint(effortHint)
+                        } else {
+                            self.recordingBar.hide()
+                        }
                         deliver()
                     }
                     applyState()
@@ -1278,7 +1283,7 @@ final class DictationController {
 
     func insertText(_ text: String, fallback: Bool, entryId: String?, appBundleId: String, field: FocusedField?,
                     showsCapsule: Bool = true, offersHistoryRecovery: Bool = true, showsDeliveryErrors: Bool = false,
-                    stoppedAt: TimeInterval? = nil) {
+                    stoppedAt: TimeInterval? = nil, effortHint: String? = nil) {
         let generation = progressID
         let text = Delivery.prepare(text, appBundleId: appBundleId, field: field)
         Delivery.deliver(text, appBundleId: appBundleId, field: field, onWaiting: { [weak self] _ in
@@ -1304,7 +1309,13 @@ final class DictationController {
                     return
                 }
                 self.setHint(result == .pasted ? (fallback ? self.hint : nil) : result.message)
-                if showsCapsule { self.recordingBar.showResult(text, warning: fallback) }
+                if showsCapsule {
+                    if let effortHint, !effortHint.isEmpty, !fallback {
+                        self.recordingBar.showEffortHint(effortHint)
+                    } else {
+                        self.recordingBar.showResult(text, warning: fallback)
+                    }
+                }
                 self.applyState()
             case .appChanged:
                 self.notPasted(entryId, L10n.text("没有回到原应用"), L10n.text("等了一会儿没有回到原来的应用，未粘贴。"),

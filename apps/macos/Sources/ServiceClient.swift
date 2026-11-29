@@ -460,12 +460,14 @@ struct DictateResponse: Codable, Equatable {
     /// 翻译模式: the target language the text was written in.
     var translated: String?
     var translationProgress: TranslationProgress?
+    /// Optional concise English effort recommendation for AI agent destinations (e.g. "Effort · High").
+    var effortHint: String? = nil
     /// Prompt Beta asked questions: nothing to insert yet.
     var betaWaiting: Bool { beta?.sessionId?.isEmpty == false }
     var betaQuestions: [String] { beta?.sessionId == nil ? [] : (beta?.questions ?? []) }
 
     enum CodingKeys: String, CodingKey {
-        case task, requestId, text, raw, fallback, fallbackReason, offerFailover, switchedProvider, noiseSuspected, noiseCandidate, recognitionLanguage, qualityReview, model, provider, ms, beta, translated, translationProgress, corrections, intention
+        case task, requestId, text, raw, fallback, fallbackReason, offerFailover, switchedProvider, noiseSuspected, noiseCandidate, recognitionLanguage, qualityReview, model, provider, ms, beta, translated, translationProgress, corrections, intention, effortHint
     }
     init() {}
     init(text: String, raw: String, fallback: Bool) {
@@ -495,6 +497,7 @@ struct DictateResponse: Codable, Equatable {
         translationProgress = lenient(c, TranslationProgress.self, .translationProgress)
         corrections = lenient(c, [TermCorrection].self, .corrections).map { Array($0.prefix(40)) }
         intention = lenient(c, String.self, .intention)
+        effortHint = lenient(c, String.self, .effortHint)
     }
 
     /// When fallback is true the service has ALREADY substituted the raw transcript into

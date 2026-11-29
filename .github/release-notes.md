@@ -3,17 +3,15 @@ TypeLeast：按一下，说话。再按一下，文字写到光标处。
 ## 本次更新 / What is new
 
 <!-- typeleast-update:zh -->
-- 全面重构三档整理提示词，新增中文云端精排专档与端侧 Apple Intelligence 紧凑纯文本专档，消除示例泄漏并大幅降低整理耗时与回退率。
-- 以 0ms 确定性路由替代 LLM 语义分类器，移除重复提示词拼接与阻塞自纠的英文保护标签，单次调用即可产出清晰分段与纯文本层级列表。
-- 新增行级重复循环保护，修复事实核查的 JSON 代码围栏解析问题，提升端侧与云端模型的整理稳定性。
-- 支持 macOS Apple Intelligence 端侧整理与多项听写体验优化。
+- 升级 0ms 确定性路由：补齐口语隐式自纠识别，消除「就算了吧」「第一次…最后结果」「方案不对」等关键词假阳性，并自动升档紧凑多点列举短句。
+- 新增 5 维清洁度「极简短句 0 元本地直出」（支持 15–25 字干净单句免调云端 0ms 输出），云端主模型未配置小模型时合并 `brief` 至统一自适应精排。
+- 新增 Agent 工具 Effort 轻提示：在 Antigravity、OpenCode、Claude Code、ChatGPT、Codex、Cursor 等 AI 工具中听写结束时，在语音胶囊末尾以简短英文提示推荐强度（如 `Effort · High`、`Effort · Ultra Fast`）。
 <!-- /typeleast-update -->
 
 <!-- typeleast-update:en -->
-- Redesigned all three cleanup prompt tiers and added dedicated Chinese cloud and on-device compact prompts, eliminating example leakage and cutting prompt bloat and fallback rates.
-- Replaced the slow LLM semantic router with 0ms deterministic tiering, removed redundant prompt addenda and invasive English tag wrappers, and improved single-pass plain-text structuring.
-- Added line-level repetition-loop detection, fixed fenced JSON parsing in fact review, and streamlined on-device Apple Intelligence cleanup.
-- Added macOS Apple Intelligence on-device cleanup support and dictation workflow improvements.
+- Upgraded 0ms deterministic routing: added spoken implicit self-correction detection, eliminated idiomatic/evaluative false positives, and escalated compact multi-item list utterances.
+- Added 5-signal cleanliness gating for zero-cost local direct output on clean short sentences (up to 25 units) and unified cloud primary `brief` traffic into adaptive full cleanup when no small model is configured.
+- Added concise English Effort hints (`Effort · Ultra Fast` through `Effort · Ultra`) at the end of the voice capsule when dictating into AI agent tools such as Antigravity, OpenCode, Claude Code, ChatGPT, Codex, and Cursor.
 <!-- /typeleast-update -->
 
 ## 安装 / Installation

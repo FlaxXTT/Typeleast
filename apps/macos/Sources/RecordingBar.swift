@@ -149,6 +149,7 @@ struct RecordingBarModel {
     private(set) var resultText = ""
     private(set) var warning = false
     private(set) var requiresReview = false
+    private(set) var isEffortHint = false
     private(set) var isStartingMicrophone = false
     private(set) var mode: RecordingBarMode = .handsFree
     private(set) var elapsed: Double = 0
@@ -187,6 +188,7 @@ struct RecordingBarModel {
         isProcessingCapture = false
         thinkingActivity = nil
         requiresReview = false
+        isEffortHint = false
     }
 
     /// Level ticks only mean something while listening; late ticks are ignored so a
@@ -242,6 +244,18 @@ struct RecordingBarModel {
         resultText = RecordingBarFormat.summary(text)
         self.warning = warning
         self.requiresReview = requiresReview
+        isEffortHint = false
+        phase = .result
+    }
+
+    mutating func showEffortHint(_ label: String) {
+        isProcessingCapture = false
+        thinkingActivity = nil
+        isStartingMicrophone = false
+        resultText = RecordingBarFormat.summary(label, limit: 28)
+        warning = false
+        requiresReview = false
+        isEffortHint = true
         phase = .result
     }
 
@@ -261,6 +275,7 @@ struct RecordingBarModel {
         resultText = ""
         warning = false
         requiresReview = false
+        isEffortHint = false
         isStartingMicrophone = false
         elapsed = 0
         level = 0
@@ -466,6 +481,11 @@ final class PillView: NSView {
         case .result:
             if model.requiresReview { return 106 }
             if model.warning { return 70 }
+            if model.isEffortHint {
+                let text = model.resultText as NSString
+                let width = text.size(withAttributes: [.font: resultFont]).width
+                return min(240, max(120, ceil(width) + 46))
+            }
             let text = (model.resultText.isEmpty ? L10n.text("（无内容）") : model.resultText) as NSString
             let width = text.size(withAttributes: [.font: resultFont]).width
             return min(320, max(100, ceil(width) + 50))
@@ -915,9 +935,23 @@ final class PillView: NSView {
                                    end: CGPoint(x: x + 16, y: bounds.midY), options: [])
     }
 
+    private func drawEffortGlyph(at centre: NSPoint, color: NSColor) {
+        let bolt = NSBezierPath()
+        bolt.move(to: NSPoint(x: centre.x + 0.8, y: centre.y + 4.4))
+        bolt.line(to: NSPoint(x: centre.x - 3.0, y: centre.y - 0.3))
+        bolt.line(to: NSPoint(x: centre.x + 0.2, y: centre.y - 0.3))
+        bolt.line(to: NSPoint(x: centre.x - 0.8, y: centre.y - 4.4))
+        bolt.line(to: NSPoint(x: centre.x + 3.0, y: centre.y + 0.3))
+        bolt.line(to: NSPoint(x: centre.x - 0.2, y: centre.y + 0.3))
+        bolt.close()
+        color.setFill()
+        bolt.fill()
+    }
+
     private func drawResult() {
         let rowY = bounds.midY
-        let tint = model.warning ? VoiceBarPalette.warning : VoiceBarPalette.ink
+        let effortTint = NSColor(calibratedRed: 0.48, green: 0.75, blue: 1.0, alpha: 1.0)
+        let tint = model.warning ? VoiceBarPalette.warning : (model.isEffortHint ? effortTint : VoiceBarPalette.ink)
         let centre = NSPoint(x: 18, y: rowY)
         tint.withAlphaComponent(0.22).setFill()
         NSBezierPath(ovalIn: NSRect(x: centre.x - 8, y: centre.y - 8, width: 16, height: 16)).fill()
@@ -931,6 +965,8 @@ final class PillView: NSView {
             stem.lineCapStyle = .round
             stem.stroke()
             NSBezierPath(ovalIn: NSRect(x: centre.x - 1, y: centre.y - 4, width: 2, height: 2)).fill()
+        } else if model.isEffortHint {
+            drawEffortGlyph(at: centre, color: tint)
         } else {
             drawCheck(at: centre, color: tint)
         }
@@ -1043,6 +1079,7 @@ final class RecordingBar {
     static let size = VoiceBarGeometry.overlay
     private static let tickInterval: TimeInterval = 1.0 / 60.0
     private static let resultHold: TimeInterval = 1.0
+    private static let effortHold: TimeInterval = 1.5
     static let selectionCountHold: TimeInterval = 0.75
     static let selectionCountFade: TimeInterval = 0.30
     private static let fadeDuration: TimeInterval = VoiceBarGeometry.opacityDuration
@@ -1373,6 +1410,23 @@ final class RecordingBar {
         }
     }
 
+    /// Brief 1–2 beat ending capsule showing a concise English effort recommendation for agent tools.
+    func showEffortHint(_ label: String) {
+        onMain {
+            self.cancelPendingFade()
+            self.hideMicrophoneHint()
+            self.currentTake = nil
+            self.resultAt = ProcessInfo.processInfo.systemUptime
+            self.model.showEffortHint(label)
+            self.pill.reduceMotion = RecordingBar.prefersReducedMotion
+            self.pushModel()
+            self.present()
+            self.stopTimer()
+            self.stopPointerTracking()
+            self.startTimer()
+        }
+    }
+
     /// Immediately show the count, then dismiss without a display timer.
     func flashSelectionCount(for text: String) {
         onMain {
@@ -1571,7 +1625,8 @@ final class RecordingBar {
                                     height: mix(motion.from.height, motion.to.height)), to: panelBox)
             if elapsed >= 1 { resizing = nil }
         }
-        if model.phase == .result, let resultAt, now - resultAt >= Self.resultHold {
+        let hold = model.isEffortHint ? Self.effortHold : Self.resultHold
+        if model.phase == .result, let resultAt, now - resultAt >= hold {
             fadeOut()
             return
         }
