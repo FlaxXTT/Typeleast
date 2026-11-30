@@ -260,7 +260,12 @@ internal sealed class AppHost : IDictationHost
         _ = Updates.AutoCheck();
     }
 
-    private void Raise() { UpdateIdleBar(); Changed?.Invoke(); }
+    private void Raise()
+    {
+        if (Phase != DictationPhase.Idle && (harnessHeld || harnessDelivery is not null)) CancelHarness();
+        UpdateIdleBar();
+        Changed?.Invoke();
+    }
     /// <summary>Asleep, the regular check did not run: drop the retry recordings that expired meanwhile.</summary>
     private void PowerModeChanged(object sender, Microsoft.Win32.PowerModeChangedEventArgs e)
     {
@@ -524,7 +529,9 @@ internal sealed class AppHost : IDictationHost
     {
         harnessGeneration++;
         harnessHeld = false;
-        harnessDelivery?.Cancel();
+        var delivery = harnessDelivery;
+        harnessDelivery = null;
+        delivery?.Cancel();
         harnessWheel?.Close();
         harnessWheel = null;
     }

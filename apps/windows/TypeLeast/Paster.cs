@@ -60,6 +60,7 @@ internal static class Paster
         try
         {
             await Task.Delay(30, ct);
+            ct.ThrowIfCancellationRequested();
         }
         catch (OperationCanceledException)
         {
