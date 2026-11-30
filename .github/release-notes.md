@@ -3,13 +3,13 @@ TypeLeast：按一下，说话。再按一下，文字写到光标处。
 ## 本次更新 / What is new
 
 <!-- typeleast-update:zh -->
-- 重构 Agent Effort 推荐为纯第一性原理版本：彻底删除关键词正则与场景枚举，所有真实 Agent 提示词（含短句）统一交由 LLM 基于单一跨领域第一性原理问题自主判断档位，具备对任意新领域的泛化能力。
-- 非 Agent 应用及 Agent 内纯确认短语（「好的」「继续」「ok」等）仍保持 0ms / ¥0 本地直通，不增加额外开销。
+- 升级光标旁 Effort 微浮标出场动效：黑曜石胶囊框先轻浮淡入，英文档位单词按衬线字距从左到右逐字母柔滑浮现，细腻自然。
+- 修复 Prompts 社区提示词页因未使用 `ServiceClient.shared` 导致的「接入 Harness EQ MCP」及搜索/导入失败问题。
 <!-- /typeleast-update -->
 
 <!-- typeleast-update:en -->
-- Rebuilt Agent Effort recommendation from pure first principles: removed all keyword regexes, domain enumerations, and heuristic scoring rules so every real Agent prompt (short or long) is judged directly by the LLM on one universal first-principles question.
-- Preserved 0ms local direct passthrough for non-Agent apps and trivial acknowledgements ("好的", "ok", etc.).
+- Upgraded the Caret Micro-Tag reveal animation: the obsidian pill materializes first, followed by a silky left-to-right letter-by-letter serif fade-in preserving exact kerning.
+- Fixed Prompts page requests (search, detail, Skill import, and Harness EQ MCP registration) by switching from standalone `ServiceClient()` instances to `ServiceClient.shared`.
 <!-- /typeleast-update -->
 
 ## 安装 / Installation

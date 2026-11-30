@@ -2,6 +2,11 @@
 
 每个版本的安装包都在 [Releases](https://github.com/FlaxXTT/Typeleast/releases) 页面。
 
+## 2.1.40（2026-11-30）
+
+- 升级光标旁 Effort 微浮标（`EffortCaretTag`）动效：黑曜石胶囊先轻浮显现，内部的英文档位词（如 `Low`、`High`、`Extra High`、`Ultra Fast`）再沿原始衬线字距从左到右逐字母柔滑浮现，彻底告别整词凭空弹出；同步遵循系统「减弱动态效果」辅助功能设置。
+- 修复 Prompts 社区提示词页的本地服务连接问题（`PromptsPage.swift`）：将搜索、详情、导入 Skill、接入 Harness EQ MCP 四处客户端统一改为 `ServiceClient.shared`，彻底修复点击「接入 Harness EQ MCP」报 `403` 失败的问题。
+
 ## 2.1.39（2026-11-30）
 
 - 重构 Agent Effort 推荐为**纯第一性原理版本**：彻底移除 `effort-hint.js` 中的所有关键词正则、场景枚举与打分规则；改为在所有真实 Agent 提示词（含短句 `minimal`、中等 `brief` 与长句 `full` 档位）中直接向 LLM 提出唯一跨领域第一性原理问题——*「如果 AI 仅凭直觉浅层作答，结果有多大概率显得敷衍、漏掉隐含约束或失败？」*，完全由模型根据推理深度、开放/原创性、风险与紧迫性自主判断，真正泛化到任意未预设的新领域。

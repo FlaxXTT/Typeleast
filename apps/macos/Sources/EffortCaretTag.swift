@@ -1,9 +1,15 @@
 import AppKit
 import ApplicationServices
+import CoreText
 import QuartzCore
 
 // EffortCaretTag.swift - Option A: refined obsidian serif micro-tag floating just above
 // the text caret (or focused input's top-right edge) right after paste completes.
+//
+// Animation choreography:
+//   1. The obsidian hairline pill materializes smoothly above the caret.
+//   2. Inside the pill, each letter of the effort label reveals left-to-right with a
+//      subtle micro-fade and upward settle while preserving exact serif kerning.
 //
 // Focus & input safety:
 //   * Borderless .nonactivatingPanel with canBecomeKey == false, canBecomeMain == false,
@@ -15,11 +21,56 @@ private final class EffortTagPanel: NSPanel {
 }
 
 private final class EffortPillSurface: NSView {
+    struct GlyphSlot {
+        let character: String
+        let xOffset: CGFloat
+        let visibleIndex: Int
+    }
+
     var fillColor: NSColor = NSColor(calibratedRed: 0.08, green: 0.08, blue: 0.09, alpha: 0.90)
     var borderColor: NSColor = NSColor.white.withAlphaComponent(0.14)
+    var inkColor: NSColor = NSColor(calibratedWhite: 0.96, alpha: 0.95)
+    var font: NSFont = NSFont.systemFont(ofSize: 11.5, weight: .medium)
+    var kern: CGFloat = 0.35
     var attributedLabel: NSAttributedString = NSAttributedString()
+    var glyphSlots: [GlyphSlot] = []
+
+    /// Elapsed seconds since letter reveal began. `nil` draws the completed label directly.
+    var revealElapsed: TimeInterval? = nil
+    var revealDelay: TimeInterval = 0.08
+    var charStagger: TimeInterval = 0.042
+    var charFadeDuration: TimeInterval = 0.12
 
     override var isOpaque: Bool { false }
+
+    func configure(text: String, font: NSFont, ink: NSColor, border: NSColor, kern: CGFloat) {
+        self.font = font
+        self.inkColor = ink
+        self.borderColor = border
+        self.kern = kern
+        let attributed = NSAttributedString(string: text, attributes: [
+            .font: font,
+            .foregroundColor: ink,
+            .kern: kern,
+        ])
+        self.attributedLabel = attributed
+
+        let line = CTLineCreateWithAttributedString(attributed)
+        var slots: [GlyphSlot] = []
+        var utf16Offset = 0
+        var visibleIndex = 0
+        for ch in text {
+            let s = String(ch)
+            let len = s.utf16.count
+            if !ch.isWhitespace {
+                let xOff = CTLineGetOffsetForStringIndex(line, utf16Offset, nil)
+                slots.append(GlyphSlot(character: s, xOffset: xOff, visibleIndex: visibleIndex))
+                visibleIndex += 1
+            }
+            utf16Offset += len
+        }
+        self.glyphSlots = slots
+    }
 
     override func draw(_ dirtyRect: NSRect) {
         guard let ctx = NSGraphicsContext.current?.cgContext else { return }
@@ -38,10 +89,31 @@ private final class EffortPillSurface: NSView {
         path.stroke()
 
         let textSize = attributedLabel.size()
-        let x = floor((bounds.width - textSize.width) / 2)
+        let baseX = floor((bounds.width - textSize.width) / 2)
         // Slight +0.5pt optical lift so BigCaslon / Georgia serif cap-height sits visually centered.
-        let y = floor((bounds.height - textSize.height) / 2) + 0.5
-        attributedLabel.draw(at: NSPoint(x: x, y: y))
+        let baseY = floor((bounds.height - textSize.height) / 2) + 0.5
+
+        guard let elapsed = revealElapsed, !glyphSlots.isEmpty else {
+            attributedLabel.draw(at: NSPoint(x: baseX, y: baseY))
+            return
+        }
+
+        let baseAlpha = inkColor.alphaComponent
+        for slot in glyphSlots {
+            let start = revealDelay + Double(slot.visibleIndex) * charStagger
+            let rawT = (elapsed - start) / charFadeDuration
+            if rawT <= 0 { continue }
+            let t = min(1.0, rawT)
+            // Cubic ease-out for velvety settle
+            let eased = 1.0 - pow(1.0 - t, 3.0)
+            let charColor = inkColor.withAlphaComponent(baseAlpha * CGFloat(eased))
+            let yShift = CGFloat(1.0 - eased) * 1.5
+            let piece = NSAttributedString(string: slot.character, attributes: [
+                .font: font,
+                .foregroundColor: charColor,
+            ])
+            piece.draw(at: NSPoint(x: baseX + slot.xOffset, y: baseY - yShift))
+        }
     }
 }
 
@@ -50,9 +122,13 @@ final class EffortCaretTag {
 
     private static let height: CGFloat = 22
     private static let horizontalPadding: CGFloat = 11
-    private static let holdDuration: TimeInterval = 1.55
-    private static let fadeInDuration: TimeInterval = 0.22
+    private static let holdDuration: TimeInterval = 1.45
+    private static let fadeInDuration: TimeInterval = 0.20
     private static let fadeOutDuration: TimeInterval = 0.28
+    private static let revealDelay: TimeInterval = 0.08
+    private static let maxCharStagger: TimeInterval = 0.042
+    private static let maxStaggerSpan: TimeInterval = 0.26
+    private static let charFadeDuration: TimeInterval = 0.12
     private static let serifFont: NSFont = NSFont(name: "BigCaslon-Medium", size: 12)
         ?? NSFont(name: "Georgia", size: 11.5)
         ?? NSFont(name: "Times New Roman", size: 11.5)
@@ -60,6 +136,7 @@ final class EffortCaretTag {
 
     private var panel: EffortTagPanel?
     private let surface = EffortPillSurface()
+    private var revealTimer: Timer?
     private var dismissWork: DispatchWorkItem?
     private var generation: UInt64 = 0
 
@@ -74,24 +151,32 @@ final class EffortCaretTag {
         }
         generation &+= 1
         let token = generation
+        revealTimer?.invalidate()
+        revealTimer = nil
         dismissWork?.cancel()
         dismissWork = nil
 
         let panel = ensurePanel()
         let (ink, border) = Self.palette(for: trimmed)
-        let attributed = NSAttributedString(string: trimmed, attributes: [
-            .font: Self.serifFont,
-            .foregroundColor: ink,
-            .kern: 0.35,
-        ])
-        surface.attributedLabel = attributed
-        surface.borderColor = border
+        surface.configure(text: trimmed, font: Self.serifFont, ink: ink, border: border, kern: 0.35)
 
-        let textWidth = ceil(attributed.size().width)
+        let textWidth = ceil(surface.attributedLabel.size().width)
         let size = NSSize(width: max(50, textWidth + Self.horizontalPadding * 2), height: Self.height)
         let targetOrigin = Self.anchorOrigin(for: size)
         let reduced = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
 
+        let visibleCount = max(1, surface.glyphSlots.count)
+        let stagger = visibleCount > 1
+            ? min(Self.maxCharStagger, Self.maxStaggerSpan / Double(visibleCount - 1))
+            : 0
+        let totalRevealDuration = reduced
+            ? 0
+            : Self.revealDelay + Double(visibleCount - 1) * stagger + Self.charFadeDuration
+
+        surface.revealDelay = Self.revealDelay
+        surface.charStagger = stagger
+        surface.charFadeDuration = Self.charFadeDuration
+        surface.revealElapsed = reduced ? nil : 0
         surface.frame = NSRect(origin: .zero, size: size)
         surface.needsDisplay = true
 
@@ -109,8 +194,32 @@ final class EffortCaretTag {
             }
         }
 
+        if !reduced {
+            let revealStart = CACurrentMediaTime()
+            let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] timer in
+                guard let self, self.generation == token else {
+                    timer.invalidate()
+                    return
+                }
+                let elapsed = CACurrentMediaTime() - revealStart
+                if elapsed >= totalRevealDuration {
+                    self.surface.revealElapsed = nil
+                    self.surface.needsDisplay = true
+                    timer.invalidate()
+                    self.revealTimer = nil
+                } else {
+                    self.surface.revealElapsed = elapsed
+                    self.surface.needsDisplay = true
+                }
+            }
+            RunLoop.main.add(timer, forMode: .common)
+            revealTimer = timer
+        }
+
         let work = DispatchWorkItem { [weak self] in
             guard let self, self.generation == token, let panel = self.panel else { return }
+            self.revealTimer?.invalidate()
+            self.revealTimer = nil
             let endOrigin = reduced ? targetOrigin : NSPoint(x: targetOrigin.x, y: targetOrigin.y + 3)
             NSAnimationContext.runAnimationGroup({ ctx in
                 ctx.duration = reduced ? 0.14 : Self.fadeOutDuration
@@ -125,7 +234,8 @@ final class EffortCaretTag {
             })
         }
         dismissWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.fadeInDuration + Self.holdDuration, execute: work)
+        let stayDuration = max(Self.fadeInDuration, totalRevealDuration) + Self.holdDuration
+        DispatchQueue.main.asyncAfter(deadline: .now() + stayDuration, execute: work)
     }
 
     func hide() {
@@ -134,6 +244,8 @@ final class EffortCaretTag {
             return
         }
         generation &+= 1
+        revealTimer?.invalidate()
+        revealTimer = nil
         dismissWork?.cancel()
         dismissWork = nil
         panel?.orderOut(nil)

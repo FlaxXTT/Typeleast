@@ -290,7 +290,7 @@ struct PromptsPage: View {
         searching = true
         errorMessage = nil
         statusMessage = nil
-        let client = ServiceClient()
+        let client = ServiceClient.shared
         DispatchQueue.global(qos: .userInitiated).async {
             do {
                 let response = try client.searchPromptsChatSync(query: trimmed, limit: 15)
@@ -319,7 +319,7 @@ struct PromptsPage: View {
         selectedId = item.id
         loadingDetail = true
         errorMessage = nil
-        let client = ServiceClient()
+        let client = ServiceClient.shared
         let targetId = item.id
         DispatchQueue.global(qos: .userInitiated).async {
             do {
@@ -347,7 +347,7 @@ struct PromptsPage: View {
         importingSkill = true
         errorMessage = nil
         statusMessage = nil
-        let client = ServiceClient()
+        let client = ServiceClient.shared
         DispatchQueue.global(qos: .userInitiated).async {
             do {
                 try client.importPromptChatSkillSync(item)
@@ -368,7 +368,7 @@ struct PromptsPage: View {
         registeringMcp = true
         errorMessage = nil
         statusMessage = nil
-        let client = ServiceClient()
+        let client = ServiceClient.shared
         DispatchQueue.global(qos: .userInitiated).async {
             do {
                 try client.registerPromptsChatMcpSync()
