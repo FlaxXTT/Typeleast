@@ -109,8 +109,28 @@ jobs:
           if-no-files-found: error
           compression-level: 0
 
-  windows-release:
+  windows-runtime-smoke:
     needs: [windows-client, accelerators]
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-x64-client
+          path: ${{ runner.temp }}/typeleast-client
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-asr-amd-directml
+          path: ${{ runner.temp }}/typeleast-runtime
+      - name: Verify installed DirectML runtime and CPU fallback
+        shell: pwsh
+        run: |
+          ./apps/windows/test-windows-package.ps1 -Artifacts "$env:RUNNER_TEMP\typeleast-client" `
+            -DirectMlRuntime "$env:RUNNER_TEMP\typeleast-runtime\TypeLeast-ASR-Runtime-win-x64-amd-directml.zip"
+
+  windows-release:
+    needs: [windows-runtime-smoke]
     runs-on: ubuntu-latest
     permissions:
       contents: write
