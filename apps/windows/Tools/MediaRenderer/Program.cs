@@ -82,7 +82,7 @@ class P
     static void CheckThinkingSettings(FrameworkElement layout)
     {
         var combos = Visuals(layout).OfType<ComboBox>().ToArray();
-        var mode = combos.Single(box => box.Items.Contains(L10n.T("开启")) && box.Items.Contains(L10n.T("关闭")));
+        var mode = combos.Single(box => box.Items.Contains(L10n.T("开启")) && box.Items.Contains(L10n.T("关")));
         var effort = combos.Single(box => box.Items.Contains("max"));
         if (!Equals(mode.SelectedItem, L10n.T("开启")) || !Equals(effort.SelectedItem, "max") ||
             !effort.Items.Cast<string>().SequenceEqual(new[] { L10n.T("自动（{0}）", "high"), "high", "max" }))

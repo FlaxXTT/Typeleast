@@ -597,7 +597,7 @@ internal sealed class SettingsPage : IPage
         {
             var selection = Theme.Choice(150);
             string?[] modes = [null, "enabled", "disabled"];
-            foreach (var name in new[] { "自动", "开启", "关闭" }) selection.Items.Add(L10n.T(name));
+            foreach (var name in new[] { "自动", "开启", "关" }) selection.Items.Add(L10n.T(name));
             selection.SelectedIndex = Math.Max(0, Array.IndexOf(modes, options.ThinkingMode));
             selection.SelectionChanged += (_, _) =>
             {
