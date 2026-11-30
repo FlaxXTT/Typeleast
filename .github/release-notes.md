@@ -3,13 +3,13 @@ TypeLeast：按一下，说话。再按一下，文字写到光标处。
 ## 本次更新 / What is new
 
 <!-- typeleast-update:zh -->
-- 升级 Harness EQ 嗅探与原地更新：再次扫描可自动发现已被用户修改的既有 Skill 与 MCP（列表标记「可更新」），确认后原地更新内容与配置、不产生重复条目，并保留原有分类与命名。
-- 扩展跨 Agent 嗅探范围：新增自动发现 **Antigravity**、**Cursor**、**Windsurf**、**Gemini CLI**、**Zed** 与 **DeepSeek Harness** 中的新 Skill 与 MCP 配置并一键纳入 Harness EQ。
+- 升级 Agent Effort 推荐智能度（用户零新增复杂度）：引入隐式「先判因、再定档」微推理与 4 维正交标尺，并注入目标 Agent 角色上下文，准确识别「短而极难」「长而机械」「催急高风险」等反直觉场景。
+- 修复光标旁 Effort 微浮标因 `NSTextField` 内边距导致的英文截断省略号问题，所有档位标签完整展示。
 <!-- /typeleast-update -->
 
 <!-- typeleast-update:en -->
-- Upgraded Harness EQ discovery & in-place updates: re-scanning now detects modified Skills and MCPs at existing paths (badged as updatable) and refreshes them in-place without duplicates while preserving categories and names.
-- Expanded cross-agent discovery to automatically detect new Skills and MCPs from Antigravity, Cursor, Windsurf, Gemini CLI, Zed, and DeepSeek Harness.
+- Upgraded Agent Effort recommendation intelligence with zero added user complexity: added implicit reason-before-rating micro-reasoning, a 4-dimension orthogonal rubric, target agent role context, and matching heuristic calibration.
+- Fixed text truncation/ellipsis in the Caret Micro-Tag by sizing from `NSTextField.fittingSize` with horizontal padding margin.
 <!-- /typeleast-update -->
 
 ## 安装 / Installation

@@ -1196,11 +1196,7 @@ final class DictationController {
                         guard let self, self.progressID == generation, self.phase == .thinking else { return }
                         self.phase = .idle
                         self.unregisterEscape()
-                        if let effortHint, !effortHint.isEmpty {
-                            self.recordingBar.showEffortHint(effortHint)
-                        } else {
-                            self.recordingBar.hide()
-                        }
+                        self.recordingBar.hide()
                         deliver()
                     }
                     applyState()
@@ -1309,11 +1305,10 @@ final class DictationController {
                     return
                 }
                 self.setHint(result == .pasted ? (fallback ? self.hint : nil) : result.message)
-                if showsCapsule {
-                    if let effortHint, !effortHint.isEmpty, !fallback {
-                        self.recordingBar.showEffortHint(effortHint)
-                    } else {
-                        self.recordingBar.showResult(text, warning: fallback)
+                if showsCapsule { self.recordingBar.showResult(text, warning: fallback) }
+                if let effortHint, !effortHint.isEmpty, !fallback {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.09) {
+                        EffortCaretTag.shared.show(effortHint)
                     }
                 }
                 self.applyState()

@@ -4,7 +4,7 @@
 .gitattributes[FV4T]: F:固定文本换行以便跨平台打包并保护二进制资源 | R:code:.github/workflows/release.yml | A:Git text eol及binary规则 | S:二进制资源不参与换行转换
 .gitignore[FC4T]: F:排除构建、依赖、音频和本机宿主配置 | R:- | A:Git路径规则 | S:-
 AGENTS.md[SC4S]: F:约定Codex通过AOCI读取和维护项目认知 | R:- | A:AGENTS.md托管区块 | S:-
-CHANGELOG.md[SV4L]: F:按版本记录TypeLeast功能、修复和分发沿革 | R:code:.github/release-notes.md,code:.github/release-notes-windows.md | A:版本与日期、2.1.32整理模板、2.1.33提示词库、2.1.34发现更新 | S:-
+CHANGELOG.md[SV4L]: F:按版本记录TypeLeast的功能、修复和分发沿革 | R:code:.github/release-notes.md,code:.github/release-notes-windows.md | A:版本与日期、Harness原地更新、Effort光标浮标、评分与截断修复 | S:-
 LICENSE[SS4M]: F:保存项目的GPL第三版许可原文 | R:code:THIRD-PARTY-NOTICES.md | A:GNU GPL v3 | S:-
 README.md[SG5T]: F:介绍免费的 Typeless 平替，以听写动图和架构图说明语音输入、翻译与 Skill 管理 | R:code:README.en.md,code:docs/user-guide.md,code:docs/CODE_SIGNING_POLICY.md,code:service/lib/agent-library.js,code:apps/macos/Sources/DictationController.swift | A:官网、B站、下载、本机配置、有声短片与 Skill 归档提示词 | S:归档副本独立可调用并获授权后，才将指定原件移至废纸篓。
 THIRD-PARTY-NOTICES.md[SS4T]: F:汇总双端随包组件、各厂Windows加速包及按需模型的来源和许可 | R:code:LICENSE,code:service/package.json,code:apps/windows/package-asr-runtimes.ps1 | A:Windows CPU语音基线、CUDA、DirectML、OpenVINO、嵌入字体 | S:-
@@ -13,7 +13,7 @@ README.en.md[SU5T]: F:用英文文案、动效和架构图介绍免费听写、�
 
 ===/<repository>/.github/===
 release-notes-windows.md[SV4T]: F:说明Windows 11 x64 2.1.31的界面、会议、安全与语音更新 | R:code:.github/workflows/release-windows.yml,code:apps/windows/TypeLeast.Core/ReleaseSummary.cs | A:typeleast-update双语摘要、Setup、Portable | S:更新器按语言标记取摘要，发布页保留完整安装和加速包说明。
-release-notes.md[SV5T]: F:提供macOS 2.1.34的Harness EQ扫描与原地更新双语发布说明 | R:code:apps/macos/Sources/ReleaseSummary.swift,code:.github/workflows/release.yml,code:.github/release-notes-windows.md | A:typeleast-update语言标记、Touch ID迁移、Windows独立入口 | S:Mac应用仅提取对应语言块，发布页使用全文。
+release-notes.md[SV5T]: F:提供macOS 2.1.37的Effort评分与光标浮标修复双语发布说明 | R:code:apps/macos/Sources/ReleaseSummary.swift,code:.github/workflows/release.yml,code:.github/release-notes-windows.md | A:typeleast-update语言标记、固定签名身份迁移、Windows独立下载 | S:Mac应用仅提取对应语言块，发布页使用全文。
 
 ===/<repository>/.github/workflows/===
 ci.yml[OQ6M]: F:手动调度服务、原生客户端与模型验证任务 | R:code:.github/workflows/release.yml,code:apps/macos/test.sh | A:workflow_dispatch | S:自动触发会与官网部署的跳过规则发生耦合
@@ -21,7 +21,7 @@ release.yml[OV8S]: F:构建并发布已签名的Apple芯片安装包与更新包
 release-windows.yml[OV8S]: F:独立验证、构建和发布Windows x64客户端与三个可选语音加速包 | R:code:apps/windows/package.ps1,code:apps/windows/package-asr-runtimes.ps1,code:apps/windows/test-windows-package.ps1,code:.github/release-notes-windows.md | A:原生测试、全新安装、静默升级、渲染、同次AMD包回退验证、SHA256SUMS.txt | S:发布汇总依赖同次Setup与AMD加速包通过回退验证，且需全新安装与旧公开版原地升级通过。仅main手动发布独立windows-v标签且不占用latest。
 
 ===/<repository>/apps/macos/===
-Info.plist[FV6T]: F:声明macOS客户端标识、2.1.34构建278、权限说明和最低系统要求 | R:code:apps/macos/package.sh,code:apps/macos/Sources/Updater.swift | A:CFBundleIdentifier、CFBundleShortVersionString、CFBundleVersion、LSMinimumSystemVersion | S:更新判断以短版本和发布标签为准。
+Info.plist[FV6T]: F:声明macOS客户端标识、2.1.37构建281、权限说明和最低系统要求 | R:code:apps/macos/package.sh,code:apps/macos/Sources/Updater.swift | A:CFBundleIdentifier、CFBundleShortVersionString、CFBundleVersion、LSMinimumSystemVersion | S:更新判断以短版本和发布标签为准。
 README.md[SV4M]: F:说明Mac客户端构建、服务定位、会议与权限 | R:code:apps/macos/build.sh,code:apps/macos/package.sh | A:构建、打包与本机状态目录指引 | S:-
 TypeLeast.entitlements[FS5T]: F:声明硬化运行时下Mac应用麦克风权限 | R:code:apps/macos/package.sh,code:apps/macos/Info.plist | A:com.apple.security.device.audio-input | S:随包Node使用独立签名
 build.sh[OV7S]: F:编译签名macOS原生客户端并收集运行时与界面资源 | R:code:apps/macos/package.sh,code:apps/macos/Info.plist,code:service/package.json | A:--no-install、--test、TYPELEAST_RELEASE | S:签名不符合安装要求时先失败。服务随包复制后移除Mac不用的ONNX与不使用的OpenCC、YAML发行文件。
@@ -66,7 +66,7 @@ BetaPanel.swift[DU6M]: F:呈现提示词澄清问题、选项和后续操作 | R
 CoalescingRefresh.swift[RW5T]: F:合并后台刷新并丢弃不匹配表单输入的旧结果 | R:code:apps/macos/Sources/HubSettings.swift | A:FormRequest、CoalescingRefresh | S:突发请求最多追赶一次，表单上下文只留在内存
 Delivery.swift[AB7S]: F:将听写文本交给原编辑目标，必要时等待其重新获得焦点 | R:code:apps/macos/Sources/Inserter.swift,code:apps/macos/Sources/FieldContext.swift,code:apps/macos/Sources/TerminalGuard.swift | A:Delivery.prepare、deliver、cancelWaiting、DeliveryOutcome | S:交付守卫检查前台进程和当前请求代数；超时、焦点丢失与被取代分别回报。
 DiagnosticsLog.swift[PS5T]: F:轮换并限制本地故障日志内容 | R:code:apps/macos/Sources/ServiceManager.swift | A:DiagnosticsLog.write、safeField | S:只写事件、代码与时序，不记录密钥或听写内容
-DictationController.swift[AB9L]: F:协调录音、语言识别、拼写复核、整理、失败恢复和交付 | R:code:apps/macos/Sources/Recorder.swift,code:apps/macos/Sources/RecordingBar.swift,code:apps/macos/Sources/OnlineASR.swift,code:apps/macos/Sources/DictationSpelling.swift,code:apps/macos/Sources/Delivery.swift,code:apps/macos/Sources/History.swift,code:apps/macos/Sources/ServiceClient.swift,code:apps/macos/Sources/Vocabulary.swift | A:toggleDictation、stopRecording、cancelDictation、retryHistoryEntry、finishRequest、insertText | S:豆包录音保存同次场景语境并在临时故障沿原路重放一次。拼写复听失败保留首次文字，失败音频按设置加密保留，重试不续期。交付前应用本机替换，成功的非回退整理可展示Effort。
+DictationController.swift[AB9L]: F:协调录音、识别、拼写复核、整理、失败恢复、交付和光标旁Effort提示 | R:code:apps/macos/Sources/Recorder.swift,code:apps/macos/Sources/RecordingBar.swift,code:apps/macos/Sources/OnlineASR.swift,code:apps/macos/Sources/DictationSpelling.swift,code:apps/macos/Sources/Delivery.swift,code:apps/macos/Sources/History.swift,code:apps/macos/Sources/ServiceClient.swift,code:apps/macos/Sources/EffortCaretTag.swift | A:toggleDictation、stopRecording、cancelDictation、retryHistoryEntry、finishRequest、insertText | S:豆包录音保存同次语境并在临时故障沿原路重放一次。拼写复听失败保留首次文字，失败音频按设置加密保留，重试不续期。交付前应用本机替换。完成非回退交付后，Effort经短延后显示在光标旁。
 FieldContext.swift[IS8M]: F:通过辅助功能捕获编辑焦点与上下文，核对或恢复光标 | R:code:apps/macos/Sources/SelectionTranslator.swift,code:apps/macos/Sources/Delivery.swift,code:apps/macos/Sources/AppDelegate.swift | A:FocusedField、CaretAnchor、FieldContextReader.capture、restoreCaret、hasSecureFocus | S:完整捕获允许等待浏览器暴露文本树；MCP 轻量检查按进程仅读焦点子角色，避免读对话正文和等文本树。
 FnKey.swift[IH7M]: F:仲裁单按 Fn、Fn+左 Shift 和 Fn+Space 的键盘事件 | R:code:apps/macos/Sources/AppDelegate.swift,code:apps/macos/Sources/HotKey.swift | A:FnChord、FnTapDetector、FnSpaceGesture、FnTapGate | S:两秒窗口只限制启动。重复键被拦截，双方均松开才发释放回调。事件源中断或配置变化单独发取消，避免调用 Skill。与 Shift 互斥，并抑制单 Fn 听写。
 Guide.swift[DU4T]: F:说明听写、权限与模型设置的位置并提供模型下载提示 | R:code:apps/macos/Sources/HubSettings.swift,code:apps/macos/Sources/AppModel.swift,code:apps/macos/Sources/L10n.swift | A:SettingsGuide、GuideList、MirrorHint | S:-
@@ -142,6 +142,7 @@ VocabularyPage.swift[DU6M]: F:在 Vocabulary 页管理豆包热词与本机替�
 DictationSpelling.swift[KB6S]: F:从已有词表、附近文字及同段重复拼写筛选可复听的英文词并保护已确认写法 | R:code:apps/macos/Sources/OnlineASR.swift,code:apps/macos/Sources/Wav.swift,code:apps/macos/Sources/DictationController.swift | A:candidates、review、confirmed、anchors、preserving、clip | S:候选只触发一次短音频复听，复听唯一支持时才替换原文唯一位置。整理稿遗漏已确认词时拒绝该稿，不根据应用名称猜词。
 AppleIntelligence.swift[IA6T]: F:调用 Apple Intelligence 本机模型作为整理工作进程 | R:code:apps/macos/Sources/main.swift,code:service/lib/openai-compat.js | A:AppleIntelligence、runWorker | S:受支持的系统才读取标准输入并调用模型。结果从标准输出返回，退出码区分不可用和生成失败。
 PromptsPage.swift[DU6M]: F:呈现macOS社区提示词搜索、正文预览、复制与Harness EQ导入入口 | R:code:apps/macos/Sources/ServiceClient.swift,code:apps/macos/Sources/AppModel.swift,code:apps/macos/Sources/HubWindow.swift,code:service/lib/prompts-chat.js | A:PromptsPage、runSearch、select、importAsSkill、registerBuiltinMcp | S:区分搜索、详情和导入状态；注册MCP与导入为本机Skill是各自显式动作。
+EffortCaretTag.swift[DU5M]: F:在Mac听写交付后显示不激活的衬线Effort浮标 | R:code:apps/macos/Sources/DictationController.swift | A:EffortCaretTag.shared、show、hide | S:优先用辅助功能光标矩形，依次回退到焦点输入框与鼠标，并限制于可见区域。按标签实测尺寸留余量避免截断。世代号阻止旧淡出关闭新浮标，减少动态效果时取消位移。
 
 ===/<repository>/apps/macos/Tests/===
 ContextPreferencesTests.swift[TS4S]: F:验证离线引导、选词语言、ASR预设持久化、设备命名和历史测量 | R:code:apps/macos/Sources/Onboarding.swift,code:apps/macos/Sources/Settings.swift,code:apps/macos/Sources/AudioDevices.swift | A:contextPreferencesTests | S:用独立偏好与临时提示词文件验证预设切换不覆盖自定义。引导演示等待异步结果。
@@ -412,7 +413,7 @@ agent-mcp-check.js[IN6S]: F:借助目标 Agent 的命令行验证 MCP 工具发�
 skill-markdown.js[ID6T]: F:为 Skill 保存可核对的内置或外部 Markdown 副本 | R:code:service/lib/agent-library.js,code:service/lib/agent-config.js,code:service/lib/skill-archive.js,code:service/lib/skill-import.js | A:saveSkillMarkdown、readSkillMarkdown | S:库内按精简产物读回校验，外部原样保存。回执保留原件摘要；外部冲突时只用独立文件，不能把原件当副本。
 github-library.js[IN6S]: F:从公开 GitHub 仓库、目录或文件定位可导入的 Skill 和 MCP 数据 | R:code:service/lib/agent-library.js | A:githubLibrary、revision、skillFiles | S:预览锁定提交，下载以 Git blob 校验。只读取 GitHub API 和原始文件域名，拒绝重定向、符号链接和跨范围内容。
 spoken-symbols.js[KB6T]: F:把明确口述的符号、邮箱分隔、数学或和数字上标转换为字符 | R:code:service/lib/punctuation.js,code:service/lib/service.js | A:renderSpokenSymbols、keepsSpokenSymbols | S:自然连词或和未指定指数的上标保持文字。避开引文、代码和 URL，重复符号按出现次数校验。
-effort-hint.js[KB7S]: F:识别目标Agent并把口述难度与时效映射为其原生Effort标签 | R:code:service/lib/windows-agent-target.js,code:service/lib/service.js,code:service/lib/tasks/dictation.js | A:detectAgentTarget、detectWindowsAgentId、formatEffortLabel、recommendEffortHint | S:简单应答无提示。优先使用已有整理输出的档位；缺档时本机启发式推断，不额外请求模型。
+effort-hint.js[KB7S]: F:识别目标Agent及角色，为整理提示构造Effort评分标尺，并把分档映射为原生标签 | R:code:service/lib/windows-agent-target.js,code:service/lib/service.js,code:service/lib/tasks/dictation.js | A:detectAgentTarget、detectWindowsAgentId、agentEffortAddendum、formatEffortLabel、recommendEffortHint | S:简单应答无提示。优先采用本次整理输出的档位，缺档时本机推断，机械长句不因篇幅升档，高风险排错不因催急降档。
 windows-agent-target.js[IB5T]: F:把Windows可执行文件名和宿主标题转换为受支持的Agent身份 | R:code:service/lib/effort-hint.js,code:service/lib/tasks/model-recommend.js | A:windowsAgentTarget | S:通用终端要有已知Agent标题，VS Code可回落到Copilot身份。
 windows-asr-runtimes.js[PR8M]: F:下载、校验、暂存并切换CPU、CUDA、DirectML及OpenVINO运行时 | R:code:service/lib/windows-recognizer.js,code:service/lib/paths.js,code:service/lib/http.js,code:apps/windows/package-asr-runtimes.ps1 | A:WINDOWS_ASR_PROVIDERS、WindowsAsrRuntimes、runtimeChecksum、activate、download、cancel | S:官方资产清单必须含唯一SHA256，镜像数据也须命中。限制解压路径、文件数和体积并验证ABI。以摘要作为不可变目录，再原子提交安装及选择指针；下载不自动激活。
 windows-recognizer.js[IR8S]: F:在Windows本机识别中选择GPU或CPU，支持显式重新激活，并报告实际后端和回退原因 | R:code:service/lib/windows-asr-runtimes.js,code:service/lib/local-recognizer.js,code:service/lib/asr.js,code:service/lib/speech-models.js | A:WindowsRecognizer、prepare、transcribe、snapshot | S:Intel先尝试OpenVINO再试DirectML。GPU解码异常沿用同段音频转CPU；取消与无效音频不重试。同一选择回退后保留CPU，显式激活才重新试GPU。
@@ -435,7 +436,7 @@ cleanup-zh.md[SB6T]: F:定义中文完整整理的纠错、主题重组、问句
 
 ===/<repository>/service/lib/tasks/===
 assistant.js[AW7S]: F:保管澄清会话并用底稿、原始口述和后续回答生成提示词 | R:code:service/lib/prompts/prompt-beta.js,code:service/lib/service.js | A:AssistantSessions.run、prune、cancel | S:会话仅在内存且有时限，取消或迟到任务不得复活会话或覆盖已接受回答。
-dictation.js[AB8L]: F:按任务档位整理口述，保护术语、问句、事实和粘贴版式并解码Effort | R:code:service/lib/prompt.js,code:service/lib/effort-hint.js,code:service/lib/spelling.js,code:service/lib/parse-output.js,code:service/lib/fact-review.js,code:service/lib/dictation-format.js | A:shortDictationUnits、runShortDictation、runDictation | S:一次任务共用限时修订预算。长稿须保持单版，缺词、问句和事实保真失败可复核或回退。只有中文主导口述的本机Apple整理可用精简专用提示词。Agent身份可取独立窗标题。
+dictation.js[AB8L]: F:按任务档位整理口述，保留术语、问句、事实及粘贴版式，并使用目标Agent的Effort评分规则 | R:code:service/lib/prompt.js,code:service/lib/effort-hint.js,code:service/lib/spelling.js,code:service/lib/parse-output.js,code:service/lib/fact-review.js,code:service/lib/dictation-format.js | A:shortDictationUnits、runShortDictation、runDictation | S:一次任务共用限时修订预算。长稿须保持单版，保真失败可复核或回退。中文主导的Apple本机精简整理和短档不注入Effort规则；完整档优先采用独立目标窗口标题。
 meeting.js[AW8S]: F:编排后台会议转写及取消，并为Windows合并麦克风和系统音频时间轴 | R:code:service/lib/moss-recognizer.js,code:service/lib/speech-models.js,code:service/lib/http.js,code:service/lib/wav.js | A:MeetingJobs.start、status、cancel、MAX_MEETING_SECONDS | S:双轨只在启用时接受，两轨格式时长必须一致；静音轨跳过，片段按时码排序保留来源。先到的取消可阻止迟到启动。
 model-recommend.js[AA6M]: F:依据目标应用的官方模型目录生成提示词模型建议及来源 | R:code:service/lib/service.js,code:service/lib/effort-hint.js,code:apps/macos/Sources/ModelAdvisor.swift,code:apps/windows/TypeLeast/ModelAdvisor.cs | A:MODEL_SOURCES、modelSourceFor、pageText、nameIsOnPage | S:Windows复用进程和标题身份，固定官方目录取数不发送用户口述。目录无证据的型号不推荐。
 profile.js[AB4T]: F:经模型提取用于整理的本地用户工作描述 | R:code:service/lib/prompts/profile.js,code:service/lib/context.js | A:buildProfile | S:提交条目前脱敏

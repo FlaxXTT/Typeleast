@@ -28,7 +28,7 @@ import { timing } from "./timing.js";
 import { isAppleIntelligence } from "../openai-compat.js";
 import { hasRepetitionLoop } from "../asr-review.js";
 import { reviewFacts } from "../fact-review.js";
-import { AGENT_EFFORT_ADDENDUM, detectAgentTarget } from "../effort-hint.js";
+import { agentEffortAddendum, detectAgentTarget } from "../effort-hint.js";
 import { dictationFormatInstruction, dictationUsesMarkdown, plainDictationText, removeMechanicalRepeats, separateProseTopics } from "../dictation-format.js";
 
 const cjk = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/gu;
@@ -276,8 +276,9 @@ export async function runDictation(ctx, { cleanupOverride = "", brief = false, p
     const trimmedOverride = String(cleanupOverride ?? "").trim();
     const needsCustomAddenda = Boolean(trimmedOverride && trimmedOverride !== (brief ? BRIEF_CLEANUP_PROMPT : CLEANUP_PROMPT));
     const needsSymbolInstruction = Boolean(request.spokenSymbols?.required?.length);
-    const needsAgentEffort = !brief && !compactZhOnDevice
-      && Boolean(detectAgentTarget(request.appHint, request.targetWindowTitle ?? request.fieldContext?.windowTitle));
+    const agentTarget = !brief && !compactZhOnDevice
+      ? detectAgentTarget(request.appHint, request.targetWindowTitle ?? request.fieldContext?.windowTitle)
+      : null;
     const system = prompt
       + (pendingCorrection
         ? "\n\nAn explicit spoken correction may be present. Remove the withdrawn wording and correction cue, and keep only the final replacement."
@@ -286,7 +287,7 @@ export async function runDictation(ctx, { cleanupOverride = "", brief = false, p
       + spellingInstruction(request, rawText, ctx.redact)
       + variantInstruction(parseVariants(request.variants))
       + (questions && needsCustomAddenda ? "\n\n" + DICTATION_QUESTION_FIDELITY : "")
-      + (needsAgentEffort ? AGENT_EFFORT_ADDENDUM : "");
+      + (agentTarget ? agentEffortAddendum(agentTarget) : "");
     // The transcript is redacted on the way OUT to the provider: a dictated key or
     // password must not reach the model. The user gets the model's text (or the original).
     const user = compactZhOnDevice ? redacted : buildUserMessage({ rawText: redacted });
