@@ -3,13 +3,11 @@ TypeLeast：按一下，说话。再按一下，文字写到光标处。
 ## 本次更新 / What is new
 
 <!-- typeleast-update:zh -->
-- 升级 Harness EQ 嗅探与原地更新：再次扫描可自动发现已被用户修改的既有 Skill 与 MCP（列表标记「可更新」），确认后原地更新内容与配置、不产生重复条目，并保留原有分类与命名。
-- 扩展跨 Agent 嗅探范围：新增自动发现 **Antigravity**、**Cursor**、**Windsurf**、**Gemini CLI**、**Zed** 与 **DeepSeek Harness** 中的新 Skill 与 MCP 配置并一键纳入 Harness EQ。
+- 升级 Agent Effort 推荐为「光标旁微浮标」：语音胶囊整理结束即正常收起，文本粘贴后在光标右上方（或输入框右上角）轻柔浮现一枚 24pt 毛玻璃 12pt 衬线微标展示各家原生推荐档位，随后自然上浮消散，完全不打断输入视线与焦点。
 <!-- /typeleast-update -->
 
 <!-- typeleast-update:en -->
-- Upgraded Harness EQ discovery & in-place updates: re-scanning now detects modified Skills and MCPs at existing paths (badged as updatable) and refreshes them in-place without duplicates while preserving categories and names.
-- Expanded cross-agent discovery to automatically detect new Skills and MCPs from Antigravity, Cursor, Windsurf, Gemini CLI, Zed, and DeepSeek Harness.
+- Upgraded Agent Effort recommendations to a subtle Caret Micro-Tag: the voice capsule dismisses cleanly on paste, while a frosted 24pt serif tag floats gently above the text caret (falling back to the input's top-right edge) and fades out without stealing focus.
 <!-- /typeleast-update -->
 
 ## 安装 / Installation
