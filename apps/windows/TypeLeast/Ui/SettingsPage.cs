@@ -195,6 +195,29 @@ internal sealed class SettingsPage : IPage
         RefreshUpdateButton();
         if (host.Updates.Available is { } pending) updateStatus.Text = L10n.T("有新版本 {0}。", pending.Version);
 
+        var harnessKey = Theme.Choice(195);
+        var wheelKeys = new DictationKey?[] { DictationKey.RightAlt, DictationKey.RightCtrl, DictationKey.F8, null };
+        foreach (var key in wheelKeys) harnessKey.Items.Add(key is { } value ? TapDetector.Label(value) + " + Space" : L10n.T("关闭"));
+        harnessKey.SelectedIndex = Math.Max(0, Array.IndexOf(wheelKeys, s.HarnessModifier));
+        harnessKey.SelectionChanged += (_, _) =>
+        {
+            if (harnessKey.SelectedIndex < 0) return;
+            s.HarnessModifier = wheelKeys[harnessKey.SelectedIndex];
+            host.SaveSettings();
+        };
+
+        var privacy = Theme.Toggle(s.WindowsHelloLock, value =>
+        {
+            if (host.PrivacyLocked) return;
+            s.WindowsHelloLock = value;
+            if (host.SaveSettings() && value) host.LockVault();
+        });
+        privacy.IsEnabled = !host.PrivacyLocked;
+        var privacyAction = host.PrivacyLocked
+            ? Theme.Secondary(L10n.T("使用 Windows Hello 解锁"), async () => await host.UnlockVault())
+            : Theme.Secondary(L10n.T("锁定历史记录和 API Key"), host.LockVault);
+        privacyAction.Visibility = s.WindowsHelloLock ? Visibility.Visible : Visibility.Collapsed;
+
         // Three tabs, each a few cards that put related settings together.
         AddTab(L10n.T("听写"),
             Section(L10n.T("快捷键"),
@@ -202,6 +225,7 @@ internal sealed class SettingsPage : IPage
                 Theme.SettingRow(L10n.T("翻译快捷键"), Theme.Text(L10n.T("不能与听写键相同。"), 12, Theme.Grey), translateKey),
                 Theme.SettingRow(L10n.T("提示词模式"), Theme.Text(L10n.T("先说清能读哪些资料、能否联网，以及是创新还是重复的工作。"), 12, Theme.Grey), assistantKey),
                 Theme.SettingRow(L10n.T("粘贴上一条"), null, pasteKey),
+                Theme.SettingRow("Harness EQ", null, harnessKey),
                 Theme.SettingRow(L10n.T("取消"), null, Theme.Keycaps("Esc"))),
             Section(L10n.T("语言"), languageRows),
             Section(L10n.T("麦克风与声音"),
@@ -210,12 +234,15 @@ internal sealed class SettingsPage : IPage
                 Theme.SettingRow(L10n.T("提示音"), null, Theme.Toggle(s.PlaySounds, v => { s.PlaySounds = v; host.SaveSettings(); })),
                 Theme.SettingRow(L10n.T("听写时静音"), null, Theme.Toggle(s.MuteOtherAudio, v => { s.MuteOtherAudio = v; host.SaveSettings(); }))),
             Section(L10n.T("整理选项"),
-                Theme.SettingRow(L10n.T("参考输入框内容"), null, Theme.Toggle(s.UseFieldContext, v => { s.UseFieldContext = v; host.SaveSettings(); }))));
+                Theme.SettingRow(L10n.T("参考输入框内容"), null, Theme.Toggle(s.UseFieldContext, v => { s.UseFieldContext = v; host.SaveSettings(); })),
+                Theme.SettingRow(L10n.T("提示词模型建议"), null, Theme.Toggle(s.RecommendPromptModel, v => { s.RecommendPromptModel = v; host.SaveSettings(); }))));
         AddTab(L10n.T("模型"),
             modelSection,
+            Section(L10n.T("整理模型思考能力"),
+                Theme.SettingRow(L10n.T("思考与强度"), null, Theme.Secondary(L10n.T("探测思考能力"), async () => await ProbeThinking()))),
             Section(L10n.T("语音模型"),
                 Theme.SettingRow(L10n.T("当前识别模型"), speechStatus, Theme.Row(8, progress, downloadButton))),
-            speechModels.View);
+            speechModels.View, Theme.Card(new OnlineSpeechSettings(host).View));
         AddTab(L10n.T("通用"),
             Section(L10n.T("外观与启动"),
                 Theme.SettingRow(L10n.T("界面语言"), Theme.Text(L10n.T("重启后生效。"), 12, Theme.Grey), uiLanguage),
@@ -225,7 +252,8 @@ internal sealed class SettingsPage : IPage
                 Theme.SettingRow(L10n.T("语音条"), null, Theme.Toggle(s.ShowIdleBar, v => { s.ShowIdleBar = v; host.SaveSettings(); })),
                 Theme.SettingRow(L10n.T("新手引导"), null, Theme.Secondary(L10n.T("打开新手引导"), host.ShowOnboarding))),
             Section(L10n.T("隐私与权限"),
-                Theme.SettingRow(L10n.T("保留录音 5 分钟"), null, Theme.Toggle(s.KeepAudio24h, v => { s.KeepAudio24h = v; host.SaveSettings(); })),
+                Theme.SettingRow(L10n.T("Windows Hello 隐私锁"), null, Theme.Row(8, privacy, privacyAction)),
+                Theme.SettingRow(L10n.T("保留录音 24 小时"), null, Theme.Toggle(s.KeepAudio24h, v => { s.KeepAudio24h = v; host.SaveSettings(); })),
                 Theme.SettingRow(L10n.T("麦克风"), microphoneStatus, Theme.Secondary(L10n.T("打开系统权限"), () => Shell.Open("ms-settings:privacy-microphone"))),
                 Theme.SettingRow(L10n.T("键盘与插入"), keyboardStatus, Theme.Text(L10n.T("在管理员窗口中粘贴可能失败，请手动粘贴。"), 12, Theme.Grey))),
             Section(L10n.T("版本与更新"),
@@ -393,6 +421,56 @@ internal sealed class SettingsPage : IPage
         {
             Status(e.Status is { } st ? Messages.ExplainLlmCode("HTTP_" + st, null) : L10n.T("连不上服务商：") + e.Message + L10n.T("。请检查网络或代理"), false);
         }
+    }
+
+    private async Task ProbeThinking()
+    {
+        if (busy || DraftRoute() is not { } route) return;
+        busy = true;
+        try
+        {
+            Status(L10n.T("正在测试…"), true);
+            var result = await host.Client.TestLlmAsync(route, probeThinking: true);
+            var capability = result.ThinkingCapability;
+            if (!result.Ok || capability is null)
+            {
+                Status(L10n.T("未能验证此模型的思考开关。"), false);
+                return;
+            }
+            var id = AppSettings.PreferencesKey(route.BaseUrl, route.Model);
+            host.Settings.LlmCapabilities.TryGetValue(id, out var previous);
+            if (capability.Mode != "toggle") Status(L10n.T("此模型支持思考，未验证可切换。"), true);
+            else
+            {
+                var selection = Theme.Choice(150);
+                foreach (var name in new[] { L10n.T("自动"), L10n.T("开启"), L10n.T("关闭") }) selection.Items.Add(name);
+                selection.SelectedIndex = previous?.ThinkingMode switch { "enabled" => 1, "disabled" => 2, _ => 0 };
+                var levels = new[] { "", "minimal", "low", "medium", "high", "xhigh" };
+                var effort = Theme.Choice(150);
+                foreach (var label in levels) effort.Items.Add(label.Length == 0 ? L10n.T("自动") : label);
+                effort.SelectedIndex = Math.Max(0, Array.IndexOf(levels, previous?.ReasoningEffort ?? ""));
+                var dialog = new Window
+                {
+                    Title = route.Model, Width = 440, SizeToContent = SizeToContent.Height,
+                    Owner = Window.GetWindow(surface), WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                    Background = Theme.Background, ShowInTaskbar = false,
+                };
+                var save = Theme.Primary(L10n.T("保存"), () =>
+                {
+                    var mode = selection.SelectedIndex switch { 1 => "enabled", 2 => "disabled", _ => null };
+                    host.Settings.LlmCapabilities[id] = new LlmModelPreferences(mode, capability.Control,
+                        capability.Control == "effort" && effort.SelectedIndex > 0 ? levels[effort.SelectedIndex] : null, capability.Mode);
+                    if (host.SaveSettings()) dialog.DialogResult = true;
+                });
+                var form = Theme.Stack(8, Theme.SettingRow(L10n.T("思考"), null, selection));
+                if (capability.Control == "effort") form.Children.Add(Theme.SettingRow(L10n.T("推理强度"), null, effort));
+                form.Children.Add(Theme.Row(8, save, Theme.Secondary(L10n.T("取消"), dialog.Close)));
+                dialog.Content = new Border { Padding = new Thickness(20), Child = form };
+                dialog.ShowDialog();
+            }
+        }
+        catch (ServiceException) { Status(L10n.T("未能验证此模型的思考开关。"), false); }
+        finally { busy = false; }
     }
 
     private async Task Test()

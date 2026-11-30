@@ -3,11 +3,11 @@ using System.Text.RegularExpressions;
 
 namespace TypeLeast.Core;
 
-/// <summary>Only explicitly retained retry audio, sealed with current-user DPAPI, expires after five minutes.</summary>
+/// <summary>Only explicitly retained retry audio, sealed with current-user DPAPI, expires after 24 hours.</summary>
 public sealed class RetainedAudio
 {
     /// <summary>How long a recording is kept for History's retry before it is deleted.</summary>
-    public static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(5);
+    public static readonly TimeSpan Lifetime = TimeSpan.FromHours(24);
 
     private readonly string directory;
     private readonly IHistoryProtection protection;
@@ -31,7 +31,7 @@ public sealed class RetainedAudio
     {
         if (!Available(id)) throw new IOException("Audio expired or unavailable");
         var path = PathFor(id);
-        if (new FileInfo(path).Length > 4_000_000 || File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint)) throw new InvalidDataException("Invalid retained file");
+        if (new FileInfo(path).Length > 44 + 600 * Wav.BytesPerSecond + 65_536 || File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint)) throw new InvalidDataException("Invalid retained file");
         var bytes = protection.Unprotect(File.ReadAllBytes(path));
         if (!Wav.IsCanonical(bytes)) { CryptographicOperations.ZeroMemory(bytes); throw new InvalidDataException("Invalid audio"); }
         return bytes;

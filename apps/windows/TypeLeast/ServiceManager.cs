@@ -73,6 +73,12 @@ internal sealed class ServiceManager
                 if (NodePath is null || !ServiceLocator.IsSupported(NodeVersion)) { Set(Phase.NoNode, L10n.T("找不到 Node.js（需要 22 或更新）")); NodePath = null; return; }
                 var start = new ProcessStartInfo(NodePath) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true, WorkingDirectory = serviceDir };
                 start.ArgumentList.Add("--expose-gc"); start.ArgumentList.Add(Path.Combine(serviceDir, "bin", "typeleast-service.mjs"));
+                var bundledModels = Path.Combine(appDir, "bundled-models");
+                if (Directory.Exists(bundledModels))
+                {
+                    start.ArgumentList.Add("--bundled-models-dir");
+                    start.ArgumentList.Add(bundledModels);
+                }
                 start.ArgumentList.Add("--parent-pid"); start.ArgumentList.Add(Environment.ProcessId.ToString());
                 // The identity secret goes through stdin, not the command line or the environment.
                 start.ArgumentList.Add("--auth-stdin");

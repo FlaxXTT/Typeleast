@@ -5,6 +5,8 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Shell;
 using System.Windows.Media;
 using TypeLeast.Core;
 
@@ -16,9 +18,13 @@ namespace TypeLeast.Ui;
 /// </summary>
 internal sealed class MainWindow : Window
 {
-    public enum Page { Home, History, Settings }
+    public enum Page { Home, History, Vocabulary, Conference, Harness, Settings }
 
     private readonly AppHost host;
+    private readonly Grid overlay = new();
+    private readonly Grid workspace = new();
+    private readonly DockPanel side;
+    private bool startupPlayed;
     private readonly Dictionary<Page, Button> nav = new();
     private readonly ContentControl content = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
     private readonly TextBlock badgeText = Theme.Text("", 11.5, Theme.Grey, wrap: false);
@@ -36,20 +42,33 @@ internal sealed class MainWindow : Window
         MinWidth = Math.Min(836, SystemParameters.WorkArea.Width);
         MinHeight = Math.Min(599, SystemParameters.WorkArea.Height);
         ShowInTaskbar = host.Settings.ShowInTaskbar;
-        Background = Theme.Background;
+        Background = Theme.HomeWindow;
+        WindowStyle = WindowStyle.None;
+        ResizeMode = ResizeMode.CanResize;
+        UseLayoutRounding = true;
+        SnapsToDevicePixels = true;
+        WindowChrome.SetWindowChrome(this, new WindowChrome
+        {
+            CaptionHeight = 38,
+            ResizeBorderThickness = new Thickness(6),
+            GlassFrameThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(0),
+            UseAeroCaptionButtons = false,
+        });
+        SourceInitialized += (_, _) => Native.ApplyHubChrome(new WindowInteropHelper(this).Handle, Theme.IsDark);
         FontFamily = Theme.Font;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
 
-        var root = new Grid { Background = Theme.Background };
-        root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(214) });
-        root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        workspace.Background = Theme.HomeWindow;
+        workspace.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Theme.SidebarWidth) });
+        workspace.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
-        var side = new DockPanel { Background = Theme.Sidebar, LastChildFill = false };
+        side = new DockPanel { Background = Theme.HomeSidebar, LastChildFill = false };
         var brand = Theme.Row(9, BrandIcon(), Theme.Text("TypeLeast", 17, bold: true));
         brand.Margin = new Thickness(20, 22, 0, 18);
         DockPanel.SetDock(brand, Dock.Top);
         side.Children.Add(brand);
-        foreach (var (page, label) in new[] { (Page.Home, L10n.T("首页")), (Page.History, L10n.T("历史")) })
+        foreach (var (page, label) in new[] { (Page.Home, L10n.T("首页")), (Page.History, L10n.T("历史")), (Page.Vocabulary, "Vocabulary"), (Page.Conference, "Conference"), (Page.Harness, "Harness EQ") })
         {
             var b = NavButton(label, () => ShowPage(page));
             DockPanel.SetDock(b, Dock.Top);
@@ -72,14 +91,43 @@ internal sealed class MainWindow : Window
         var modes = ModePicker.Sidebar(host);
         DockPanel.SetDock(modes, Dock.Bottom);
         side.Children.Add(modes);
-        root.Children.Add(side);
+        workspace.Children.Add(side);
 
         var right = new DockPanel();
-        content.Margin = new Thickness(36, 28, 36, 28);
+        content.Margin = new Thickness(Theme.PageInset, 8, Theme.PageInset, Theme.PageInset);
         right.Children.Add(content);
         Grid.SetColumn(right, 1);
-        root.Children.Add(right);
-        Content = root;
+        workspace.Children.Add(right);
+        var layout = new Grid();
+        layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(38) });
+        layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        var windowButtons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 3, 8, 3) };
+        var maximize = CaptionButton("□", L10n.T("最大化"), () =>
+        {
+            if (WindowState == WindowState.Maximized) SystemCommands.RestoreWindow(this);
+            else SystemCommands.MaximizeWindow(this);
+        });
+        windowButtons.Children.Add(CaptionButton("−", L10n.T("最小化"), () => SystemCommands.MinimizeWindow(this)));
+        windowButtons.Children.Add(maximize);
+        windowButtons.Children.Add(CaptionButton("×", L10n.T("关闭"), Close));
+        StateChanged += (_, _) =>
+        {
+            maximize.Content = WindowState == WindowState.Maximized ? "❐" : "□";
+            var label = WindowState == WindowState.Maximized ? L10n.T("还原") : L10n.T("最大化");
+            maximize.ToolTip = label;
+            System.Windows.Automation.AutomationProperties.SetName(maximize, label);
+        };
+        layout.Children.Add(windowButtons);
+        Grid.SetRow(workspace, 1);
+        layout.Children.Add(workspace);
+        overlay.Children.Add(layout);
+        Content = overlay;
+        ContentRendered += (_, _) =>
+        {
+            if (startupPlayed) return;
+            startupPlayed = true;
+            if (current == Page.Home) HubMotion.RevealOnStartup(overlay);
+        };
 
         Activated += (_, _) => _ = host.RefreshHealth();
         Loaded += (_, _) =>
@@ -98,6 +146,28 @@ internal sealed class MainWindow : Window
             ShowPage(current);
         });
         ShowPage(Page.Home);
+    }
+
+    private static Button CaptionButton(string glyph, string label, Action action)
+    {
+        var button = Theme.Secondary(glyph, action);
+        button.Width = 43;
+        button.Background = Brushes.Transparent;
+        button.BorderBrush = Brushes.Transparent;
+        button.ToolTip = label;
+        WindowChrome.SetIsHitTestVisibleInChrome(button, true);
+        System.Windows.Automation.AutomationProperties.SetName(button, label);
+        return button;
+    }
+
+    public void ApplyAppearance(string appearance)
+    {
+        if (Theme.ResolveDark(appearance) == Theme.IsDark) return;
+        HubMotion.RevealTheme(overlay, () =>
+        {
+            Theme.Apply(appearance);
+            Native.ApplyHubChrome(new WindowInteropHelper(this).Handle, Theme.IsDark);
+        });
     }
 
     private static Button NavButton(string label, Action onClick)
@@ -143,13 +213,18 @@ internal sealed class MainWindow : Window
     {
         if(host.Settings.NeedsPractice && page != Page.Settings){host.ShowOnboarding();return;}
         current = page;
-        foreach (var (p, b) in nav) { b.Background = p == page ? Theme.Selected : Brushes.Transparent; b.FontWeight = p == page ? FontWeights.SemiBold : FontWeights.Normal; }
+        Background = workspace.Background = page == Page.Home ? Theme.HomeWindow : Theme.Background;
+        side.Background = page == Page.Home ? Theme.HomeSidebar : Theme.Sidebar;
+        foreach (var (p, b) in nav) { b.Background = p == page ? (page == Page.Home ? Theme.HomeSelection : Theme.Selected) : Brushes.Transparent; b.FontWeight = p == page ? FontWeights.SemiBold : FontWeights.Normal; }
         if (!pages.TryGetValue(page, out var view))
         {
             view = page switch
             {
                 Page.Home => new HomePage(host, this),
                 Page.History => new HistoryPage(host),
+                Page.Vocabulary => new VocabularyPage(host),
+                Page.Conference => new MeetingPage(host),
+                Page.Harness => new AgentToolLibraryPage(host),
                 _ => new SettingsPage(host),
             };
             pages[page] = view;
@@ -158,6 +233,21 @@ internal sealed class MainWindow : Window
         content.Content = pageSurfaces[page];
         Refresh();
     }
+
+    public void RefreshPrivacy()
+    {
+        foreach (var page in new[] { Page.Settings, Page.Home, Page.History })
+        {
+            pages.Remove(page);
+            pageSurfaces.Remove(page);
+        }
+        ShowPage(current);
+    }
+
+    public bool MeetingBusy => pages.TryGetValue(Page.Conference, out var view) && view is MeetingPage { Busy: true };
+    public System.Threading.Tasks.Task StopMeeting()
+        => pages.TryGetValue(Page.Conference, out var view) && view is MeetingPage { Busy: true } meeting
+            ? meeting.StopAsync() : System.Threading.Tasks.Task.CompletedTask;
 
     private void Refresh()
     {
@@ -188,6 +278,9 @@ internal sealed class HomePage : IPage
     private readonly StackPanel recent = new();
     private readonly TextBlock engine = Theme.Text("", 12, Theme.Grey);
     private readonly ContentControl keycaps = new();
+    private (int Count, int Characters, double Seconds)? lastStats;
+    private DateTime statsDate;
+    private long activityRevision = -1;
 
     public UIElement View => root;
 
@@ -206,7 +299,9 @@ internal sealed class HomePage : IPage
         setupCard = Theme.Card(Theme.Stack(10, Theme.Text(L10n.T("设置位置"), 14, bold: true), checklist));
         root.Children.Add(setupCard);
         root.Children.Add(insights);
-        root.Children.Insert(0, Theme.Text(L10n.T(DateTime.Now.Hour is >= 5 and < 12 ? "早上好" : DateTime.Now.Hour is >= 12 and < 18 ? "下午好" : "晚上好"), 28, bold: true));
+        var greeting = Theme.Text(L10n.T(DateTime.Now.Hour is >= 5 and < 12 ? "早上好" : DateTime.Now.Hour is >= 12 and < 18 ? "下午好" : "晚上好"), 48, Theme.HomeInk);
+        greeting.Margin = new Thickness(0, 0, 0, 8);
+        root.Children.Insert(0, greeting);
         root.Children.Insert(1, keycaps);
         root.Children.Add(Theme.Card(Theme.Stack(12, Theme.SettingRow(L10n.T("最近历史"), null,
             Theme.Secondary(L10n.T("查看全部"), () => window.ShowPage(MainWindow.Page.History))), recent)));
@@ -247,7 +342,15 @@ internal sealed class HomePage : IPage
         foreach (var done in checklist.Children.OfType<Grid>().Where(g => g.Tag is true).ToList()) checklist.Children.Remove(done);
         setupCard.Visibility = running && speech?.Ready == true && host.LlmConfigured && host.MicrophoneReady == true ? Visibility.Collapsed : Visibility.Visible;
 
-        insights.Content = ActivityView.Insights(host.Activity, host.History.Stats(), DateTime.Now);
+        var today = DateTime.Today;
+        var stats = host.History.Stats();
+        if (stats != lastStats || today != statsDate || host.Activity.Revision != activityRevision)
+        {
+            lastStats = stats;
+            statsDate = today;
+            activityRevision = host.Activity.Revision;
+            insights.Content = ActivityView.Insights(host.Activity, stats, today);
+        }
         recent.Children.Clear();
         foreach (var entry in host.History.Entries.Take(3)) recent.Children.Add(Theme.Text(entry.Time.ToLocalTime().ToString("g", L10n.Culture) + "  " + entry.Text, 13));
         if (recent.Children.Count == 0) recent.Children.Add(Theme.Text(L10n.T("没有听写记录。"), 13, Theme.Grey));

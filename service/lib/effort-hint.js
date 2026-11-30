@@ -9,6 +9,7 @@
  * @module typeleast-service/effort-hint
  */
 import { shortDictationUnits } from "./tasks/dictation.js";
+import { windowsAgentTarget } from "./windows-agent-target.js";
 
 const AGENT_TOOLS = [
   { id: "antigravity", name: "Antigravity", bundleRe: /antigravity/iu, titleRe: /\bantigravity\b/iu },
@@ -42,6 +43,8 @@ export function detectAgentTarget(appHint, windowTitle) {
   const app = String(appHint ?? "").trim();
   const title = String(windowTitle ?? "").trim();
   if (!app && !title) return null;
+  const windows = windowsAgentTarget(app, title, AGENT_TOOLS);
+  if (windows) return AGENT_TOOLS.find(tool => tool.id === windows);
   for (const tool of AGENT_TOOLS) {
     if (tool.bundleRe && app && tool.bundleRe.test(app)) return tool;
   }
@@ -51,6 +54,11 @@ export function detectAgentTarget(appHint, windowTitle) {
     }
   }
   return null;
+}
+
+/** Resolve only known Windows processes and agent titles in Windows hosts. */
+export function detectWindowsAgentId(appHint, windowTitle) {
+  return windowsAgentTarget(appHint, windowTitle, AGENT_TOOLS);
 }
 
 export const AGENT_EFFORT_ADDENDUM = '\n\nThe speaker is prompting an AI agent. In the same JSON object, also include "effort" set to one of: "ultra_fast", "low", "medium", "high", "extra_high", or "ultra" based on task difficulty and urgency (use "" for trivial acknowledgements).';

@@ -8,6 +8,7 @@
  */
 import { normalizeRoute } from "../openai-compat.js";
 import { parseJsonReply } from "../prompts/prompt-beta.js";
+import { detectWindowsAgentId } from "../effort-hint.js";
 
 /**
  * The apps with a model list of their own. `bundles` match the app being typed into; `titles`
@@ -36,6 +37,8 @@ export const MODEL_SOURCES = [
   { id: "windsurf", name: "Windsurf", bundles: ["com.exafunction.windsurf"], titles: null,
     url: "https://docs.windsurf.com/windsurf/models" },
   { id: "zed", name: "Zed", bundles: ["dev.zed.Zed"], titles: null, url: "https://zed.dev/docs/ai/models" },
+  { id: "antigravity", name: "Antigravity", bundles: [], titles: null, url: "https://antigravity.google/docs/models" },
+  { id: "opencode", name: "OpenCode Zen", bundles: [], titles: null, url: "https://opencode.ai/docs/zen/" },
   { id: "grok", name: "Grok", bundles: [], titles: /\bgrok\b/iu, url: "https://docs.x.ai/docs/models" },
   { id: "kimi", name: "Kimi", bundles: [], titles: /\bkimi\b/iu, url: "https://platform.moonshot.cn/docs/pricing/chat" },
 ];
@@ -65,6 +68,8 @@ const CODEX_REFERENCE_END = CODEX_REFERENCE_START + 90 * 24 * 60 * 60 * 1000;
 export function modelSourceFor(appHint, windowTitle) {
   const app = String(appHint ?? "");
   const title = String(windowTitle ?? "");
+  const windows = detectWindowsAgentId(app, title);
+  if (windows) return MODEL_SOURCES.find(source => source.id === (windows === "chatgpt" ? "openai" : windows)) ?? null;
   const terminals = new Set(['com.apple.Terminal', 'com.googlecode.iterm2', 'dev.warp.Warp-Stable', 'com.mitchellh.ghostty', 'net.kovidgoyal.kitty']);
   return MODEL_SOURCES.find(source => source.bundles.includes(app))
     ?? (title ? MODEL_SOURCES.find(source => source.titles?.test(title)

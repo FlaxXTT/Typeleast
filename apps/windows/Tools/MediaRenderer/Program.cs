@@ -198,7 +198,7 @@ class P
         if (args.Length > 1) return 0;
         // Recording bar animation: speech, thinking, result, on a neutral background.
         Theme.Apply("light");
-        var pill = new PillView(() => { }, () => { });
+        var pill = new PillView(() => { }, () => { }, allowAcceleration: false);
         var stage = new Grid { Background = new SolidColorBrush(Color.FromRgb(0xF5, 0xF5, 0xF7)) };
         stage.Children.Add(pill); pill.HorizontalAlignment = HorizontalAlignment.Center; pill.VerticalAlignment = VerticalAlignment.Center;
         var level = new AudioLevel();

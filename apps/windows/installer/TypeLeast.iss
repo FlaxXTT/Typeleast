@@ -29,10 +29,10 @@ SetupIconFile=..\TypeLeast\Assets\TypeLeast.ico
 UninstallDisplayIcon={app}\TypeLeast.exe
 Compression=lzma2/max
 SolidCompression=yes
-ArchitecturesAllowed=x64compatible
-ArchitecturesInstallIn64BitMode=x64compatible
-; Windows 10 1809 or later; Windows 11 is the target.
-MinVersion=10.0.17763
+ArchitecturesAllowed=x64os
+ArchitecturesInstallIn64BitMode=x64os
+; Windows 11 x64, starting with build 22000.
+MinVersion=10.0.22000
 WizardStyle=modern
 CloseApplications=yes
 RestartApplications=no
@@ -44,9 +44,9 @@ Name: "zh"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
 #endif
 
 [CustomMessages]
-en.RemoveUserData=Also remove your TypeLeast data from this computer?%n%nSettings, dictation history, saved recordings, downloaded speech models and the API keys saved in Windows Credential Manager will be deleted. Choose No to keep them for a later reinstall.
+en.RemoveUserData=Also remove your TypeLeast data from this computer?%n%nSettings, dictation history, saved recordings, downloaded speech models and acceleration packs, and stored API keys will be deleted. Choose No to keep them for a later reinstall.
 #if FileExists(CompilerPath + "Languages\ChineseSimplified.isl")
-zh.RemoveUserData=是否同时删除这台电脑上的 TypeLeast 数据？%n%n会删除设置、听写历史、保存的录音、下载的语音模型，以及保存在 Windows 凭据管理器里的 API Key。选「否」则保留，以后重新安装还能用。
+zh.RemoveUserData=是否同时删除这台电脑上的 TypeLeast 数据？%n%n会删除设置、听写历史、保存的录音、下载的语音模型和加速包，以及保存的 API Key。选「否」则保留，以后重新安装还能用。
 #endif
 
 [Tasks]

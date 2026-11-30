@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { detectAgentTarget } from '../lib/effort-hint.js';
 import { ModelRecommender, modelSourceFor, documentedProductSettings, pageText } from '../lib/tasks/model-recommend.js';
 
 const route = {baseURL:'https://api.example.com/v1', model:'fictional', apiKey:'test-only-key'};
@@ -134,4 +135,27 @@ test('only follows same-origin HTTPS redirects and never requests another origin
     assert.equal(await bad.page(source),null);
     assert.deepEqual(requested,[source.url]);
   }
+});
+
+
+test('Windows native executables and shell agent titles select the same target for both engines', () => {
+  for (const [app, title, agent, vendor] of [
+    ['Antigravity.exe', 'workspace — Gemini', 'antigravity', 'antigravity'],
+    ['Cursor.exe', '', 'cursor', 'cursor'],
+    ['Windsurf.exe', '', 'windsurf', 'windsurf'],
+    ['Code.exe', 'app.js — Visual Studio Code', 'copilot', 'copilot'],
+    ['Code.exe', 'project — Codex', 'codex', 'codex'],
+    ['WindowsTerminal.exe', '▶ Claude Code', 'claude-code', 'claude-code'],
+    ['pwsh.exe', 'OpenCode — workspace', 'opencode', 'opencode'],
+    ['ChatGPT.exe', '', 'chatgpt', 'openai'],
+    ['Claude.exe', '', 'claude', 'claude'],
+    ['opencode.exe', '', 'opencode', 'opencode'],
+    ['C:\\Apps\\CODEX.EXE', '', 'codex', 'codex'],
+  ]) {
+    assert.equal(detectAgentTarget(app, title)?.id, agent, app);
+    assert.equal(modelSourceFor(app, title)?.id, vendor, app);
+  }
+  assert.equal(modelSourceFor('WindowsTerminal.exe', 'PowerShell'), null);
+  assert.equal(detectAgentTarget('pwsh.exe', 'PowerShell'), null);
+  assert.equal(modelSourceFor('Notepad.exe', 'Codex — meeting notes'), null);
 });

@@ -4,39 +4,11 @@ import { createHash } from "node:crypto";
 import { lstat, mkdtemp, mkdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { deflateRawSync } from "node:zlib";
+import { fixtureZip as skillZip } from "./fixtures/zip.js";
 import { libraryRequest } from "../lib/agent-library.js";
 import { configObject, editConfig } from "../lib/agent-config.js";
 import { slimSkillMarkdown } from "../lib/skill-import.js";
 import { organizeSpeaks } from "../lib/tasks/speak.js";
-
-function skillZip(files) {
-  const local = [], directory = [];
-  let offset = 0;
-  for (const [path, body] of Object.entries(files)) {
-    const name = Buffer.from(path), content = Buffer.from(body), packed = deflateRawSync(content);
-    const header = Buffer.alloc(30), central = Buffer.alloc(46);
-    header.writeUInt32LE(0x04034b50, 0);
-    header.writeUInt16LE(20, 4);
-    header.writeUInt16LE(8, 8);
-    header.writeUInt32LE(packed.length, 18);
-    header.writeUInt32LE(content.length, 22);
-    header.writeUInt16LE(name.length, 26);
-    central.writeUInt32LE(0x02014b50, 0);
-    header.copy(central, 6, 4, 28);
-    central.writeUInt32LE(offset, 42);
-    local.push(header, name, packed);
-    directory.push(central, name);
-    offset += header.length + name.length + packed.length;
-  }
-  const end = Buffer.alloc(22);
-  end.writeUInt32LE(0x06054b50, 0);
-  end.writeUInt16LE(directory.length / 2, 8);
-  end.writeUInt16LE(directory.length / 2, 10);
-  end.writeUInt32LE(directory.reduce((sum, entry) => sum + entry.length, 0), 12);
-  end.writeUInt32LE(offset, 16);
-  return Buffer.concat([...local, ...directory, end]);
-}
 
 async function fixture(t, options = {}) {
   const home = await mkdtemp(join(tmpdir(), "typeleast-library-"));

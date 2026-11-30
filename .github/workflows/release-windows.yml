@@ -1,0 +1,149 @@
+name: Release Windows x64
+
+on:
+  pull_request:
+    paths:
+      - 'apps/windows/**'
+      - 'service/**'
+      - '.github/workflows/release-windows.yml'
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish an independent Windows GitHub release from main
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-x64-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  windows-client:
+    runs-on: windows-latest
+    timeout-minutes: 32
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: service/package-lock.json
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Test shared service and Windows contracts
+        shell: pwsh
+        run: |
+          npm ci --prefix service --no-audit --no-fund
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm test --prefix service
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet run --project apps/windows/TypeLeast.Core.Tests -c Release
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet build apps/windows/TypeLeast/TypeLeast.csproj -c Release -r win-x64
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Build Windows setup and portable zip
+        shell: pwsh
+        run: |
+          $folders = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe",
+                       "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe")
+          if (-not ($folders | Where-Object { Test-Path $_ })) {
+            choco install innosetup -y --no-progress
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+          ./apps/windows/package.ps1 -OutDir "$env:RUNNER_TEMP\typeleast-client"
+      - name: Install, start and uninstall Windows x64 package
+        shell: pwsh
+        run: ./apps/windows/test-windows-package.ps1 -Artifacts "$env:RUNNER_TEMP\typeleast-client"
+      - name: Save Windows client packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64-client
+          path: |
+            ${{ runner.temp }}/typeleast-client/*-Windows-x64-Setup.exe
+            ${{ runner.temp }}/typeleast-client/*-Windows-x64-Portable.zip
+          if-no-files-found: error
+          compression-level: 0
+
+  accelerators:
+    runs-on: windows-latest
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        provider: [cuda, amd-directml, intel-openvino]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: service/package-lock.json
+      - name: Build a separately downloadable ASR runtime
+        shell: pwsh
+        env:
+          PROVIDER: ${{ matrix.provider }}
+        run: |
+          npm ci --prefix service --no-audit --no-fund
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ./apps/windows/package-asr-runtimes.ps1 -Provider $env:PROVIDER -OutDir "$env:RUNNER_TEMP\typeleast-runtime"
+      - name: Save provider package
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-asr-${{ matrix.provider }}
+          path: ${{ runner.temp }}/typeleast-runtime/TypeLeast-ASR-Runtime-win-x64-*.zip
+          if-no-files-found: error
+          compression-level: 0
+
+  windows-release:
+    needs: [windows-client, accelerators]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: windows-*
+          merge-multiple: true
+          path: release-assets
+      - name: Generate and verify SHA-256 inventory
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(sed -n 's/^[[:space:]]*<Version>\([0-9.]*\)<\/Version>$/\1/p' apps/windows/Directory.Build.props)"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          cd release-assets
+          assets=(
+            "TypeLeast-$version-Windows-x64-Setup.exe"
+            "TypeLeast-$version-Windows-x64-Portable.zip"
+            TypeLeast-ASR-Runtime-win-x64-cuda.zip
+            TypeLeast-ASR-Runtime-win-x64-amd-directml.zip
+            TypeLeast-ASR-Runtime-win-x64-intel-openvino.zip
+          )
+          sha256sum "${assets[@]}" > SHA256SUMS.txt
+          sha256sum --check SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64-release
+          path: release-assets/
+          if-no-files-found: error
+          compression-level: 0
+      - name: Publish the independent Windows release
+        if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="windows-v$VERSION"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Windows release $tag already exists" >&2
+            exit 1
+          fi
+          gh release create "$tag" release-assets/* --target "$GITHUB_SHA" --latest=false \
+            --title "TypeLeast $VERSION for Windows 11 x64" --notes-file .github/release-notes-windows.md

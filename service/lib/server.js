@@ -14,9 +14,11 @@ import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { format } from "node:util";
 import { SpeechModels } from "./speech-models.js";
+import { importModels, MODEL_FILES, modelStatus } from "./models.js";
 import { loadConfig } from "./config.js";
 import { createHandler } from "./http.js";
-import { defaultModelsDir, defaultStateDir } from "./paths.js";
+import { defaultModelsDir, defaultStateDir, windowsRuntimesDir } from "./paths.js";
+import { WindowsAsrRuntimes } from "./windows-asr-runtimes.js";
 import { publishRuntime, withdrawRuntime } from "./runtime.js";
 import { VoicePolishService } from "./service.js";
 import { ensureToken } from "./token.js";
@@ -50,9 +52,19 @@ export async function startService(options = {}) {
   // Versions up to 1.17.8 kept a history of digests and a copy of the dictionary here;
   // the apps own the history now, so the leftovers are removed.
   for (const leftover of ["history.jsonl", "dictionary.json"]) await rm(join(stateDir, leftover), { force: true }).catch(() => {});
+  if (process.platform === "win32" && !options.recognizer && options.bundledModelsDir) {
+    const { missing } = await modelStatus(modelsDir);
+    if (missing.length) {
+      try {
+        await importModels({ from: options.bundledModelsDir, modelsDir, files: MODEL_FILES.filter(file => missing.includes(file.id)) });
+      } catch { logger.warn?.("typeleast: bundled CPU ASR model could not be copied"); }
+    }
+  }
   const recognizer = options.recognizer ?? new SpeechModels({
     modelsDir, selectionPath: join(stateDir, "speech-model.json"), numThreads: config.numThreads,
     language: config.language, logger, localASREnabled: options.localASREnabled,
+    runtimes: process.platform === "win32" && process.arch === "x64"
+      ? new WindowsAsrRuntimes({ dir: options.runtimesDir ?? windowsRuntimesDir(), logger }) : undefined,
   });
   const service = new VoicePolishService({
     recognizer,

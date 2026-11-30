@@ -277,7 +277,7 @@ export async function runDictation(ctx, { cleanupOverride = "", brief = false, p
     const needsCustomAddenda = Boolean(trimmedOverride && trimmedOverride !== (brief ? BRIEF_CLEANUP_PROMPT : CLEANUP_PROMPT));
     const needsSymbolInstruction = Boolean(request.spokenSymbols?.required?.length);
     const needsAgentEffort = !brief && !compactZhOnDevice
-      && Boolean(detectAgentTarget(request.appHint, request.fieldContext?.windowTitle));
+      && Boolean(detectAgentTarget(request.appHint, request.targetWindowTitle ?? request.fieldContext?.windowTitle));
     const system = prompt
       + (pendingCorrection
         ? "\n\nAn explicit spoken correction may be present. Remove the withdrawn wording and correction cue, and keep only the final replacement."

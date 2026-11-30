@@ -82,6 +82,18 @@ internal static class Paster
         return Outcome.Pasted;
     }
 
+    /// <summary>Lets Windows reactivate the original editor and verifies the captured field after the switch.</summary>
+    public static async Task<bool> ReturnToTargetAsync(FieldTarget target, CancellationToken cancellation)
+    {
+        if (!target.HasSameWindowOwner()) return false;
+        if (SameWindow(target.Window, Native.GetForegroundWindow())) return true;
+        if (Native.IsIconic(target.Window)) Native.ShowWindowAsync(target.Window, 9); // SW_RESTORE
+        if (!Native.SetForegroundWindow(target.Window)) return false;
+        await Task.Delay(90, cancellation);
+        return target.HasSameWindowOwner() && SameWindow(target.Window, Native.GetForegroundWindow())
+            && await Task.Run(target.Matches, cancellation);
+    }
+
     /// <summary>The same top-level window, also when one of them is an owned popup of the other.</summary>
     public static bool SameWindow(IntPtr expected, IntPtr current) =>
         PasteTarget.Matches(expected, current) || current != IntPtr.Zero && Native.RootOwner(expected) == Native.RootOwner(current);

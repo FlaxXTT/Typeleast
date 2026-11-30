@@ -92,6 +92,16 @@ internal sealed class AudioRecorder
         }
     }
 
+    public byte[]? ReadLivePacket(int offset, int count)
+    {
+        lock (gate)
+        {
+            // Retain one sample until Stop supplies the final WAV with its exact length.
+            if (offset < 0 || offset + count + 2 > buffer.Length) return null;
+            return buffer.GetBuffer().AsSpan(offset, count).ToArray();
+        }
+    }
+
     /// <summary>Stop and return the recording as a canonical WAV.</summary>
     public (byte[] Wav, double Seconds) Stop()
     {

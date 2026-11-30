@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows;
 
@@ -22,6 +23,12 @@ internal static class Program
     {
         // The uninstaller asks whether to remove the user's data and runs this with the app closed.
         if (args.Contains(TypeLeast.Core.UserData.RemoveArgument)) return RemoveUserData();
+        if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000) ||
+            RuntimeInformation.OSArchitecture != Architecture.X64 || RuntimeInformation.ProcessArchitecture != Architecture.X64)
+        {
+            MessageBox.Show("TypeLeast requires Windows 11 on x64.", "TypeLeast", MessageBoxButton.OK, MessageBoxImage.Error);
+            return 2;
+        }
         var mode = JumpList.ModeFrom(args);
         using var mutex = new Mutex(true, MutexName, out var first);
         if (!first)

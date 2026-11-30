@@ -2,6 +2,7 @@
 import { readFile, mkdir, writeFile, rename, rm, lstat } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { LocalRecognizer } from './asr.js';
+import { WindowsRecognizer } from './windows-recognizer.js';
 import { DEFAULT_MODEL_ID, MODEL_CATALOG, filesForModel, modelFor, modelStatus, downloadModels, sha256File } from './models.js';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -16,6 +17,7 @@ export const MEETING_MODEL_ID = 'moss-transcribe-diarize';
 export class SpeechModels {
   constructor(options) {
     this.options = options;
+    this.runtimes = options.runtimes;
     this.modelsDir = options.modelsDir;
     this.selectionPath = options.selectionPath;
     this.writeSelectionFile = options.writeSelectionFile ?? writeFile;
@@ -32,7 +34,9 @@ export class SpeechModels {
       const model = modelFor(id);
       if (this.mlxOnly && model.engine !== 'mlx') throw fail('invalid-model', 'this Mac requires an MLX speech model');
       return model.engine === 'mlx' ? new MlxRecognizer({ ...options, modelId: id })
-        : model.engine === 'moss' ? new MossRecognizer({ ...options, modelId: id }) : new LocalRecognizer({ ...options, modelId: id });
+        : model.engine === 'moss' ? new MossRecognizer({ ...options, modelId: id })
+        : this.runtimes ? new WindowsRecognizer({ ...options, modelId: id }, this.runtimes)
+        : new LocalRecognizer({ ...options, modelId: id });
     });
     this.current = this.factory(this.defaultId);
     this.activeId = this.defaultId;
@@ -148,8 +152,18 @@ export class SpeechModels {
     return this.current.transcribe(audio, language, signal);
   }); }
   /** The engine for meetings, kept apart from the dictation model and its queue. */
-  async meetingRecognizer() {
+  async meetingRecognizer(signal) {
     if (this.closed) throw fail('speech-not-ready', 'speech service is closed');
+    if (this.runtimes) {
+      const modelId = this.activeId && !this.local.has(this.activeId) ? this.activeId : DEFAULT_MODEL_ID;
+      if (this.meetingId !== modelId) {
+        await this.meeting?.release?.();
+        this.meeting = this.factory(modelId);
+        this.meetingId = modelId;
+      }
+      if (await this.meeting.prepare(signal) !== 'ready') throw fail('model-not-installed', 'install a speech model before transcribing a meeting');
+      return this.meeting;
+    }
     this.meeting ??= this.options.factory ? this.options.factory(MEETING_MODEL_ID)
       : this.mlxOnly ? new MossRecognizer({ ...this.options, modelId: MEETING_MODEL_ID }) : this.factory(MEETING_MODEL_ID);
     const phase = await this.meeting.prepare();
@@ -172,6 +186,19 @@ export class SpeechModels {
     }
     return this.describeSelection(state, this.preparingId ?? this.activeId);
   }
+  async runtimeCatalog() {
+    if (!this.runtimes) return null;
+    const catalog = await this.runtimes.catalog();
+    return { ...catalog, current: this.current.snapshot().runtimeAccel ?? null };
+  }
+  async activateRuntime(provider, adapterIndex) {
+    return this.enqueue(async () => {
+      if (this.closed) throw fail('speech-not-ready', 'speech service is closed');
+      await this.runtimes.activate(provider, adapterIndex);
+      if (this.localEnabled && this.activeId && this.current instanceof WindowsRecognizer)
+        await this.current.prepare(this.localLifecycle.signal);
+    });
+  }
   describeSelection(state, id) {
     const model = id ? this.definition(id) : null;
     return { ...state, modelId: model?.id ?? '', modelName: model?.name ?? '',
@@ -190,6 +217,7 @@ export class SpeechModels {
       installed: Array.isArray(model.inventory) && (await modelStatus(model.directory, model.inventory)).ready,
       modelBytes: model.modelBytes, languages: model.languages, canSetLanguage: model.canSetLanguage, sourceUrl: '', licenseUrl: '' });
     return { activeModelId: this.activeId, models, storage: await this.storageItems(), operation: this.operation, notice: this.notice,
+      ...(this.runtimes ? { runtimeAccel: await this.runtimeCatalog() } : {}),
       templates: this.mlxOnly ? [] : LOCAL_MODEL_TEMPLATES,
       series: this.mlxOnly ? [] : [ { id: 'qwen3-asr-0.6b', name: 'Qwen3-ASR-0.6B', formats: ['int8'] },
         { id: 'qwen3-asr-1.7b', name: 'Qwen3-ASR-1.7B', formats: ['fp16'] } ] };
@@ -402,6 +430,6 @@ export class SpeechModels {
     this.closed = true;
     this.lifecycle.abort();
     this.abort?.abort();
-    await Promise.allSettled([this.current?.release?.(), this.candidate?.release?.(), this.meeting?.release?.()]);
+    await Promise.allSettled([this.current?.release?.(), this.candidate?.release?.(), this.meeting?.release?.(), this.runtimes?.release?.()]);
   }
 }

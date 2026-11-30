@@ -51,6 +51,7 @@ public sealed class SpeechModelCatalog
     public List<SpeechModelOption> Models { get; set; } = new();
     public SpeechModelOperation? Operation { get; set; }
     public string? Notice { get; set; }
+    public AsrRuntimeCatalog? RuntimeAccel { get; set; }
 }
 
 public sealed class SpeechStatus
@@ -70,6 +71,8 @@ public sealed class SpeechStatus
     [JsonPropertyName("download")] public DownloadProgress? Download { get; set; }
     [JsonPropertyName("modelBytes")] public double? ModelBytes { get; set; }
 
+    public AsrRuntimeState? RuntimeAccel { get; set; }
+
     [JsonIgnore] public bool ModelsMissing => Phase == "missing-model";
     [JsonIgnore] public bool Downloading => Phase == "downloading";
 
@@ -78,6 +81,46 @@ public sealed class SpeechStatus
     public double? DownloadFraction =>
         Downloading && Download is { Total: > 0 } d ? Math.Clamp(d.Received / d.Total, 0, 1) : null;
 }
+
+public sealed record AsrRuntimeState(string Selected, string? Active, string? Backend, string? Diagnostic);
+public sealed record AsrRuntimeOption(string Id, string Name, bool Installed, string? Asset);
+public sealed record AsrRuntimeOperation(string Provider, string Phase, long Received, string? Code)
+{
+    [JsonIgnore] public bool Running => Phase is "downloading" or "verifying";
+}
+public sealed class AsrRuntimeCatalog
+{
+    public string Selected { get; set; } = "cpu";
+    public List<AsrRuntimeOption> Available { get; set; } = new();
+    public AsrRuntimeOperation? Operation { get; set; }
+    public AsrRuntimeState? Current { get; set; }
+}
+
+public sealed record MeetingStart(string Id);
+public sealed record MeetingStatus(string Id, string Phase, double Seconds, double ElapsedMs, string? Code, MeetingResult? Result);
+public sealed record MeetingResult(string Text, List<MeetingSegment> Segments, List<string> Speakers, string? DetectedLanguage, bool Truncated);
+public sealed record MeetingSegment(string Text, double Start, double? End, string? Speaker);
+
+public sealed record AgentLibraryItem(string Id, string Kind, string Name, string? Description, string? DisplayName, string? CatalogDescription,
+    bool Ignored, string? InvocationText)
+{
+    [JsonIgnore] public string Label => string.IsNullOrWhiteSpace(DisplayName) ? Name : DisplayName;
+    [JsonIgnore] public string Summary => Description ?? CatalogDescription ?? "";
+}
+public sealed record AgentImportOption(string Path, string? SelectionId, string Name, string Kind, bool Dependencies, bool CanSaveMarkdown);
+public sealed class AgentLibraryReply
+{
+    public List<AgentLibraryItem> Items { get; set; } = new();
+    public List<AgentImportOption> Imports { get; set; } = new();
+    public string? Token { get; set; }
+    public string? GithubRevision { get; set; }
+    public string? Text { get; set; }
+    public string? Error { get; set; }
+}
+
+public sealed record ModelRecommendation(string App, string Model, string Reason, string Source, string? Effort,
+    string? Thinking, string? EffortReason, string? CapabilitySource);
+public sealed record ModelRecommendationResponse(ModelRecommendation? Recommendation, string? Notice);
 
 public sealed class HealthResponse
 {
@@ -131,6 +174,11 @@ public sealed class TaskProgress
         "checking" => L10n.T("正在检查完整性…"), "translating" => L10n.T("正在翻译…"), _ => L10n.T("正在处理…") };
 }
 
+public sealed record ShortCleanupPolicy(
+    [property: JsonPropertyName("maxUnits")] int MaxUnits,
+    [property: JsonPropertyName("fullAbove")] int FullAbove,
+    [property: JsonPropertyName("semanticRouting")] bool SemanticRouting);
+
 public sealed class DictateResponse
 {
     public string? Task { get; set; }
@@ -149,13 +197,35 @@ public sealed class DictateResponse
     /// <summary>翻译模式: the language the text was written in.</summary>
     [JsonPropertyName("translated")] public string? Translated { get; set; }
 
+    [JsonPropertyName("localDirect")] public bool LocalDirect { get; set; }
+    [JsonPropertyName("effortHint")] public string? EffortHint { get; set; }
+    [JsonPropertyName("noiseSuspected")] public bool NoiseSuspected { get; set; }
+    [JsonPropertyName("noiseCandidate")] public string? NoiseCandidate { get; set; }
+    [JsonPropertyName("recognitionLanguage")] public string? RecognitionLanguage { get; set; }
+    [JsonPropertyName("qualityReview"), JsonConverter(typeof(LenientConverter<QualityReview>))] public QualityReview? QualityReview { get; set; }
+
     /// <summary>Prompt Beta asked questions: nothing to paste yet.</summary>
     [JsonIgnore] public IReadOnlyList<string> BetaQuestions =>
         Beta?.SessionId is null ? Array.Empty<string>() : (IReadOnlyList<string>?)Beta.Questions ?? Array.Empty<string>();
 
     /// <summary>When fallback is true the service has already put the raw transcript in Text.</summary>
     [JsonIgnore] public bool BetaWaiting => !string.IsNullOrWhiteSpace(Beta?.SessionId);
-    [JsonIgnore] public string InsertableText => BetaWaiting ? "" : Text.Length > 0 ? Text : Raw;
+    [JsonIgnore] public string InsertableText => BetaWaiting || NoiseSuspected || QualityReview is not null ? "" : Text.Length > 0 ? Text : Raw;
+}
+
+public sealed class QualityReview
+{
+    public string? Kind { get; set; }
+    public string Original { get; set; } = "";
+    public string Candidate { get; set; } = "";
+    public List<QualityReviewIssue>? Issues { get; set; }
+}
+
+public sealed class QualityReviewIssue
+{
+    public string? Source { get; set; }
+    public string? Candidate { get; set; }
+    public string? Kind { get; set; }
 }
 
 /// <summary>An optional field of the wrong shape is read as absent instead of failing the whole response.</summary>
@@ -171,6 +241,9 @@ public sealed class LenientConverter<T> : JsonConverter<T> where T : class
     public override void Write(Utf8JsonWriter writer, T value, JsonSerializerOptions options) => JsonSerializer.Serialize(writer, value, options);
 }
 
+public sealed record LlmThinkingCapability(string Mode, string? Control);
+public sealed record LlmModelPreferences(string? ThinkingMode, string? ThinkingControl, string? ReasoningEffort, string? Capability);
+
 public sealed class LlmTestResult
 {
     [JsonPropertyName("ok")] public bool Ok { get; set; }
@@ -178,6 +251,7 @@ public sealed class LlmTestResult
     [JsonPropertyName("code")] public string? Code { get; set; }
     [JsonPropertyName("error")] public string? Error { get; set; }
     [JsonPropertyName("sample")] public string? Sample { get; set; }
+    public LlmThinkingCapability? ThinkingCapability { get; set; }
 }
 
 public sealed class ApiErrorBody
@@ -190,7 +264,10 @@ public sealed class ApiErrorBody
 public sealed record LlmRoute(
     [property: JsonPropertyName("baseURL")] string BaseUrl,
     [property: JsonPropertyName("model")] string Model,
-    [property: JsonPropertyName("apiKey")] string ApiKey)
+    [property: JsonPropertyName("apiKey")] string ApiKey,
+    [property: JsonPropertyName("reasoningEffort"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ReasoningEffort = null,
+    [property: JsonPropertyName("thinkingMode"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ThinkingMode = null,
+    [property: JsonPropertyName("thinkingControl"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ThinkingControl = null)
 {
     /// <summary>Model ids from an OpenAI-compatible /models body: {"data": [{"id": …}]}.</summary>
     public static List<string> ModelIds(string json)

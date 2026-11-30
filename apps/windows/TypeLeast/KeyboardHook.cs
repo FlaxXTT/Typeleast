@@ -29,6 +29,19 @@ internal sealed class KeyboardHook : IDisposable
     public event Action? PasteLast;
     public string CopyShortcut { get; set; } = "CtrlShiftAltV";
     private bool copyPressed;
+    private int harnessModifier;
+    private bool harnessKeyDown, harnessSpaceDown, harnessActive, harnessCancelled;
+    public event Action? HarnessPressed;
+    public event Action<bool>? HarnessReleased;
+
+    public void SetHarnessModifier(DictationKey? key)
+    {
+        var next = key is { } configured ? TapDetector.VirtualKey(configured) : 0;
+        if (next == harnessModifier) return;
+        if (harnessActive) HarnessReleased?.Invoke(false);
+        harnessModifier = next;
+        harnessKeyDown = harnessSpaceDown = harnessActive = harnessCancelled = false;
+    }
     /// <summary>Esc while <see cref="SwallowEscape"/> is set (recording).</summary>
     public event Action? Escape;
     /// <summary>When true, Esc is consumed instead of reaching the focused app.</summary>
@@ -70,6 +83,7 @@ internal sealed class KeyboardHook : IDisposable
             var isDown = message is Native.WM_KEYDOWN or Native.WM_SYSKEYDOWN;
             var injected = (info.flags & Native.LLKHF_INJECTED) != 0;
             var vk = (int)info.vkCode;
+            if (!injected && HandleHarness(vk, isDown)) return new IntPtr(1);
             if (!injected && vk == Native.VK_V)
             {
                 if (copyPressed)
@@ -101,6 +115,50 @@ internal sealed class KeyboardHook : IDisposable
             if (translateTap?.OnKey(vk, isDown, injected, now) == true) TranslateTapped?.Invoke();
         }
         return Native.CallNextHookEx(handle, nCode, wParam, lParam);
+    }
+
+    private bool HandleHarness(int vk, bool down)
+    {
+        if (harnessModifier == 0) return false;
+        if (harnessActive && vk == Native.VK_ESCAPE)
+        {
+            if (down && !harnessCancelled)
+            {
+                harnessCancelled = true;
+                HarnessReleased?.Invoke(false);
+            }
+            return true;
+        }
+        if (vk == harnessModifier)
+        {
+            harnessKeyDown = down;
+            CompleteHarnessIfReleased();
+            return false;
+        }
+        if (vk != 0x20) return false; // Space
+        if (down && harnessKeyDown && !harnessActive)
+        {
+            harnessActive = harnessSpaceDown = true;
+            harnessCancelled = false;
+            // Space never reaches the tap detectors, so explicitly spoil this modifier tap.
+            tap.Reset();
+            translateTap?.Reset();
+            assistantTap?.Reset();
+            HarnessPressed?.Invoke();
+            return true;
+        }
+        if (!harnessActive) return false;
+        harnessSpaceDown = down;
+        CompleteHarnessIfReleased();
+        return true;
+    }
+
+    private void CompleteHarnessIfReleased()
+    {
+        if (!harnessActive || harnessKeyDown || harnessSpaceDown) return;
+        harnessActive = false;
+        if (!harnessCancelled) HarnessReleased?.Invoke(true);
+        harnessCancelled = false;
     }
 
     public void Dispose()

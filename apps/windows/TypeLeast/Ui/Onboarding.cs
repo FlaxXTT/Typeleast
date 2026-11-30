@@ -14,28 +14,36 @@ internal sealed class Onboarding : Window
     private readonly AppHost host;
     private readonly SpeechModelsPanel speechModels;
     private readonly OnboardingPracticeController practice;
+    private readonly OnboardingDemoPanel demo;
     private int step;
     private bool finishing;
     private string shownOutput="";
     private SettingsPage? modelSettings;
     private readonly string[] titles={"欢迎使用 TypeLeast","准备本地服务和模型","麦克风与权限","Windows 快捷键","麦克风测试","试说一句","说中文，写成其他语言","提示词模式","设置位置","准备完成"};
-    public bool PracticeActive => IsVisible&&(step==5||step==6);
-    public bool PracticeBusy => practice.Busy;
+    public bool DemoActive => IsActive && step == 0;
+    public bool PracticeActive => IsActive && (step == 5 || step == 6);
+    public bool PracticeBusy => practice.Busy || demo.Busy;
     public Onboarding(AppHost host)
     {
         this.host=host;speechModels=new SpeechModelsPanel(host);practice=new OnboardingPracticeController(host,Dispatcher);
+        demo = new OnboardingDemoPanel(host);
         Title="TypeLeast";Width=640;Height=660;MinWidth=480;MinHeight=480;Background=Theme.Background;
         WindowStartupLocation=WindowStartupLocation.CenterScreen;
         Content=new ScrollViewer {Content=content,Padding=new Thickness(28),VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
         practice.Changed+=PracticeChanged;host.Changed+=Refresh;
         Closing+=OnClosing;
-        Closed+=(_,_)=>{host.Changed-=Refresh;practice.Changed-=PracticeChanged;practice.Cancel();};
+        Closed+=(_,_)=>{host.Changed-=Refresh;practice.Changed-=PracticeChanged;practice.Cancel();demo.Reset();};
         Render();
     }
     /// <summary>Closing the window is the same as 跳过引导.</summary>
     private void OnClosing(object? sender,CancelEventArgs e) {if(!finishing&&!host.QuittingForSetup){finishing=true;host.CompleteOnboarding(true);}}
     public void HandleShortcut(){if(PracticeActive)practice.Toggle();else Activate();}
-    public void CancelPractice()=>practice.Cancel();
+    public bool DemoShortcut(OnboardingDemoPanel.Shortcut shortcut) => DemoActive && demo.Handle(shortcut);
+    public void CancelPractice()
+    {
+        if (demo.Busy) demo.Reset();
+        else practice.Cancel();
+    }
     /// <summary>Status changes refresh the model list only, so typing in the model card is never interrupted.</summary>
     private void Refresh(){if(!practice.Busy && step==1)speechModels.Refresh();}
     private void PracticeChanged()
@@ -48,7 +56,7 @@ internal sealed class Onboarding : Window
     private bool CanContinue=>!practice.Busy&&(step!=5||Complete);
     private void Render()
     {
-        content.Children.Clear();content.Children.Add(Theme.Text($"{step+1} / {titles.Length}",12,Theme.Grey));
+        content.Children.Clear();
         content.Children.Add(Theme.Text(L10n.T(titles[step]),25,bold:true));
         var description=step switch {
             1=>host.ServiceSummary,
@@ -60,7 +68,7 @@ internal sealed class Onboarding : Window
             _=>"",
         };
         if(description.Length>0)content.Children.Add(Theme.Text(description,14,Theme.Grey));
-        if(step==0)content.Children.Add(Theme.Card(Theme.Text(L10n.T("遇到简称或专名，可补充全称、含义或逐字拼写。听写会结合整段理解，删除只用于确认名称的解释。"),14)));
+        if (step == 0) content.Children.Add(demo);
         // The cleanup model is filled in right here: the card is the Settings page's own.
         if(step==1){speechModels.Refresh();content.Children.Add(speechModels.View);modelSettings??=new SettingsPage(host);content.Children.Add(modelSettings.DetachModelCard());}
         if(step==2)content.Children.Add(Theme.Secondary(L10n.T("打开麦克风设置"),()=>Shell.Open("ms-settings:privacy-microphone")));

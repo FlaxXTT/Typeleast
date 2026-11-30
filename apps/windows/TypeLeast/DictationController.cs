@@ -19,6 +19,7 @@ internal interface IDictationHost
     SpeechStatus? Speech { get; }
     string HotkeyLabel { get; }
     LlmRoute? ActiveRoute { get; }
+    OnlineASRConfiguration SpeechConfiguration(bool meeting = false, OnlineASRProvider? providerOverride = null);
     RetainedAudio RetainedAudio { get; }
     bool Quitting { get; }
     bool SaveSettings();
@@ -26,6 +27,8 @@ internal interface IDictationHost
     void SetHint(string text);
     void Changed();
     void PruneAudio();
+    void ClearModelAdvice();
+    void RecommendPromptModel(string text, string app, string? title, LlmRoute route);
 }
 
 /// <summary>Owns recording, cancellation, service calls, retry and delivery on the UI thread.</summary>
@@ -44,6 +47,8 @@ internal sealed class DictationController
     private string? translating;
     private bool assistantRecording;
     private DictationOptions? recordingOptions;
+    private OnlineASRConfiguration? recordingSpeech;
+    private LiveAsrTake? liveSpeech;
     private FieldTarget? targetField;
     private byte[]? recordingContext;
     private Task<FieldTarget>? targetFieldTask;
@@ -52,7 +57,7 @@ internal sealed class DictationController
     private Task<string?>? baselineTask;
     private readonly System.Diagnostics.Stopwatch micClock = new();
     /// <summary>A dictation cancelled a moment ago, kept in memory until 撤销 sends it on or the toast goes away.</summary>
-    private (byte[] Wav, double Seconds, DictationOptions Options, IntPtr Window, string App, Task<FieldTarget>? Field, Task<byte[]?>? Context)? cancelled;
+    private (byte[] Wav, double Seconds, DictationOptions Options, IntPtr Window, string App, Task<FieldTarget>? Field, Task<byte[]?>? Context, OnlineASRConfiguration? Speech)? cancelled;
     private LearnedToast? cancelToast;
     public DictationPhase Phase { get; private set; } = DictationPhase.Idle;
     public bool IsMicrophoneTesting { get; private set; }
@@ -117,19 +122,28 @@ internal sealed class DictationController
         try
         {
             wav = RetainedAudio.Load(entry.AudioId!);
-            var result = await Client.DictateAsync(wav, request.Language, entry.App, request.Strength, ActiveRoute,
-                ct: operation.Token, translateTo: request.TranslateTo, variants: request.Variants, profile: History.Profile);
+            var options = new DictationOptions(request.Language, request.Strength, request.TranslateTo, request.Variants, ActiveRoute, "clipboardOnly");
+            var result = await RecognizeAndPolish(wav, options, entry.App, null, null, null, null, null,
+                host.SpeechConfiguration(providerOverride: request.SpeechProvider), null, operation.Token);
             if (!operations.IsCurrent(operation)) return;
             targetWindow = Native.GetForegroundWindow(); targetApp = entry.App; targetField = null; recordingContext = null;
-            Paster.SetText(result.InsertableText);
-            History.Add(new HistoryEntry { Task = result.Task, Text = result.InsertableText, Raw = result.Raw, App = entry.App,
+            var output = result.InsertableText;
+            if (result.NoiseSuspected || result.QualityReview is not null)
+            {
+                bar.Dismiss();
+                output = NoiseReviewPanel.Choose(result, operation.Token) ?? "";
+            }
+            if (!operations.IsCurrent(operation) || output.Length == 0) return;
+            output = Vocabulary.Apply(Settings.VocabularyRules, output);
+            if (!Paster.SetText(output)) { bar.ShowResult(L10n.T("无法写入剪贴板，请重试"), true); return; }
+            History.Update(new HistoryEntry { Id = entry.Id, Time = entry.Time, Task = result.Task, Text = output, Raw = result.Raw, App = entry.App,
                 Fallback = result.Fallback, Reason = result.FallbackReason, Seconds = entry.Seconds,
                 Corrections = result.Corrections, Intention = result.Intention,
                 Request = request, AudioId = entry.AudioId });
             bar.ShowResult(L10n.T("已复制"), result.Fallback);
         }
         catch (OperationCanceledException) when (operation.Token.IsCancellationRequested) { }
-        catch (Exception e) when (e is ServiceException or System.IO.IOException or System.Security.Cryptography.CryptographicException)
+        catch (Exception e) when (e is ServiceException or OnlineASRException or System.IO.IOException or System.Security.Cryptography.CryptographicException)
         { if (operations.IsCurrent(operation)) bar.ShowResult(L10n.T("重试失败，原记录保留"), true); }
         finally { if (wav is not null) System.Security.Cryptography.CryptographicOperations.ZeroMemory(wav); if (operations.IsCurrent(operation)) { Phase = DictationPhase.Idle; hook.SwallowEscape = false; } operations.Complete(operation); Raise(); }
     }
@@ -263,9 +277,16 @@ internal sealed class DictationController
     {
         if (quitting) return;
         cancelToast?.Finish();
-        if (!ServiceUp || Speech?.Ready != true)
+        host.ClearModelAdvice();
+        var speechConfiguration = host.SpeechConfiguration();
+        if (!ServiceUp || speechConfiguration.Provider == OnlineASRProvider.Local && Speech?.Ready != true)
         {
             bar.ShowResult(Messages.SpeechProblem(Speech) is { Length: > 0 } p ? p : L10n.T("本地服务未就绪"), warning: true);
+            return;
+        }
+        if (speechConfiguration.Provider != OnlineASRProvider.Local && string.IsNullOrWhiteSpace(speechConfiguration.ApiKey))
+        {
+            bar.ShowResult(L10n.T("请先设置云端语音识别的 API Key。"), warning: true);
             return;
         }
         var operation = operations.TryBegin();
@@ -288,6 +309,9 @@ internal sealed class DictationController
             bar.ShowResult(L10n.T("打不开麦克风。请在「设置 → 隐私和安全性 → 麦克风」允许桌面应用"), warning: true);
             return;
         }
+        recordingSpeech = speechConfiguration;
+        if (speechConfiguration.Provider == OnlineASRProvider.Doubao)
+            liveSpeech = new LiveAsrTake(recorder, speechConfiguration, Settings.Language, operation.Token);
         Phase = DictationPhase.Recording;
         // An answer to Prompt Beta: the questions stay visible so the user can answer them one by one.
         if (assistantRecording && beta.Session is not null) beta.SetBusy(L10n.T("正在听。说完按 {0}。", HotkeyLabel));
@@ -335,6 +359,7 @@ internal sealed class DictationController
         var keep = Phase == DictationPhase.Recording && !wasTesting && recordingOptions is { Strength: "prompt" };
         var lease = operations.Active;
         operations.Cancel();
+        if (liveSpeech is { } live) { liveSpeech = null; _ = live.ReleaseAsync(); }
         byte[]? wav = null; double seconds = 0;
         if (keep) (wav, seconds) = recorder.Stop(); else recorder.Cancel();
         if (Phase == DictationPhase.Recording && lease is not null) lease.Dispose();
@@ -344,7 +369,7 @@ internal sealed class DictationController
         if (preserveBeta) beta.Resume(); else DropBeta();
         if (wav is not null && seconds >= 0.3 && recordingOptions is { } options)
         {
-            cancelled = (wav, seconds, options, targetWindow, targetApp, targetFieldTask, recordingContextTask);
+            cancelled = (wav, seconds, options, targetWindow, targetApp, targetFieldTask, recordingContextTask, recordingSpeech);
             bar.Dismiss();
             cancelToast ??= new LearnedToast();
             cancelToast.Show(L10n.T("转录已取消"), ResumeCancelled, DropCancelled);
@@ -366,7 +391,7 @@ internal sealed class DictationController
         { System.Security.Cryptography.CryptographicOperations.ZeroMemory(held.Wav); return; }
         targetWindow = held.Window; targetApp = held.App; targetField = null; recordingContext = null;
         targetFieldTask = held.Field; recordingContextTask = held.Context;
-        _ = Send(operation, held.Options, held.Wav, held.Seconds);
+        _ = Send(operation, held.Options, held.Wav, held.Seconds, held.Speech);
     }
 
     /// <summary>The toast went away, a new recording started or the app quits: the kept recording is wiped.</summary>
@@ -383,16 +408,21 @@ internal sealed class DictationController
         var (wav, seconds) = recorder.Stop();
         ducking.Dispose();
         if (Settings.PlaySounds) Sounds.Stop();
-        await Send(operation, options, wav, seconds);
+        var live = liveSpeech;
+        liveSpeech = null;
+        live?.Complete(wav);
+        await Send(operation, options, wav, seconds, recordingSpeech, live);
     }
 
-    private async Task Send(OperationTracker.Lease operation, DictationOptions options, byte[] wav, double seconds)
+    private async Task Send(OperationTracker.Lease operation, DictationOptions options, byte[] wav, double seconds,
+        OnlineASRConfiguration? speechConfiguration, LiveAsrTake? live = null)
     {
         hook.SwallowEscape = false;
         var translateTo = options.TranslateTo;
         translating = null;
         if (seconds < 0.3)
         {
+            if (live is not null) await live.ReleaseAsync();
             System.Security.Cryptography.CryptographicOperations.ZeroMemory(wav);
             operations.Complete(operation);
             Phase = DictationPhase.Idle;
@@ -413,14 +443,15 @@ internal sealed class DictationController
         recordingContext = await Within(recordingContextTask, 300);
         var baseline = answering is null && options.Strength == "promptbeta" && translateTo is null ? await Within(baselineTask, 300) : null;
         targetFieldTask = null; recordingContextTask = null; baselineTask = null;
-        if (!operations.IsCurrent(operation)) return;
         try
         {
+            if (!operations.IsCurrent(operation)) return;
             var requestOptions = answering is not null ? beta.Options ?? options : options;
-            var result = await Client.DictateAsync(wav, requestOptions.Language, targetApp, requestOptions.Strength, requestOptions.Route,
-                fieldContext: recordingContext, ct: operation.Token, betaSession: answering, translateTo: translateTo, variants: requestOptions.Variants,
-                profile: History.Profile, baseline: baseline,
-                onProgress: progress => dispatcher.InvokeAsync(() => { if (operations.IsCurrent(operation) && Phase == DictationPhase.Thinking) bar.ShowThinking(progress.Label); }));
+            var result = await RecognizeAndPolish(wav, requestOptions, targetApp,
+                FieldContextReader.WindowTitle(answering is null ? targetWindow : beta.Window),
+                recordingContext, answering, baseline,
+                progress => dispatcher.InvokeAsync(() => { if (operations.IsCurrent(operation) && Phase == DictationPhase.Thinking) bar.ShowThinking(progress.Label); }),
+                speechConfiguration, live, operation.Token);
             if (!operations.IsCurrent(operation)) return;
             if (ShowBetaQuestions(result, requestOptions)) return;
             if (answering is not null)
@@ -430,7 +461,8 @@ internal sealed class DictationController
                 targetField = beta.Field;
                 ClearBeta();
             }
-            await Deliver(result, seconds, operation, requestOptions, answering is null ? wav : null);
+            await Deliver(result, seconds, operation, requestOptions, answering is null ? wav : null,
+                speechConfiguration?.Provider ?? OnlineASRProvider.Local);
         }
         catch (OperationCanceledException) when (operation.Token.IsCancellationRequested) { }
         catch (ServiceException e) when (e.Status == 410 && answering is not null)
@@ -438,6 +470,12 @@ internal sealed class DictationController
             if (!operations.IsCurrent(operation)) return;
             DropBeta();
             bar.ShowResult(L10n.T("问题已过期，请重新说需求"), warning: true);
+        }
+        catch (OnlineASRException e)
+        {
+            if (!operations.IsCurrent(operation)) return;
+            Log.Write("online-asr.fail", DiagnosticEvent.SafeReason(e.Code));
+            bar.ShowResult(L10n.T("在线语音识别失败。"), warning: true);
         }
         catch (ServiceException e)
         {
@@ -447,6 +485,7 @@ internal sealed class DictationController
         }
         finally
         {
+            if (live is not null) await live.ReleaseAsync();
             System.Security.Cryptography.CryptographicOperations.ZeroMemory(wav);
             if (operations.IsCurrent(operation)) {
                 Phase = DictationPhase.Idle; hook.SwallowEscape = false;
@@ -457,26 +496,64 @@ internal sealed class DictationController
         }
     }
 
-    private async Task Deliver(DictateResponse result, double seconds, OperationTracker.Lease operation, DictationOptions options, byte[]? wav = null)
+    private async Task<DictateResponse> RecognizeAndPolish(byte[] wav, DictationOptions options, string app, string? title,
+        byte[]? fieldContext, string? betaSession, string? baseline, Action<TaskProgress>? onProgress,
+        OnlineASRConfiguration? speech, LiveAsrTake? live, System.Threading.CancellationToken ct)
+    {
+        var terms = Vocabulary.ProtectedTerms(Settings.VocabularyRules, Settings.VocabularyHotwords);
+        var shortCleanup = options.TranslateTo is null && options.Strength == "prompt" ? Settings.ShortCleanup : null;
+        if (speech is null || speech.Provider == OnlineASRProvider.Local)
+            return await Client.DictateAsync(wav, options.Language, app, options.Strength, options.Route, fieldContext, ct,
+                betaSession, options.TranslateTo, options.Variants, History.Profile, onProgress, baseline, title, shortCleanup, terms);
+
+        string text;
+        if (live is null) text = await OnlineASR.TranscribeAsync(wav, options.Language, speech, ct);
+        else
+        {
+            try { text = await live.Transcript; }
+            catch (OnlineASRException e) when (e.Code is "asr-network" or "asr-timeout")
+            { text = await OnlineASR.TranscribeAsync(wav, options.Language, speech, ct); }
+        }
+        if (string.IsNullOrWhiteSpace(text)) return new DictateResponse();
+        return await Client.PolishAsync(text, options.Language, options.Strength, options.Route, options.TranslateTo,
+            options.Variants, ct, fieldContext, History.Profile, betaSession, baseline: baseline, targetWindowTitle: title,
+            shortCleanup: shortCleanup, protectedTerms: terms);
+    }
+
+    private async Task Deliver(DictateResponse result, double seconds, OperationTracker.Lease operation, DictationOptions options,
+        byte[]? wav = null, OnlineASRProvider speechProvider = OnlineASRProvider.Local)
     {
         if (!operations.IsCurrent(operation) || quitting) return;
         Log.Write("operation.complete", new DiagnosticEvent(result.Translated is null ? "dictation" : "translation", "complete",
             result.FallbackReason, result.Ms?.Total, Characters: result.Text.Length).Format());
         {
-            // A terminal gets one line without control characters: this reduces accidental command execution.
-            // Elsewhere a list never starts right after the text the cursor follows (read on this computer only).
-            var pasting = options.InsertionMode != "clipboardOnly" && !TerminalGuard.IsTerminal(targetApp);
+            var output = result.InsertableText;
+            if (result.NoiseSuspected || result.QualityReview is not null)
+            {
+                bar.Dismiss();
+                output = NoiseReviewPanel.Choose(result, operation.Token) ?? "";
+                if (!operations.IsCurrent(operation) || output.Length == 0) return;
+            }
+            output = Vocabulary.Apply(Settings.VocabularyRules, output);
+            // A terminal gets one line without control characters.
+            var clipboardOnly = options.InsertionMode == "clipboardOnly";
+            if (!clipboardOnly && targetField is { } original && !Paster.SameWindow(targetWindow, Native.GetForegroundWindow()))
+                clipboardOnly = !await Paster.ReturnToTargetAsync(original, operation.Token);
+            if (!operations.IsCurrent(operation)) return;
+            var pasting = !clipboardOnly && !TerminalGuard.IsTerminal(targetApp);
             var before = pasting && targetField is { } field ? await Within(Task.Run(() => FieldContextReader.Before(field)), 300) : null;
             if (!operations.IsCurrent(operation)) return;
-            var text = pasting ? FormattedText.SeparatingList(result.InsertableText.Trim(), before)
-                : TerminalGuard.SafeText(result.InsertableText.Trim(), targetApp);
+            var text = pasting ? FormattedText.SeparatingList(output.Trim(), before)
+                : TerminalGuard.SafeText(output.Trim(), targetApp);
             if (text.Length == 0)
             {
                 bar.ShowResult(L10n.T("没有听到内容"), warning: true);
             }
             else
             {
-                var outcome = options.InsertionMode == "clipboardOnly" ? (Paster.SetText(text) ? Paster.Outcome.CopiedOnly : Paster.Outcome.Failed)
+                if (!result.LocalDirect && !clipboardOnly) await bar.BeginPasteFinale(operation.Token);
+                if (!operations.IsCurrent(operation)) return;
+                var outcome = clipboardOnly ? (Paster.SetText(text) ? Paster.Outcome.CopiedOnly : Paster.Outcome.Failed)
                     : await Paster.PasteAsync(text, targetWindow, true, operation.Token, TerminalGuard.SafeText("a\nb", targetApp).Contains('\n'));
                 if (!operations.IsCurrent(operation)) return;
                 var entry = new HistoryEntry
@@ -491,7 +568,7 @@ internal sealed class DictationController
                     Reason = result.FallbackReason,
                     Seconds = seconds,
                     Inserted = outcome == Paster.Outcome.Pasted,
-                    Request = new HistoryRequest(options.Language, options.Strength, options.TranslateTo, options.Variants),
+                    Request = new HistoryRequest(options.Language, options.Strength, options.TranslateTo, options.Variants, speechProvider),
                 };
                 if (wav is not null && Settings.KeepAudio24h && Settings.HistoryRetention != "never" && options.Strength != "promptbeta")
                 {
@@ -503,9 +580,14 @@ internal sealed class DictationController
                 if (outcome == Paster.Outcome.Failed) { bar.ShowResult(L10n.T("无法写入剪贴板，文字在历史里"), true); return; }
                 if (History.LastError is not null) SetHint(L10n.T("历史无法读写，文件已保留。请检查文件权限。"));
                 Activity.Record(ActivityLog.CountWords(text), DateTime.Now);
+                if (options.Strength == "promptbeta" && options.Route is { } route && !result.Fallback)
+                    host.RecommendPromptModel(text, targetApp, FieldContextReader.WindowTitle(targetWindow), route);
                 var note = Messages.FallbackNote(result.FallbackReason);
                 var done = Paster.Message(outcome);
-                bar.ShowResult(note is null ? done : done + " · " + note, warning: note is not null);
+                if (outcome == Paster.Outcome.Pasted && result.EffortHint is { Length: > 0 } effort && note is null)
+                    bar.ShowEffort(effort);
+                else
+                    bar.ShowResult(note is null ? done : done + " · " + note, warning: note is not null);
             }
         }
     }

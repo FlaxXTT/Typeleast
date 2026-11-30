@@ -497,37 +497,49 @@ Console.WriteLine();
 {
     var dir = Path.Combine(Path.GetTempPath(), "typeleast-protected-" + Guid.NewGuid().ToString("N"));
     Directory.CreateDirectory(dir);
-    var path = Path.Combine(dir, "history.json");
+    var path = AppPaths.AppHistoryDatabaseFile(dir);
+    var legacyPath = AppPaths.AppHistoryFile(dir);
     try {
-        File.WriteAllText(path, "[{\"text\":\"fictional private words\",\"raw\":\"fictional raw\"}]");
+        File.WriteAllText(legacyPath, "[{\"text\":\"fictional private words\",\"raw\":\"fictional raw\"}]");
         var protection = new TestHistoryProtection();
-        var history = new LocalHistory(path, protection);
+        var history = new LocalHistory(path, protection, legacyPath);
         Eq("legacy history migrates", history.Last?.Text, "fictional private words");
+        Check("legacy history is retired after verification", !File.Exists(legacyPath));
+        Check("history uses SQLite", File.ReadAllBytes(path).AsSpan().StartsWith("SQLite format 3"u8));
         Check("stored history contains no plaintext", !System.Text.Encoding.UTF8.GetString(File.ReadAllBytes(path)).Contains("fictional"));
-        Eq("protected history reloads", new LocalHistory(path, protection).Last?.Raw, "fictional raw");
+        Eq("protected history reloads", new LocalHistory(path, protection, legacyPath).Last?.Raw, "fictional raw");
         var saved = File.ReadAllBytes(path);
         protection.Fail = true;
         history.Add(new HistoryEntry { Text = "unsaved fixture" });
         Check("encryption failure preserves disk history", saved.SequenceEqual(File.ReadAllBytes(path)));
         Check("encryption failure is reported", history.LastError is not null);
-        Check("no plaintext temp file on encryption failure", !File.Exists(path + ".tmp"));
-        var locked = new LocalHistory(path, protection);
+        Check("no journal on encryption failure", !File.Exists(path + "-journal"));
+        var locked = new LocalHistory(path, protection, legacyPath);
         locked.Add(new HistoryEntry { Text = "cannot overwrite unreadable history" });
         Check("unreadable ciphertext is preserved", saved.SequenceEqual(File.ReadAllBytes(path)));
         locked.Clear();
         Check("explicit Clear removes locked history", !File.Exists(path));
-        File.WriteAllText(path, "[{\"text\":\"migration fixture\"}]");
-        var legacy = File.ReadAllBytes(path);
-        var failedMigration = new LocalHistory(path, protection);
-        Check("failed migration preserves original", legacy.SequenceEqual(File.ReadAllBytes(path)));
+        File.WriteAllText(legacyPath, "[{\"text\":\"migration fixture\"}]");
+        var legacy = File.ReadAllBytes(legacyPath);
+        var failedMigration = new LocalHistory(path, protection, legacyPath);
+        Check("failed migration preserves original", legacy.SequenceEqual(File.ReadAllBytes(legacyPath)));
         Check("failed migration is reported", failedMigration.LastError is not null);
+        protection.Fail = false;
+        Eq("failed migration can safely retry", new LocalHistory(path, protection, legacyPath).Last?.Text, "migration fixture");
         if (OperatingSystem.IsWindows()) {
-            File.Delete(path);
+            new LocalHistory(path, protection).Clear();
             var native = new LocalHistory(path);
             native.Add(new HistoryEntry { Text = "DPAPI fixture" });
             Eq("real current-user DPAPI reloads", new LocalHistory(path).Last?.Text, "DPAPI fixture");
             Check("real DPAPI hides text", !System.Text.Encoding.UTF8.GetString(File.ReadAllBytes(path)).Contains("DPAPI fixture"));
-            var encrypted = File.ReadAllBytes(path); encrypted[^1] ^= 1; File.WriteAllBytes(path, encrypted);
+            using (var db = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={path};Pooling=False"))
+            {
+                db.Open();
+                using var command = db.CreateCommand();
+                command.CommandText = "UPDATE history SET sealed = X'01'";
+                command.ExecuteNonQuery();
+            }
+            var encrypted = File.ReadAllBytes(path);
             var damaged = new LocalHistory(path);
             Check("damaged DPAPI is rejected", damaged.LastError is not null);
             damaged.Add(new HistoryEntry { Text = "preserve damaged file" });
@@ -535,6 +547,10 @@ Console.WriteLine();
         } else Console.WriteLine("SKIP native DPAPI: requires Windows");
     } finally { Directory.Delete(dir, true); }
 }
+Eq("the strongest supported adapter is suggested", GpuProbe.Recommend(new[] {
+    new GraphicsAdapter("unrecognized", 1, 99, null), new GraphicsAdapter("AMD", 0x1002, 4, null),
+    new GraphicsAdapter("NVIDIA", 0x10de, 8, null), new GraphicsAdapter("Intel", 0x8086, 0, null) }), "cuda");
+Eq("a system with no supported graphics adapter uses CPU", GpuProbe.Recommend(Array.Empty<GraphicsAdapter>()), "cpu");
 Eq("terminal paste strips newlines", TerminalGuard.SafeText("echo hi\r\nwhoami\n", "WindowsTerminal.exe"), "echo hi whoami");
 Eq("normal editors keep newlines", TerminalGuard.SafeText("a\nb", "notepad"), "a\nb");
 Eq("terminal paste strips controls", TerminalGuard.SafeText("a\u001bb\u0003c\u2028d", "pwsh"), "abc d");
@@ -617,13 +633,13 @@ Eq("terminal paste strips controls", TerminalGuard.SafeText("a\u001bb\u0003c\u20
         var id = Guid.NewGuid().ToString("N"); var wav = Wav.FromPcm16(new byte[16000]);
         audio.Save(id, wav); Check("retained audio round-trip", audio.Load(id).SequenceEqual(wav));
         Check("retained audio is sealed", !File.ReadAllBytes(Path.Combine(dir,"recordings",id+".audio")).AsSpan().SequenceEqual(wav));
-        Eq("retry audio lives five minutes", RetainedAudio.Lifetime, TimeSpan.FromMinutes(5));
-        File.SetLastWriteTimeUtc(Path.Combine(dir,"recordings",id+".audio"), DateTime.UtcNow.AddMinutes(-4));
-        Check("four-minute-old audio can still be retried", audio.Available(id));
+        Eq("retry audio lives 24 hours", RetainedAudio.Lifetime, TimeSpan.FromHours(24));
+        File.SetLastWriteTimeUtc(Path.Combine(dir,"recordings",id+".audio"), DateTime.UtcNow.AddHours(-23));
+        Check("23-hour-old audio can still be retried", audio.Available(id));
         audio.Prune(new[] { id });
         Check("…and is not pruned", File.Exists(Path.Combine(dir,"recordings",id+".audio")));
-        File.SetLastWriteTimeUtc(Path.Combine(dir,"recordings",id+".audio"), DateTime.UtcNow.AddMinutes(-6));
-        Check("retained audio expires after five minutes", !audio.Available(id)); audio.Prune(new[] { id });
+        File.SetLastWriteTimeUtc(Path.Combine(dir,"recordings",id+".audio"), DateTime.UtcNow.AddHours(-25));
+        Check("retained audio expires after 24 hours", !audio.Available(id)); audio.Prune(new[] { id });
         Check("expired audio removed", !File.Exists(Path.Combine(dir,"recordings",id+".audio")));
         try { audio.Save("../escape", wav); Check("audio rejects path traversal", false); } catch (InvalidDataException) { Check("audio rejects path traversal", true); }
         Check("format lists produces HTML", FormattedText.HtmlClipboard("1. 第一项\n2. <safe>")?.Contains("&lt;safe&gt;") == true);
