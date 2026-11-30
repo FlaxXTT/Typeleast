@@ -2,6 +2,11 @@
 
 每个版本的安装包都在 [Releases](https://github.com/FlaxXTT/Typeleast/releases) 页面。
 
+## 2.1.34（2026-11-29）
+
+- 升级 Harness EQ 嗅探与同步能力：再次扫描时可自动识别同路径下已被用户修改的 Skill 与 MCP（在扫描列表中标记「可更新」），确认后原地热更新内容与配置，不产生重复条目，并完整保留原有分类、命名和忽略状态。
+- 扩大跨 Agent 嗅探覆盖：新增对 **Antigravity**（`~/.gemini/antigravity/skills`、`plugins`、`mcp_config.json`）、**Cursor**（`~/.cursor/skills`）、**Windsurf**（`~/.codeium/windsurf/skills`、`mcp_config.json`）、**Gemini CLI**（`~/.gemini/skills`、`settings.json`）、**Zed**（`~/.config/zed/skills`、`settings.json`）及 **DeepSeek Harness** MCP 的自动嗅探与导入。
+
 ## 2.1.33（2026-11-29）
 
 - 新增内生 `prompts.chat` MCP 提示词库（侧边栏 **Prompts** 页）：免 Key 直连 `https://prompts.chat/api/mcp`，支持中英文关键词实时搜索、完整内容预览、一键复制、一键导入为本地 Skill（离线进入 `Fn + 空格` Harness EQ 转盘），以及一键将 `prompts_chat` MCP 注册进 Harness EQ 库分配给各 Agent。

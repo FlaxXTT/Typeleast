@@ -79,6 +79,7 @@ private struct LibraryImportRow: Decodable, Identifiable {
     let canSaveMarkdown: Bool?
     let authorization: Bool?
     let enabled: Bool?
+    let update: Bool?
     var id: String { selectionID ?? path }
     var initialMode: String { kind == "unknown" || kind == "skill" && dependencies ? "skip" : "full" }
 }
@@ -2027,6 +2028,14 @@ private struct LibraryFileImportView: View {
                         VStack(alignment: .leading, spacing: 5) {
                             HStack(spacing: 8) {
                                 Text(row.name).font(Theme.rowFont)
+                                if row.update == true {
+                                    Text(L10n.text("可更新"))
+                                        .font(.system(size: 10, weight: .semibold))
+                                        .foregroundColor(Theme.accent)
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 2)
+                                        .background(Theme.accent.opacity(0.12), in: Capsule())
+                                }
                                 Spacer(minLength: 0)
                                 ForEach(row.providers ?? providersByID[row.id] ?? [], id: \.self) { provider in
                                     SkillSourceIcon(provider: provider)

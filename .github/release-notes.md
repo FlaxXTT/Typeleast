@@ -3,13 +3,13 @@ TypeLeast：按一下，说话。再按一下，文字写到光标处。
 ## 本次更新 / What is new
 
 <!-- typeleast-update:zh -->
-- 新增内生 `prompts.chat` MCP 提示词库（侧边栏 **Prompts** 页）：免 API Key 实时检索社区提示词（支持中文自动转英文检索），一键复制、一键导入为本地 Skill 进入 Harness EQ 转盘，或一键接入 `prompts_chat` MCP。
-- 安装包与性能精简：裁减未使用的 `opencc-js` / `yaml` 发行文件（减重约 5.3 MiB），清理失效整理分支，并拆分健康检查与模型目录磁盘扫描。
+- 升级 Harness EQ 嗅探与原地更新：再次扫描可自动发现已被用户修改的既有 Skill 与 MCP（列表标记「可更新」），确认后原地更新内容与配置、不产生重复条目，并保留原有分类与命名。
+- 扩展跨 Agent 嗅探范围：新增自动发现 **Antigravity**、**Cursor**、**Windsurf**、**Gemini CLI**、**Zed** 与 **DeepSeek Harness** 中的新 Skill 与 MCP 配置并一键纳入 Harness EQ。
 <!-- /typeleast-update -->
 
 <!-- typeleast-update:en -->
-- Added built-in `prompts.chat` MCP Prompt Library (new **Prompts** sidebar tab): zero-key search (with Chinese-to-English query assist), full preview, one-click copy, one-click import as local Harness EQ Skill, and one-click `prompts_chat` MCP registration.
-- Bundle & performance cleanup: pruned unused `opencc-js` and `yaml` distribution files (~5.3 MiB smaller), removed dead cleanup branches, and decoupled speech model directory scans from 1s health progress polling.
+- Upgraded Harness EQ discovery & in-place updates: re-scanning now detects modified Skills and MCPs at existing paths (badged as updatable) and refreshes them in-place without duplicates while preserving categories and names.
+- Expanded cross-agent discovery to automatically detect new Skills and MCPs from Antigravity, Cursor, Windsurf, Gemini CLI, Zed, and DeepSeek Harness.
 <!-- /typeleast-update -->
 
 ## 安装 / Installation

@@ -69,12 +69,18 @@ async function skillRoots(home, env) {
   const dsh = folder(env, "DSH_HOME", join(home, ".dsh"));
   const claude = folder(env, "CLAUDE_CONFIG_DIR", join(home, ".claude"));
   const hermes = folder(env, "HERMES_HOME", join(home, ".hermes"));
+  const gemini = folder(env, "GEMINI_HOME", join(home, ".gemini"));
   const roots = [
     ["Codex", folder(env, "CODEX_HOME", join(home, ".codex"))],
     ["Claude Code", claude],
     ["OpenCode", open],
     ["OpenCode", join(home, ".opencode")],
     ["OpenCode", join(support, "ai.opencode.desktop")],
+    ["Antigravity", join(gemini, "antigravity")],
+    ["Gemini CLI", gemini],
+    ["Cursor", join(home, ".cursor")],
+    ["Windsurf", join(home, ".codeium", "windsurf")],
+    ["Zed", join(config, "zed")],
     ["DeepSeek Harness", dsh],
     ["DeepSeek Harness", join(home, ".deepseek", "harness")],
     ["DeepSeek Harness", join(support, "@deepseek-ai", "dsh-desktop")],
@@ -84,6 +90,7 @@ async function skillRoots(home, env) {
     ["Hermes", hermes],
     ["Shared", join(home, ".agents")],
   ].map(([provider, base]) => [provider, join(base, "skills")]);
+  roots.push(["Antigravity", join(gemini, "antigravity", "plugins")]);
 
   const projects = await openCodeProjects(join(data, "opencode", "opencode.db"));
   const openConfigs = [env.OPENCODE_CONFIG, join(open, "opencode.json"), join(open, "opencode.jsonc")];

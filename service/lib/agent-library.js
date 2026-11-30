@@ -119,11 +119,50 @@ async function writeLibrary(path, previous, library) {
 
 function mergeSkills(library, selected) {
   const known = new Map(library.skills.map(item => [item.id, item]));
+  const bySourcePath = new Map();
+  for (const item of library.skills) {
+    if (!isIndependentSpeak(item) && !isSkillReference(item)) continue;
+    for (const source of list(item.sources)) {
+      for (const p of [source.archivePath, source.path]) {
+        if (typeof p === "string" && p) bySourcePath.set(p, item);
+      }
+    }
+  }
   let added = 0;
+  let updated = 0;
   let changed = false;
   for (const item of selected) {
-    const earlier = known.get(item.id);
+    let earlier = known.get(item.id);
+    // If the user edited an existing Skill at the same source path, its content-derived ID changes:
+    // replace the older snapshot in-place and preserve user organization (catalog, nameReview, ignored).
     if (!earlier) {
+      const samePath = list(item.sources)
+        .flatMap(source => [source.archivePath, source.path])
+        .map(p => (typeof p === "string" ? bySourcePath.get(p) : undefined))
+        .find(Boolean);
+      if (samePath && samePath.id !== item.id && known.has(samePath.id)) {
+        known.delete(samePath.id);
+        const origins = list(samePath.sources);
+        const extra = item.sources.filter(source => !origins.some(s => s.agent === source.agent && s.path === source.path));
+        const merged = {
+          ...(isSkillReference(item) ? {} : samePath),
+          ...item,
+          imported: true,
+          ...(samePath.catalog ? { catalog: samePath.catalog } : {}),
+          ...(samePath.nameReview ? { nameReview: samePath.nameReview } : {}),
+          ...(samePath.ignored === true ? { ignored: true } : {}),
+          sources: [...origins, ...extra],
+        };
+        known.set(item.id, merged);
+        for (const source of list(merged.sources)) {
+          for (const p of [source.archivePath, source.path]) {
+            if (typeof p === "string" && p) bySourcePath.set(p, merged);
+          }
+        }
+        updated += 1;
+        changed = true;
+        continue;
+      }
       known.set(item.id, { ...item, imported: true });
       added += 1;
       changed = true;
@@ -137,14 +176,16 @@ function mergeSkills(library, selected) {
         || isSkillReference(item) && !isDeepStrictEqual(item, earlier)) {
       // A validated file may re-enable a previously hidden snapshot with the same text.
       known.set(item.id, { ...(isSkillReference(item) ? {} : earlier), ...item,
+        ...(earlier.catalog ? { catalog: earlier.catalog } : {}),
         ...(earlier.nameReview ? { nameReview: earlier.nameReview } : {}),
         ...(earlier.ignored === true ? { ignored: true } : {}), sources: [...origins, ...extra] });
       changed = true;
       if (!visible) added += 1;
+      else updated += 1;
     }
   }
   if (changed) library.skills = [...known.values()];
-  return { added, changed };
+  return { added, updated, changed };
 }
 
 const importFormats = new Map([
@@ -191,11 +232,24 @@ function importedFileServer(name, raw, path) {
 async function scanLocalMcps(library, home, env) {
   const agents = Object.entries(names).map(([id, name]) => ({ ...agentDefinition(id, home, env), name }));
   const support = join(home, "Library", "Application Support");
+  const config = root(env, "XDG_CONFIG_HOME", join(home, ".config"));
+  const gemini = root(env, "GEMINI_HOME", join(home, ".gemini"));
+  const dsh = root(env, "DSH_HOME", join(home, ".dsh"));
   agents.push(
     { id: "claude-desktop", name: "Claude Desktop", format: "jsonc", mcp: "mcpServers",
       path: join(support, "Claude", "claude_desktop_config.json") },
     { id: "vscode", name: "VS Code", format: "jsonc", mcp: "servers", path: join(support, "Code", "User", "mcp.json") },
     { id: "cursor", name: "Cursor", format: "jsonc", mcp: "mcpServers", path: join(home, ".cursor", "mcp.json") },
+    { id: "antigravity", name: "Antigravity", format: "jsonc", mcp: "mcpServers",
+      path: join(gemini, "antigravity", "mcp_config.json") },
+    { id: "gemini-cli", name: "Gemini CLI", format: "jsonc", mcp: "mcpServers",
+      path: join(gemini, "settings.json") },
+    { id: "windsurf", name: "Windsurf", format: "jsonc", mcp: "mcpServers",
+      path: join(home, ".codeium", "windsurf", "mcp_config.json") },
+    { id: "zed", name: "Zed", format: "jsonc", mcp: "context_servers",
+      path: join(config, "zed", "settings.json") },
+    { id: "deepseek-harness", name: "DeepSeek Harness", format: "jsonc", mcp: "mcpServers",
+      paths: [join(dsh, "mcp.json"), join(support, "@deepseek-ai", "dsh-desktop", "mcp.json")] },
   );
   const existing = new Map(library.servers.map(item => [item.id, item]));
   const sources = await Promise.all(agents.map(async agent => {
@@ -209,11 +263,16 @@ async function scanLocalMcps(library, home, env) {
           const raw = object(value);
           if (!hasMcpConnection(raw)) return [];
           const item = importedFileServer(name, raw, path);
-          if (!item || existing.get(item.id)?.sources.some(source => source.path === path)) return [];
+          if (!item) return [];
+          const prior = existing.get(item.id);
+          const samePath = prior?.sources.some(source => source.path === path);
+          if (samePath && prior.configurationID === item.configurationID && prior.authorization === item.authorization
+              && prior.enabled === item.enabled && prior.catalogDescription === item.catalogDescription) return [];
           item.sources = [{ agent: agent.id, path }];
           const selectionID = fingerprint(JSON.stringify([agent.id, path, name]));
           return [{ row: { selectionID, path, name, kind: "mcp", dependencies: false,
-            authorization: item.authorization, enabled: item.enabled, providers: [agent.name] },
+            authorization: item.authorization, enabled: item.enabled, providers: [agent.name],
+            ...(samePath ? { update: true } : {}) },
           items: [item], digest: fingerprint(JSON.stringify(raw)) }];
         });
       } catch { return []; }
@@ -383,12 +442,25 @@ function importFiles(library, options, modes) {
           changed = true;
         } else if (earlier.configurationID === item.configurationID && earlier.authorization === item.authorization
                    && earlier.enabled === item.enabled
+                   && (earlier.catalogDescription ?? "") === (item.catalogDescription ?? "")
                    && (item.configurationID || earlier.sources.some(source => source.path === path))) {
           summary.duplicates += 1;
           if (!earlier.sources.some(source => source.path === path)) {
             servers.set(item.id, { ...earlier, sources: [...earlier.sources, ...item.sources] });
             changed = true;
           }
+        } else if (earlier.sources.some(source => source.path === path)) {
+          // Same config file was updated by the user: refresh in-place while preserving organization.
+          const mergedSources = [...earlier.sources, ...item.sources.filter(s => !earlier.sources.some(e => e.agent === s.agent && e.path === s.path))];
+          servers.set(item.id, {
+            ...earlier,
+            ...item,
+            ...(earlier.catalog ? { catalog: earlier.catalog } : {}),
+            ...(earlier.ignored === true ? { ignored: true } : {}),
+            sources: mergedSources,
+          });
+          summary.mcp += 1;
+          changed = true;
         } else {
           summary.conflicts += 1;
         }
@@ -399,7 +471,8 @@ function importFiles(library, options, modes) {
   const merged = mergeSkills(library, skills);
   summary.skillReferences = new Set(skills.filter(item => isSkillReference(item) && !previousIds.has(item.id)).map(item => item.id)).size;
   summary.skills = merged.added - summary.skillReferences;
-  summary.duplicates += skills.length - merged.added;
+  if (merged.updated > 0) summary.updated = merged.updated;
+  summary.duplicates += Math.max(0, skills.length - merged.added - merged.updated);
   if (changed) library.servers = [...servers.values()];
   const speakIds = [...new Set(skills.filter(isIndependentSpeak).map(item => item.id))]
     .filter(id => !library.skills.find(item => item.id === id)?.catalog);
@@ -713,12 +786,50 @@ export async function libraryRequest(request, {
     return { savedMarkdown: verified.filter(Boolean) };
   }
   if (request.action === "scan-skills") {
-    const storedPaths = library.skills.filter(item => isIndependentSpeak(item) || isSkillReference(item))
-      .flatMap(item => item.sources.filter(source => source.agent === "manual").map(source => source.archivePath ?? source.path));
-    const discovered = await discoverLocalSkills(home, env, storedPaths);
+    const existingByPath = new Map();
+    for (const item of library.skills.filter(item => isIndependentSpeak(item) || isSkillReference(item))) {
+      for (const source of item.sources.filter(source => source.agent === "manual")) {
+        for (const p of [source.archivePath, source.path]) {
+          if (!p) continue;
+          existingByPath.set(p, item);
+          const resolved = await realpath(p).catch(() => null);
+          if (resolved) existingByPath.set(resolved, item);
+        }
+      }
+    }
+    // Discover both newly added Skills and existing Skills on disk so modified Skills can be offered for update.
+    const discovered = await discoverLocalSkills(home, env, []);
     const candidates = await importCandidates([...discovered.keys()], { allowDirectories: false, applications });
-    const options = candidates.filter(({ row }) => row.kind === "skill");
-    return { imports: options.map(({ row }) => ({ ...row, providers: discovered.get(row.path) })), token: importProof(options) };
+    const updatedPaths = new Set();
+    const options = candidates.filter(({ row, items, markdown, digest }) => {
+      if (row.kind !== "skill") return false;
+      const prior = existingByPath.get(row.path);
+      if (!prior) return true;
+      const incoming = items[0];
+      if (isSkillReference(prior)) {
+        const sameArchive = Boolean(digest && prior.sources.some(source => source.path?.includes(digest)));
+        const sameRef = sameArchive || (prior.name === incoming.name && (prior.description ?? "") === (incoming.description ?? "")
+          && (!prior.body || prior.body === incoming.body));
+        if (sameRef) return false;
+        updatedPaths.add(row.path);
+        return true;
+      }
+      const slimDigest = markdown ? fingerprint(slimSkillMarkdown(markdown)) : "";
+      const unchanged = prior.id === incoming.id
+        && (!slimDigest || !prior.markdownDigest || prior.markdownDigest === slimDigest)
+        && (prior.description ?? "") === (incoming.description ?? "");
+      if (unchanged) return false;
+      updatedPaths.add(row.path);
+      return true;
+    });
+    return {
+      imports: options.map(({ row }) => ({
+        ...row,
+        providers: discovered.get(row.path),
+        ...(updatedPaths.has(row.path) ? { update: true } : {}),
+      })),
+      token: importProof(options),
+    };
   }
   if (request.action === "scan-mcps" || request.action === "confirm-mcp-scan") {
     const options = await scanLocalMcps(library, home, env);
