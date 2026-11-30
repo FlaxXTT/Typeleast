@@ -160,25 +160,35 @@ export async function runShortDictation(ctx, { minimal = false, cleanupOverride 
       system = minimalCleanupSystemPrompt(ctx.redact(cleanupOverride))
         + harnessAddendum({ appHint: request.appHint, fieldContext });
     }
+    const agentTarget = !isAppleIntelligence(ctx.route)
+      ? detectAgentTarget(request.appHint, request.fieldContext?.windowTitle)
+      : null;
     const user = minimal ? buildUserMessage({ rawText: ctx.redact(rawText) }) : JSON.stringify({ transcript: ctx.redact(rawText) });
-    const result = await ctx.complete({ system: system + dictationFormatInstruction(markdown) + spellingInstruction(request, rawText, ctx.redact), user,
-      maxTokens: Math.min(config.maxOutputTokens ?? 192, 192), timeoutMs: Math.min(config.timeoutMs ?? 6000, 6000),
+    const shortMaxTokens = agentTarget ? 256 : 192;
+    const result = await ctx.complete({
+      system: system
+        + dictationFormatInstruction(markdown)
+        + spellingInstruction(request, rawText, ctx.redact)
+        + (agentTarget ? agentEffortAddendum(agentTarget) : ""),
+      user,
+      maxTokens: Math.min(config.maxOutputTokens ?? shortMaxTokens, shortMaxTokens), timeoutMs: Math.min(config.timeoutMs ?? 6000, 6000),
       maxTransportAttempts: 1, signal: request.signal });
     request.signal?.throwIfAborted();
     const parsed = parsePolishOutput(result.text, { source: rawText });
+    const effortField = parsed.ok && parsed.mode === "json" && parsed.effort ? { effort: parsed.effort } : {};
     if (parsed.ok && !markdown) parsed.text = plainDictationText(parsed.text, rawText);
     if (minimal && parsed.ok) parsed.text = removeSpellingEchoes(parsed.text);
     if (!parsed.ok || parsed.mode !== "json" || questionCount(parsed.text) < questionCount(rawText)
         || Array.from(parsed.text).length > Array.from(rawText).length + 4
-        || losesSpelledWords(rawText, parsed.text)) return ctx.done(original);
+        || losesSpelledWords(rawText, parsed.text)) return ctx.done({ ...original, ...effortField });
     if (minimal) {
       const corrected = applyMinimalCorrections(rawText, parsed, request.language);
-      if (!corrected) return ctx.done(original);
-      return ctx.done({ ...base, text: corrected, ms: timing(started, 0), usage: result.usage, attempts: result.attempts });
+      if (!corrected) return ctx.done({ ...original, ...effortField });
+      return ctx.done({ ...base, text: corrected, ms: timing(started, 0), usage: result.usage, attempts: result.attempts, ...effortField });
     }
     const key = formattingKey(parsed.text);
-    if (key !== formattingKey(rawText) && key !== formattingKey(tidy(rawText).text)) return ctx.done(original);
-    return ctx.done({ ...base, text: parsed.text, ms: timing(started, 0), usage: result.usage, attempts: result.attempts });
+    if (key !== formattingKey(rawText) && key !== formattingKey(tidy(rawText).text)) return ctx.done({ ...original, ...effortField });
+    return ctx.done({ ...base, text: parsed.text, ms: timing(started, 0), usage: result.usage, attempts: result.attempts, ...effortField });
   } catch (error) {
     request.signal?.throwIfAborted();
     if (!(error instanceof ModelCallError)) ctx.logger.warn?.("typeleast: short cleanup error (%s)", error?.name ?? "error");
@@ -276,7 +286,7 @@ export async function runDictation(ctx, { cleanupOverride = "", brief = false, p
     const trimmedOverride = String(cleanupOverride ?? "").trim();
     const needsCustomAddenda = Boolean(trimmedOverride && trimmedOverride !== (brief ? BRIEF_CLEANUP_PROMPT : CLEANUP_PROMPT));
     const needsSymbolInstruction = Boolean(request.spokenSymbols?.required?.length);
-    const agentTarget = !brief && !compactZhOnDevice
+    const agentTarget = !compactZhOnDevice
       ? detectAgentTarget(request.appHint, request.fieldContext?.windowTitle)
       : null;
     const system = prompt

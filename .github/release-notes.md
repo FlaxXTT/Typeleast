@@ -3,13 +3,13 @@ TypeLeast：按一下，说话。再按一下，文字写到光标处。
 ## 本次更新 / What is new
 
 <!-- typeleast-update:zh -->
-- 补齐 Effort 推荐的「创新 / 开放式构思 / 体验设计」维度，创新设计、脑暴与新思路类需求不再误判 `Low`，准确推荐 `High` 及以上。
-- 精修光标旁 Effort 微浮标视觉：改为 22pt 纤薄黑曜石极简胶囊、纯 CoreGraphics 自绘有衬线字距与光学居中，高阶档位带微弱香槟金层次感，克制耐看。
+- 重构 Agent Effort 推荐为纯第一性原理版本：彻底删除关键词正则与场景枚举，所有真实 Agent 提示词（含短句）统一交由 LLM 基于单一跨领域第一性原理问题自主判断档位，具备对任意新领域的泛化能力。
+- 非 Agent 应用及 Agent 内纯确认短语（「好的」「继续」「ok」等）仍保持 0ms / ¥0 本地直通，不增加额外开销。
 <!-- /typeleast-update -->
 
 <!-- typeleast-update:en -->
-- Added creative, innovative, and open-ended design/ideation as a first-class high-reasoning dimension in both the LLM rubric and short-utterance heuristic so creative requests no longer fall to `Low`.
-- Refined the Caret Micro-Tag UI to a sleek 22pt obsidian hairline pill drawn natively with optical serif centering, subtle tracking, and a whisper of champagne-gold tint for top reasoning tiers.
+- Rebuilt Agent Effort recommendation from pure first principles: removed all keyword regexes, domain enumerations, and heuristic scoring rules so every real Agent prompt (short or long) is judged directly by the LLM on one universal first-principles question.
+- Preserved 0ms local direct passthrough for non-Agent apps and trivial acknowledgements ("好的", "ok", etc.).
 <!-- /typeleast-update -->
 
 ## 安装 / Installation

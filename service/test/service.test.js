@@ -1034,99 +1034,80 @@ test("canLocalTidyDirect allows clean 15-25 unit sentences and blocks filler, st
   }
 });
 
-test("recommendEffortHint detects agent tools and recommends concise English effort levels", () => {
+test("recommendEffortHint maps LLM first-principles effort to native vendor labels without regex guessing", () => {
   assert.equal(detectAgentTarget("com.google.antigravity", "")?.id, "antigravity");
   assert.equal(detectAgentTarget("com.googlecode.iterm2", "OpenCode — workspace")?.id, "opencode");
   assert.equal(detectAgentTarget("com.googlecode.iterm2", "Claude Code")?.id, "claude-code");
   assert.equal(detectAgentTarget("com.openai.chat", "")?.id, "chatgpt");
   assert.equal(detectAgentTarget("com.tencent.xinWeChat", "微信"), null);
 
-  // Non-agent apps and trivial acks emit no effort hint
-  assert.equal(recommendEffortHint("帮我重构整个认证架构并排查并发竞态", { appHint: "com.tencent.xinWeChat", tier: "full" }), null);
-  assert.equal(recommendEffortHint("好的", { appHint: "com.google.antigravity", tier: "minimal" }), null);
+  // Never guesses with keyword heuristics when modelEffort is absent
+  assert.equal(recommendEffortHint("帮我重构整个认证架构并排查并发竞态", { appHint: "com.google.antigravity" }), null);
+  assert.equal(recommendEffortHint("帮我创新性地重新设计一下这个交互方案", { appHint: "com.openai.chat" }), null);
+
+  // Non-agent apps and trivial acks emit no effort hint even if modelEffort is present
+  assert.equal(recommendEffortHint("帮我重构整个认证架构", { appHint: "com.tencent.xinWeChat", modelEffort: "high" }), null);
+  assert.equal(recommendEffortHint("好的", { appHint: "com.google.antigravity", modelEffort: "low" }), null);
+  assert.equal(recommendEffortHint("ok", { appHint: "com.openai.chat", modelEffort: "low" }), null);
 
   // Per-vendor native effort labels (no "Effort" prefix)
-  assert.equal(
-    recommendEffortHint("赶紧帮我改个名字，把按钮文案改一下", { appHint: "com.openai.chat", tier: "minimal" }),
-    "Ultra Fast",
-  );
-  assert.equal(
-    recommendEffortHint("赶紧帮我改个名字，把按钮文案改一下", { appHint: "com.google.antigravity", tier: "minimal" }),
-    "Minimal",
-  );
-  assert.equal(
-    recommendEffortHint("帮我解释一下这个配置项的作用", { appHint: "com.antigravity.app", tier: "minimal" }),
-    "Low",
-  );
-  assert.equal(
-    recommendEffortHint("帮我给登录表单新增邮箱格式校验逻辑，并补上对应的单元测试，确保边界输入也能正确报错。", {
-      appHint: "com.googlecode.iterm2", windowTitle: "Claude Code", tier: "full",
-    }),
-    "Default",
-  );
-  assert.equal(
-    recommendEffortHint("帮我重构一下路由模块并排查刚才出现的性能问题，保证现有测试全部通过。", {
-      appHint: "com.googlecode.iterm2", windowTitle: "OpenCode", tier: "full",
-    }),
-    "High",
-  );
-  assert.equal(
-    recommendEffortHint("排查一下这个服务在高并发下的内存泄漏和竞态问题，重构连接池的状态机，并优化数据库查询索引。", {
-      appHint: "com.googlecode.iterm2", windowTitle: "OpenCode", tier: "full",
-    }),
-    "Xhigh",
-  );
-  assert.equal(
-    recommendEffortHint("请做一次全面审计和彻底重构，从零设计这套分布式权限鉴权与加密签名架构，系统性排查并发死锁与跨模块状态机竞态，给出完整设计方案、迁移脚本、性能基准对比和回归测试，不要停直到完全解决所有安全与性能瓶颈。" + "我们需要覆盖所有边缘场景并验证数据一致性。".repeat(8), {
-      appHint: "com.openai.chat", tier: "full",
-    }),
-    "Ultra",
-  );
-  assert.equal(
-    recommendEffortHint("请做一次全面审计和彻底重构，从零设计这套分布式权限鉴权与加密签名架构，系统性排查并发死锁与跨模块状态机竞态，给出完整设计方案、迁移脚本、性能基准对比和回归测试，不要停直到完全解决所有安全与性能瓶颈。" + "我们需要覆盖所有边缘场景并验证数据一致性。".repeat(8), {
-      appHint: "com.googlecode.iterm2", windowTitle: "Claude Code", tier: "full",
-    }),
-    "Max",
-  );
-  // Counter-intuitive 4-dimension cases:
-  // 1) Short but severe deep bug -> must NOT be suppressed by short length
-  assert.equal(
-    recommendEffortHint("帮我排查高并发下偶发死锁的根因", { appHint: "com.google.antigravity", tier: "minimal" }),
-    "Extra High",
-  );
-  // 2) Urgent + high-stakes debugging -> must NOT be downgraded to Ultra Fast / Minimal
-  assert.equal(
-    recommendEffortHint("赶紧排查一下线上并发死锁崩溃", { appHint: "com.openai.chat", tier: "minimal" }),
-    "Extra High",
-  );
-  // 3) Long mechanical bulk copy edit -> must NOT be inflated by length
-  assert.equal(
-    recommendEffortHint("把这几个按钮文案改一下：第一个改成确认，第二个改成取消，第三个改成返回，第四个改成下一步，第五个改成保存草稿，第六个改成提交订单。", {
-      appHint: "com.google.antigravity", tier: "full",
-    }),
-    "Low",
-  );
-  // 4) Creative / innovative / open-ended work -> must NOT be downgraded to Low
-  assert.equal(
-    recommendEffortHint("帮我创新性地重新设计一下这个交互方案", { appHint: "com.google.antigravity", tier: "minimal" }),
-    "High",
-  );
-  assert.equal(
-    recommendEffortHint("脑暴几个更有意思的视觉风格方向，给一些新思路", { appHint: "com.openai.chat", tier: "minimal" }),
-    "High",
-  );
-  // LLM-supplied effort overrides heuristic when valid and maps to target tool's native tier
-  assert.equal(
-    recommendEffortHint("帮我解释一下这个配置项的作用", {
-      appHint: "com.google.antigravity", tier: "full", modelEffort: "extra_high",
-    }),
-    "Extra High",
-  );
+  assert.equal(recommendEffortHint("改个按钮文案", { appHint: "com.openai.chat", modelEffort: "ultra_fast" }), "Ultra Fast");
+  assert.equal(recommendEffortHint("改个按钮文案", { appHint: "com.google.antigravity", modelEffort: "ultra_fast" }), "Minimal");
+  assert.equal(recommendEffortHint("解释一下配置项", { appHint: "com.antigravity.app", modelEffort: "low" }), "Low");
+  assert.equal(recommendEffortHint("新增校验逻辑", { appHint: "com.googlecode.iterm2", windowTitle: "Claude Code", modelEffort: "medium" }), "Default");
+  assert.equal(recommendEffortHint("探索新交互方案", { appHint: "com.googlecode.iterm2", windowTitle: "OpenCode", modelEffort: "high" }), "High");
+  assert.equal(recommendEffortHint("深挖根因", { appHint: "com.googlecode.iterm2", windowTitle: "OpenCode", modelEffort: "extra_high" }), "Xhigh");
+  assert.equal(recommendEffortHint("深挖根因", { appHint: "com.google.antigravity", modelEffort: "extra_high" }), "Extra High");
+  assert.equal(recommendEffortHint("全面审计", { appHint: "com.openai.chat", modelEffort: "ultra" }), "Ultra");
+  assert.equal(recommendEffortHint("全面审计", { appHint: "com.googlecode.iterm2", windowTitle: "Claude Code", modelEffort: "ultra" }), "Max");
 });
 
-test("full-tier dictation in an agent tool requests and uses LLM effort in the same JSON call", async () => {
+test("short and full-tier dictation in an agent tool use first-principles LLM effort while trivial acks stay localDirect", async () => {
+  // 1) Short clean prompt in an Agent tool routes to LLM for first-principles effort judgment
+  const shortPrompt = "我想做一个更有创意的新交互方案。";
+  const shortAgentModel = fakeModel(JSON.stringify({
+    text: shortPrompt,
+    effort_basis: "open-ended creative design; shallow answer fails",
+    effort: "high",
+  }));
+  const shortAgentRes = await makeService({ model: shortAgentModel }).polish({
+    rawText: shortPrompt,
+    llm: ROUTE,
+    appHint: "com.google.antigravity",
+    shortCleanup: { maxUnits: 25, fullAbove: 120, semanticRouting: true, useSmallModel: false },
+  });
+  assert.equal(shortAgentModel.calls.length, 1);
+  assert.match(shortAgentModel.calls[0].body.messages[0].content, /Antigravity \(coding agent\)/);
+  assert.match(shortAgentModel.calls[0].body.messages[0].content, /first-principles question/);
+  assert.equal(shortAgentRes.effortHint, "High");
+
+  // 2) Trivial ack in an Agent tool stays 0ms localDirect with 0 model calls and no effortHint
+  const ackModel = fakeModel(JSON.stringify({ text: "好的" }));
+  const ackRes = await makeService({ model: ackModel }).polish({
+    rawText: "好的",
+    llm: ROUTE,
+    appHint: "com.google.antigravity",
+    shortCleanup: { maxUnits: 25, fullAbove: 120, semanticRouting: true, useSmallModel: false },
+  });
+  assert.equal(ackModel.calls.length, 0);
+  assert.equal(ackRes.localDirect, true);
+  assert.equal(ackRes.effortHint, undefined);
+
+  // 3) Short clean sentence in a non-Agent app stays 0ms localDirect
+  const nonAgentModel = fakeModel(JSON.stringify({ text: "把通知关掉。" }));
+  const nonAgentRes = await makeService({ model: nonAgentModel }).polish({
+    rawText: "把通知关掉。",
+    llm: ROUTE,
+    appHint: "com.tencent.xinWeChat",
+    shortCleanup: { maxUnits: 25, fullAbove: 120, semanticRouting: true, useSmallModel: false },
+  });
+  assert.equal(nonAgentModel.calls.length, 0);
+  assert.equal(nonAgentRes.localDirect, true);
+  assert.equal(nonAgentRes.effortHint, undefined);
+
+  // 4) Full-tier dictation in an Agent tool requests and uses LLM effort
   const promptText = "把这套状态机重新理一遍，确保所有并发边界分支都不会出现死锁，同时把状态转换的回归测试全部补齐。";
-  const agentModel = fakeModel(JSON.stringify({ text: promptText, effort_basis: "concurrency state machine, deadlock risk", effort: "high" }));
+  const agentModel = fakeModel(JSON.stringify({ text: promptText, effort_basis: "concurrency state machine, deadlock risk", effort: "extra_high" }));
   const agentRes = await makeService({ model: agentModel }).polish({
     rawText: promptText,
     llm: ROUTE,
@@ -1136,8 +1117,9 @@ test("full-tier dictation in an agent tool requests and uses LLM effort in the s
   assert.equal(agentModel.calls.length, 1);
   assert.match(agentModel.calls[0].body.messages[0].content, /Antigravity \(coding agent\)/);
   assert.match(agentModel.calls[0].body.messages[0].content, /effort_basis/);
-  assert.equal(agentRes.effortHint, "High");
+  assert.equal(agentRes.effortHint, "Extra High");
 
+  // 5) Full-tier dictation in a non-Agent app never appends effort_basis
   const chatModel = fakeModel(JSON.stringify({ text: promptText }));
   const chatRes = await makeService({ model: chatModel }).polish({
     rawText: promptText,

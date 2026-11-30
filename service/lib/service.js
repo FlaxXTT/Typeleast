@@ -38,7 +38,7 @@ import { buildProfile } from "./tasks/profile.js";
 import { ModelRecommender } from "./tasks/model-recommend.js";
 import { MeetingJobs } from "./tasks/meeting.js";
 import { timing } from "./tasks/timing.js";
-import { recommendEffortHint } from "./effort-hint.js";
+import { detectAgentTarget, isTrivialAck, recommendEffortHint } from "./effort-hint.js";
 
 const SELF_CORRECTION_CUE = new RegExp([
   // Unambiguous spoken self-correction verbs/phrases
@@ -300,7 +300,8 @@ export class VoicePolishService {
       tier = units <= limit ? "minimal" : tiered && units <= fullAbove ? "brief" : "full";
     }
     request._cleanupTier = tier;
-    if (semantic && tier === "minimal" && !isAppleIntelligence(mainRoute)
+    const isAgentPrompt = Boolean(detectAgentTarget(request.appHint, request.fieldContext?.windowTitle)) && !isTrivialAck(rawText);
+    if (semantic && tier === "minimal" && !isAppleIntelligence(mainRoute) && !isAgentPrompt
         && canLocalTidyDirect(rawText, { units, maxUnits: Number.isInteger(limit) ? limit : 25, protectedTerms: request.protectedTerms })) {
       const tidied = tidy(rawText);
       return await this.recordAndReturn(request, {
