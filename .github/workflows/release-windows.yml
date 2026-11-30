@@ -1,24 +1,18 @@
-name: Release Windows x64
+name: Validate and publish Windows 2.1.32
 
 on:
-  pull_request:
-    paths:
-      - 'apps/windows/**'
-      - 'service/**'
-      - '.github/workflows/release-windows.yml'
-  workflow_dispatch:
-    inputs:
-      publish:
-        description: Publish an independent Windows GitHub release from main
-        type: boolean
-        default: false
+  push:
+    branches: [codex/windows-v2.1.32-publish]
 
 permissions:
   contents: read
 
 concurrency:
-  group: windows-x64-${{ github.event_name == 'pull_request' && github.sha || github.ref }}
+  group: publish-windows-v2.1.32
   cancel-in-progress: false
+
+env:
+  RELEASE_SOURCE: c8c6afaf5ff3d22ab59291814f8c75009e289a3d
 
 jobs:
   windows-client:
@@ -26,6 +20,8 @@ jobs:
     timeout-minutes: 32
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_SOURCE }}
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
@@ -59,6 +55,7 @@ jobs:
         shell: pwsh
         run: ./apps/windows/test-windows-package.ps1 -Artifacts "$env:RUNNER_TEMP\typeleast-client"
       - name: Silently upgrade the previous Windows release and relaunch
+        timeout-minutes: 10
         shell: pwsh
         run: ./apps/windows/test-windows-package.ps1 -Artifacts "$env:RUNNER_TEMP\typeleast-client" -Upgrade
       - name: Render both themes at 100, 150, and 200 percent
@@ -88,6 +85,8 @@ jobs:
         provider: [cuda, amd-directml, intel-openvino]
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_SOURCE }}
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
@@ -115,6 +114,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_SOURCE }}
       - uses: actions/download-artifact@v4
         with:
           name: windows-x64-client
@@ -136,9 +137,15 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_SOURCE }}
       - uses: actions/download-artifact@v4
         with:
-          pattern: windows-*
+          name: windows-x64-client
+          path: release-assets
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: windows-asr-*
           merge-multiple: true
           path: release-assets
       - name: Generate and verify SHA-256 inventory
@@ -164,17 +171,53 @@ jobs:
           path: release-assets/
           if-no-files-found: error
           compression-level: 0
-      - name: Publish the independent Windows release
-        if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
+      - name: Upload, verify and publish the independent Windows release
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$RELEASE_SOURCE" ]]
+          [[ "$VERSION" == 2.1.32 ]]
           tag="windows-v$VERSION"
-          if gh release view "$tag" >/dev/null 2>&1; then
-            echo "Windows release $tag already exists" >&2
-            exit 1
+          notes="$GITHUB_WORKSPACE/.github/release-notes-windows.md"
+          cd release-assets
+          sha256sum --check --strict SHA256SUMS.txt
+          assets=(
+            "TypeLeast-$VERSION-Windows-x64-Setup.exe"
+            "TypeLeast-$VERSION-Windows-x64-Portable.zip"
+            TypeLeast-ASR-Runtime-win-x64-cuda.zip
+            TypeLeast-ASR-Runtime-win-x64-amd-directml.zip
+            TypeLeast-ASR-Runtime-win-x64-intel-openvino.zip
+            SHA256SUMS.txt
+          )
+          printf '%s\n' "${assets[@]}" | sort > "$RUNNER_TEMP/windows-expected-assets"
+          find . -maxdepth 1 -type f -printf '%f\n' | sort | diff - "$RUNNER_TEMP/windows-expected-assets"
+          if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --draft --latest=false \
+              --target "$RELEASE_SOURCE" --title "TypeLeast $VERSION for Windows 11 x64" --notes-file "$notes"
           fi
-          gh release create "$tag" release-assets/* --target "$GITHUB_SHA" --latest=false \
-            --title "TypeLeast $VERSION for Windows 11 x64" --notes-file .github/release-notes-windows.md
+          release="$RUNNER_TEMP/windows-release-state.json"
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft,targetCommitish,assets > "$release"
+          jq -e --arg source "$RELEASE_SOURCE" '.isDraft and .targetCommitish == $source' "$release"
+          missing=()
+          for asset in "${assets[@]}"; do
+            if jq -e --arg name "$asset" 'any(.assets[]; .name == $name)' "$release" >/dev/null; then
+              digest="$(sha256sum "$asset" | cut -d ' ' -f 1)"
+              jq -e --arg name "$asset" --arg digest "sha256:$digest" \
+                'any(.assets[]; .name == $name and .state == "uploaded" and .digest == $digest)' "$release" >/dev/null
+            else
+              missing+=("$asset")
+            fi
+          done
+          if (( ${#missing[@]} )); then
+            gh release upload "$tag" --repo "$GITHUB_REPOSITORY" "${missing[@]}"
+          fi
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft,targetCommitish,assets > "$release"
+          jq -e --arg source "$RELEASE_SOURCE" '.isDraft and .targetCommitish == $source and (.assets | length == 6)' "$release"
+          for asset in "${assets[@]}"; do
+            digest="$(sha256sum "$asset" | cut -d ' ' -f 1)"
+            jq -e --arg name "$asset" --arg digest "sha256:$digest" \
+              'any(.assets[]; .name == $name and .state == "uploaded" and .digest == $digest)' "$release" >/dev/null
+          done
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest=false

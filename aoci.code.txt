@@ -18,7 +18,7 @@ release-notes.md[SV5T]: F:提供macOS 2.1.37的Effort评分与光标浮标修复
 ===/<repository>/.github/workflows/===
 ci.yml[OQ6M]: F:手动调度服务、原生客户端与模型验证任务 | R:code:.github/workflows/release.yml,code:apps/macos/test.sh | A:workflow_dispatch | S:自动触发会与官网部署的跳过规则发生耦合
 release.yml[OV8S]: F:构建并发布已签名的Apple芯片安装包与更新包 | R:code:apps/macos/package.sh,code:.github/release-notes.md | A:workflow_dispatch的tag、draft、signing_mode参数 | S:要求UTC标注标签匹配当前main，拒绝替换已发布版本，旧临时签名只限v2.1.6。
-release-windows.yml[OV8S]: F:独立验证、构建和发布Windows x64客户端与三个可选语音加速包 | R:code:apps/windows/package.ps1,code:apps/windows/package-asr-runtimes.ps1,code:apps/windows/test-windows-package.ps1,code:.github/release-notes-windows.md | A:原生测试、全新安装、静默升级、渲染、同次AMD包回退验证、SHA256SUMS.txt | S:发布汇总依赖同次Setup与AMD加速包通过回退验证，且需全新安装与旧公开版原地升级通过。仅main手动发布独立windows-v标签且不占用latest。
+release-windows.yml[OV8M]: F:为独立Windows 2.1.32发行验证和打包固定的源码提交，并发布已校验的资产 | R:code:apps/windows/package.ps1,code:apps/windows/package-asr-runtimes.ps1,code:apps/windows/test-windows-package.ps1,code:.github/release-notes-windows.md | A:全新安装、静默升级、DirectML回退、三厂加速包、SHA256SUMS.txt | S:仅专用发布分支触发，每个作业检出同一固定提交。草稿必须绑定该提交，验证本地及GitHub的六项资产摘要后才公开且不占用latest。
 
 ===/<repository>/apps/macos/===
 Info.plist[FV6T]: F:声明macOS客户端标识、2.1.37构建281、权限说明和最低系统要求 | R:code:apps/macos/package.sh,code:apps/macos/Sources/Updater.swift | A:CFBundleIdentifier、CFBundleShortVersionString、CFBundleVersion、LSMinimumSystemVersion | S:更新判断以短版本和发布标签为准。
