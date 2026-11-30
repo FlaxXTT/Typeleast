@@ -17,7 +17,7 @@ import { normalizeFieldContext, redactFieldContext } from "../context.js";
 import { failureDetail, failureReason, ModelCallError } from "../llm.js";
 import { parsePolishOutput } from "../parse-output.js";
 import { buildUserMessage, harnessAddendum, systemPromptFor } from "../prompt.js";
-import { BRIEF_CLEANUP_PROMPT, CLEANUP_PROMPT, briefCleanupSystemPrompt, DICTATION_QUESTION_FIDELITY, minimalCleanupSystemPrompt } from "../prompts/cleanup.js";
+import { BRIEF_CLEANUP_PROMPT, CLEANUP_PROMPT, briefCleanupSystemPrompt, DICTATION_QUESTION_FIDELITY, isChineseDominant, minimalCleanupSystemPrompt } from "../prompts/cleanup.js";
 import { mapOutsideLiterals, normalizePunctuation } from "../punctuation.js";
 import { quantityUnitConflict } from "../quantity-review.js";
 import { assembleSpelledWords, losesSpelledWords, markSpokenEnglish, removeSpellingEchoes, restoreSpokenEnglish } from "../spelling.js";
@@ -252,7 +252,7 @@ export async function runDictation(ctx, { cleanupOverride = "", brief = false, p
   const markdown = dictationUsesMarkdown(rawText);
   const longProse = !brief && !markdown && (semanticFull || shortDictationUnits(rawText) > 100);
   const onDeviceApple = isAppleIntelligence(route);
-  const compactZhOnDevice = onDeviceApple && !brief && !cleanupOverride && /\p{Script=Han}/u.test(rawText);
+  const compactZhOnDevice = onDeviceApple && !brief && !cleanupOverride && isChineseDominant(rawText);
   const redacted = ctx.redact(rawText);
   // Invasive ⟦TL:n ...⟧ English tags blocked self-correction and ASR repair on misheard English terms.
   const protectedEnglish = { text: redacted, terms: {} };

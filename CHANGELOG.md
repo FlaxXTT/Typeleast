@@ -2,6 +2,10 @@
 
 每个版本的安装包都在 [Releases](https://github.com/FlaxXTT/Typeleast/releases) 页面。
 
+## 2.1.32（2026-11-29）
+
+- 整理提示词 6 项泛化修复：移除与 AI Agent 场景冲突的 Markdown 例外条款；排除日语假名及英文主导混排误走中文提示词；解除结构化重组的办公/工程领域限定；增加情感与日常长聊天防过度公文化护栏；豁免版本号/型号/百分比/日期内部拆空格；将动态 `User background` 后置以完整保留云端前缀缓存命中。
+
 ## 2.1.31（2026-11-29）
 
 - 语音胶囊末尾 Effort 提示改为按各家 AI 工具原生档位精准映射并去掉 `Effort` 前缀（例如 ChatGPT/Codex 用 `Ultra Fast / Low / Medium / High / Extra High / Ultra`，Claude Code 用 `Low / Default / High / Xhigh / Max`，Antigravity/Gemini 用 `Minimal / Low / Medium / High / Extra High`，OpenCode 用 `Minimal / Low / Medium / High / Xhigh / Max`，Cursor 等编辑器用 `Low / Default / High / Extra High / Max`）。

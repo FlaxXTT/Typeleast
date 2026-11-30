@@ -36,27 +36,33 @@ export function briefCleanupSystemPrompt(override = "") {
 /** Longest learned description of the user's work, in characters. */
 export const PROFILE_LIMIT = 1000;
 
-/** The prompt with the learned description, if any, at the end of the # Mission paragraph. */
+/** True when the utterance is primarily Chinese (excludes Japanese kana and English-dominant text with incidental Han chars). */
+export function isChineseDominant(rawText) {
+  const text = String(rawText ?? "");
+  if (!text || /[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(text)) return false;
+  const hanCount = (text.match(/\p{Script=Han}/gu) ?? []).length;
+  if (hanCount === 0) return false;
+  const latinWords = (text.match(/[A-Za-z]+/gu) ?? []).length;
+  return hanCount >= 3 && hanCount / (hanCount + latinWords) >= 0.15;
+}
+
+/** The prompt with the learned description appended at the end to preserve static prefix caching. */
 export function cleanupSystemPrompt(profile = "", override = "", { rawText = "", compactOnDevice = false } = {}) {
   const custom = customizedPrompt("asr-engineering.md", override);
-  const hanSpeech = /\p{Script=Han}/u.test(String(rawText ?? ""));
+  const hanSpeech = isChineseDominant(rawText);
   const defaultBase = !hanSpeech ? CLEANUP_PROMPT : compactOnDevice ? CLEANUP_ZH_COMPACT_PROMPT : CLEANUP_ZH_PROMPT;
   const prompt = custom || defaultBase;
   const description = Array.from(String(profile ?? "").replace(/\s+/gu, " ").trim()).slice(0, PROFILE_LIMIT).join("");
   let system = prompt;
-  if (description) {
-    const mission = prompt.indexOf("# Mission");
-    const end = mission < 0 ? -1 : prompt.indexOf("\n\n", mission);
-    const background = "User background (learned from earlier dictations): " + description;
-    if (end >= 0) system = prompt.slice(0, end) + "\n" + background + prompt.slice(end);
-    else if (custom) system += "\n\n" + background;
-  }
   if (custom && custom !== CLEANUP_PROMPT && custom !== CLEANUP_ZH_PROMPT && custom !== CLEANUP_ZH_COMPACT_PROMPT) {
     system += '\n\nUse the input field "raw_asr_transcript" as source text. ' + TERM_FIDELITY
       + ' Nearby text may support an interpretation of the speech. Learned background is a weaker clue. Reorder awkward clauses for clarity while preserving meaning.'
       + ' Read the whole utterance before organizing it. For complex requests, lead with the final stated goal. Group the stated problem, desired behavior, constraints, and requested deliverables without empty headings or repetition. Put late details with the items they qualify. Drop only explicitly withdrawn material and keep unresolved alternatives.'
       + ' Keep ordinary prose and single questions in natural paragraphs. Preserve whether the speaker asks for analysis, a choice before acting, or implementation. Preserve uncertainty in place and do not start a clarification dialogue. ' + DICTATION_QUESTION_FIDELITY
       + ' Return a JSON object with a string "text" containing the cleaned transcript. When useful, also include "Terminology correction" and "user intention".';
+  }
+  if (description) {
+    system += "\n\nUser background (learned from earlier dictations): " + description;
   }
   return system;
 }

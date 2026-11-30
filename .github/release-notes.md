@@ -3,13 +3,13 @@ TypeLeast：按一下，说话。再按一下，文字写到光标处。
 ## 本次更新 / What is new
 
 <!-- typeleast-update:zh -->
-- 语音胶囊末尾推荐强度改为按各家 AI 工具原生档位直接显示（去掉 `Effort` 前缀），如 ChatGPT/Codex（`Ultra Fast / Low / Medium / High / Extra High / Ultra`）、Claude Code（`Low / Default / High / Xhigh / Max`）、Antigravity/Gemini（`Minimal / Low / Medium / High / Extra High`）、OpenCode（`Minimal / Low / Medium / High / Xhigh / Max`）及 Cursor（`Low / Default / High / Extra High / Max`）。
-- 移除胶囊左侧闪电图标，改为纯文字居中排布，并将有衬线字体调小至 12pt，更克制耐看。
+- 整理提示词泛化修复：统一纯文本输出规则（消除 AI Agent 窗口触发 Markdown 后被剥离的冲突），修复日语含汉字与英文主导混排误路由至中文提示词的问题。
+- 泛化多点任务结构化规则至全领域，新增日常/情感长聊天防过度公文化护栏，豁免版本号与型号等内部拆空格，并将动态用户背景后置以完整保留云端前缀缓存。
 <!-- /typeleast-update -->
 
 <!-- typeleast-update:en -->
-- Mapped ending capsule effort recommendations directly to each AI tool's native tier names without the "Effort" prefix (e.g. `Default`, `Minimal`, `Low`, `Medium`, `High`, `Xhigh`, `Extra High`, `Max`, `Ultra`, `Ultra Fast`).
-- Removed the lightning icon in the ending effort capsule and refined the centered serif label to a slightly smaller 12pt size.
+- Generalization fixes for cleanup prompts: unified plain-text rules (removing the AI-agent Markdown loophole), prevented Japanese and English-dominant mixed utterances from routing to the Chinese prompt.
+- Generalized multi-point structuring across all domains, guarded long casual/emotional messages against over-structuring, exempted versions/models/percentages from spacing splits, and moved dynamic user background to the prompt suffix to preserve prefix caching.
 <!-- /typeleast-update -->
 
 ## 安装 / Installation
