@@ -616,6 +616,19 @@ Eq("the strongest supported adapter is suggested", GpuProbe.Recommend(new[] {
     new GraphicsAdapter("unrecognized", 1, 99, null), new GraphicsAdapter("AMD", 0x1002, 4, null),
     new GraphicsAdapter("NVIDIA", 0x10de, 8, null), new GraphicsAdapter("Intel", 0x8086, 0, null) }), "cuda");
 Eq("a system with no supported graphics adapter uses CPU", GpuProbe.Recommend(Array.Empty<GraphicsAdapter>()), "cpu");
+var gpuFixture = new[] {
+    new GraphicsAdapter("AMD later in DXGI", 0x1002, 4, null, 3),
+    new GraphicsAdapter("NVIDIA", 0x10de, 8, null, 1),
+    new GraphicsAdapter("AMD earlier in DXGI", 0x1002, 4, new Version(31, 0, 1, 2), 2),
+    new GraphicsAdapter("AMD smaller", 0x1002, 2, null, 0),
+};
+Eq("manual provider choice uses the strongest matching adapter's original index", GpuProbe.PreferredAdapter(gpuFixture, "amd-directml")?.Index, 2u);
+Eq("an installed runtime without a vendor match has no detected adapter", GpuProbe.PreferredAdapter(gpuFixture, "intel-openvino"), null);
+Eq("the Intel pack reports the DirectML backend when OpenVINO failed",
+    Messages.AsrRuntime(new("intel-openvino", "intel-openvino", "directml", null), "Intel OpenVINO / DirectML"), L10n.T("当前运行时：{0}", "DirectML"));
+Eq("CPU fallback explains the accelerator failure",
+    Messages.AsrRuntime(new("cuda", "cpu", "cpu", "asr-provider-decode-failed"), "CPU"), L10n.T("正在使用 CPU（{0}）", L10n.T("GPU 转写失败")));
+Eq("explicit CPU selection reports CPU as its backend", Messages.AsrRuntime(new("cpu", "cpu", "cpu", null), "CPU"), L10n.T("当前运行时：{0}", "CPU"));
 Eq("terminal paste strips newlines", TerminalGuard.SafeText("echo hi\r\nwhoami\n", "WindowsTerminal.exe"), "echo hi whoami");
 Eq("normal editors keep newlines", TerminalGuard.SafeText("a\nb", "notepad"), "a\nb");
 Eq("terminal paste strips controls", TerminalGuard.SafeText("a\u001bb\u0003c\u2028d", "pwsh"), "abc d");

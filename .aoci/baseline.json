@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-11-18T17:19:15Z",
-  "updated_at": "2026-11-30T09:01:33Z",
+  "updated_at": "2026-11-30T09:26:41Z",
   "files": {
     ".gitattributes": {
       "role": "index",
@@ -83,9 +83,9 @@
     },
     "aoci.code.txt": {
       "role": "index",
-      "sha256": "4e7c23c8872934e75b713807a36673a8e1ca9540dc932bfa30a5cd31fe5c6924",
-      "size": 129349,
-      "normalized_sha256": "4e7c23c8872934e75b713807a36673a8e1ca9540dc932bfa30a5cd31fe5c6924"
+      "sha256": "6328553cf32ccfad0e10a2932222ace974d04ca31d840f5b5c025a89d8278eae",
+      "size": 129751,
+      "normalized_sha256": "6328553cf32ccfad0e10a2932222ace974d04ca31d840f5b5c025a89d8278eae"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -1046,9 +1046,9 @@
     },
     "apps/windows/Tools/MediaRenderer/Program.cs": {
       "role": "index",
-      "sha256": "3ef256d1526abf881c32cff73b2d3a1c78cffffcb58f092a6df1dbdb3f0e9e5e",
-      "size": 21112,
-      "normalized_sha256": "3ef256d1526abf881c32cff73b2d3a1c78cffffcb58f092a6df1dbdb3f0e9e5e"
+      "sha256": "ac616ebbc07388f6fdcf4c529b5bd7da85dbf0781344c8a8b2451c932d81e46e",
+      "size": 23041,
+      "normalized_sha256": "ac616ebbc07388f6fdcf4c529b5bd7da85dbf0781344c8a8b2451c932d81e46e"
     },
     "apps/windows/Tools/MediaRenderer/TypeLeast.MediaRenderer.csproj": {
       "role": "index",
@@ -1076,9 +1076,9 @@
     },
     "apps/windows/TypeLeast.Core.Tests/Program.cs": {
       "role": "index",
-      "sha256": "832222de62fdcfc5f58ef005d8fae7a28097faa36a930b649793595b460444b3",
-      "size": 77056,
-      "normalized_sha256": "832222de62fdcfc5f58ef005d8fae7a28097faa36a930b649793595b460444b3"
+      "sha256": "ebc4d795c6bc305677e746cf5894d8566b72e41127feaae6c9d0fc746dfafa43",
+      "size": 78234,
+      "normalized_sha256": "ebc4d795c6bc305677e746cf5894d8566b72e41127feaae6c9d0fc746dfafa43"
     },
     "apps/windows/TypeLeast.Core.Tests/TypeLeast.Core.Tests.csproj": {
       "role": "index",
@@ -1160,9 +1160,9 @@
     },
     "apps/windows/TypeLeast.Core/GpuProbe.cs": {
       "role": "index",
-      "sha256": "b3b23c43c104a67830fed93a892801a58474848ba5d0d423cfc466cbac833688",
-      "size": 3818,
-      "normalized_sha256": "b3b23c43c104a67830fed93a892801a58474848ba5d0d423cfc466cbac833688"
+      "sha256": "403e5642d702d7d267f3a7edc5078f3b281659e0793939a70297bb1e22e84954",
+      "size": 4058,
+      "normalized_sha256": "403e5642d702d7d267f3a7edc5078f3b281659e0793939a70297bb1e22e84954"
     },
     "apps/windows/TypeLeast.Core/Guide.cs": {
       "role": "index",
@@ -1202,9 +1202,9 @@
     },
     "apps/windows/TypeLeast.Core/L10n.cs": {
       "role": "index",
-      "sha256": "edab6d63f31c69b478630e3c5789411f4ecd4a74d9f9636bebfd58cabc37cacf",
-      "size": 42512,
-      "normalized_sha256": "edab6d63f31c69b478630e3c5789411f4ecd4a74d9f9636bebfd58cabc37cacf"
+      "sha256": "b1899f73199db4e0e83ba0d711b379a3eee0140e8ecbbbe7d14fde3888bf6316",
+      "size": 43039,
+      "normalized_sha256": "b1899f73199db4e0e83ba0d711b379a3eee0140e8ecbbbe7d14fde3888bf6316"
     },
     "apps/windows/TypeLeast.Core/LlmPresets.cs": {
       "role": "index",
@@ -1220,15 +1220,15 @@
     },
     "apps/windows/TypeLeast.Core/Messages.cs": {
       "role": "index",
-      "sha256": "cef599db4db4dbe0924adb438422fd9c2fd7b8f93c5bb86cecaf5095c83ff3f3",
-      "size": 3832,
-      "normalized_sha256": "cef599db4db4dbe0924adb438422fd9c2fd7b8f93c5bb86cecaf5095c83ff3f3"
+      "sha256": "e3b5e1f85311c3ef0705845ad9ab5ef766993f6d8cc736c1c267519b22dd616c",
+      "size": 4779,
+      "normalized_sha256": "e3b5e1f85311c3ef0705845ad9ab5ef766993f6d8cc736c1c267519b22dd616c"
     },
     "apps/windows/TypeLeast.Core/Models.cs": {
       "role": "index",
-      "sha256": "be4ba9fda87b51476195feb078388150492a116054c576d0616c200a90aa7304",
-      "size": 19401,
-      "normalized_sha256": "be4ba9fda87b51476195feb078388150492a116054c576d0616c200a90aa7304"
+      "sha256": "368987a9731a1c88c519ff1ba50c7add2646c13dcacf91e4c420494f124022a7",
+      "size": 19525,
+      "normalized_sha256": "368987a9731a1c88c519ff1ba50c7add2646c13dcacf91e4c420494f124022a7"
     },
     "apps/windows/TypeLeast.Core/OnlineASR.cs": {
       "role": "index",
@@ -1689,9 +1689,9 @@
     },
     "apps/windows/TypeLeast/Ui/SpeechModelsPanel.cs": {
       "role": "index",
-      "sha256": "94ebf7dd4c960e0e53178099efcbe33035df7649b3d695c0fcf859aea50bfe47",
-      "size": 11771,
-      "normalized_sha256": "94ebf7dd4c960e0e53178099efcbe33035df7649b3d695c0fcf859aea50bfe47"
+      "sha256": "f94082d27978af43c8930b94bcfa7f50594c1bdf57b0b4f0ee3df3cfaebc9f81",
+      "size": 12250,
+      "normalized_sha256": "f94082d27978af43c8930b94bcfa7f50594c1bdf57b0b4f0ee3df3cfaebc9f81"
     },
     "apps/windows/TypeLeast/Ui/Theme.cs": {
       "role": "index",
@@ -2463,9 +2463,9 @@
     },
     "service/lib/speech-models.js": {
       "role": "index",
-      "sha256": "135a970eb3704f964af9067812a3150f1ef11b5dd3966c20b0501acdbfd78dec",
-      "size": 23625,
-      "normalized_sha256": "135a970eb3704f964af9067812a3150f1ef11b5dd3966c20b0501acdbfd78dec"
+      "sha256": "53480195cec7f78a5761c601e611925f27e5e5d7f948517bc0b0901c0a1bf31d",
+      "size": 23650,
+      "normalized_sha256": "53480195cec7f78a5761c601e611925f27e5e5d7f948517bc0b0901c0a1bf31d"
     },
     "service/lib/spelling.js": {
       "role": "index",
@@ -2571,9 +2571,9 @@
     },
     "service/lib/windows-recognizer.js": {
       "role": "index",
-      "sha256": "3877d31cdb17eb8343cd719c4e5c1e0ff7d7979f1b7937b02f5692376ff19fbf",
-      "size": 4176,
-      "normalized_sha256": "3877d31cdb17eb8343cd719c4e5c1e0ff7d7979f1b7937b02f5692376ff19fbf"
+      "sha256": "913db8a5e53698f8a647be5dace1bedb2bc51d92ef0c37aa47d0495744453088",
+      "size": 4327,
+      "normalized_sha256": "913db8a5e53698f8a647be5dace1bedb2bc51d92ef0c37aa47d0495744453088"
     },
     "service/package-lock.json": {
       "role": "observe",
@@ -2853,9 +2853,9 @@
     },
     "service/test/windows-asr-runtimes.test.js": {
       "role": "observe",
-      "sha256": "f26cc386538c7448ff10fcc08e3a6758922dd16d00e4af898896db825cae718a",
-      "size": 4817,
-      "normalized_sha256": "f26cc386538c7448ff10fcc08e3a6758922dd16d00e4af898896db825cae718a"
+      "sha256": "41d1270aaf810e29ecfd421d14ab846928e7d54b2f92a0f54f980ec3209201cd",
+      "size": 6555,
+      "normalized_sha256": "41d1270aaf810e29ecfd421d14ab846928e7d54b2f92a0f54f980ec3209201cd"
     },
     "service/test/windows-diagnostics.test.js": {
       "role": "observe",

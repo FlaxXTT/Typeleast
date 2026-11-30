@@ -196,7 +196,7 @@ export class SpeechModels {
       if (this.closed) throw fail('speech-not-ready', 'speech service is closed');
       await this.runtimes.activate(provider, adapterIndex);
       if (this.localEnabled && this.activeId && this.current instanceof WindowsRecognizer)
-        await this.current.prepare(this.localLifecycle.signal);
+        await this.current.prepare(this.localLifecycle.signal, { retryFallback: true });
     });
   }
   describeSelection(state, id) {

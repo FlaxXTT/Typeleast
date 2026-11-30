@@ -7,6 +7,7 @@ import test from "node:test";
 import { fixtureZip } from "./fixtures/zip.js";
 import { WindowsAsrRuntimes, runtimeChecksum } from "../lib/windows-asr-runtimes.js";
 import { WindowsRecognizer } from "../lib/windows-recognizer.js";
+import { SpeechModels } from "../lib/speech-models.js";
 
 const filename = "TypeLeast-ASR-Runtime-win-x64-cuda.zip";
 const url = "https://github.com/FlaxXTT/Typeleast/releases/download/windows-v2.0.0/";
@@ -85,4 +86,37 @@ test("an Intel runtime tries DirectML after OpenVINO fails, then retries the ori
   assert.deepEqual(await recognizer.transcribe(wav, "auto"), { text: "recognized" });
   assert.equal(recognizer.snapshot().runtimeAccel.active, "cpu");
   assert.equal(recognizer.snapshot().runtimeAccel.diagnostic, "asr-provider-decode-failed");
+});
+
+test("an explicit activation retries a selected Windows runtime after CPU fallback", async () => {
+  const runtimes = {
+    selected: "amd-directml", installed: new Map([["amd-directml", "test-install"]]), loading: Promise.resolve(),
+    candidates: () => [{ backend: "directml" }],
+    async activate(provider) { this.selected = provider; },
+  };
+  let gpuAvailable = false;
+  let gpuAttempts = 0;
+  const speech = new SpeechModels({
+    modelsDir: "fixture", selectionPath: "fixture/selected-speech.json", mlxOnly: false, runtimes,
+    modelStatus: async () => ({ ready: true }),
+    cpu: { prepare: async () => "ready", snapshot: () => ({}), release: async () => {} },
+    makeWorker: () => ({
+      prepare: async () => { gpuAttempts++; return gpuAvailable ? "ready" : "error"; },
+      snapshot: () => ({}), release: async () => {},
+    }),
+  });
+  const current = speech.current;
+  assert.equal(await current.prepare(), "ready");
+  assert.equal(current.snapshot().runtimeAccel.active, "cpu");
+  assert.equal(current.snapshot().runtimeAccel.selected, "amd-directml");
+  assert.equal(current.snapshot().runtimeAccel.diagnostic, "asr-provider-init-failed");
+  gpuAvailable = true;
+  assert.equal(await current.prepare(), "ready");
+  assert.equal(gpuAttempts, 1, "ordinary recognition keeps using the CPU after a fallback");
+  await speech.activateRuntime("amd-directml", 0);
+  assert.equal(gpuAttempts, 2);
+  assert.equal(current.snapshot().runtimeAccel.backend, "directml");
+  assert.equal(current.snapshot().runtimeAccel.diagnostic, null);
+  await speech.activateRuntime("amd-directml", 0);
+  assert.equal(gpuAttempts, 2, "activation reuses an already working provider");
 });

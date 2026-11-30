@@ -19,10 +19,11 @@ export class WindowsRecognizer {
     this.phase = "loading";
   }
 
-  async prepare(signal) {
+  async prepare(signal, { retryFallback = false } = {}) {
     await this.runtimes.loading;
     signal?.throwIfAborted();
-    if (this.active && this.selected === this.runtimeKey()) return this.phase;
+    const retryingGpu = retryFallback && this.active === this.cpu && this.runtimes.selected !== "cpu";
+    if (this.active && this.selected === this.runtimeKey() && !retryingGpu) return this.phase;
     if (!(await this.status(this.options.modelsDir, filesForModel(this.model.id))).ready) {
       this.phase = "missing-model";
       return this.phase;

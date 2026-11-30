@@ -92,6 +92,39 @@ class P
             throw new InvalidOperationException("The model settings did not render the saved thinking mode and provider effort levels.");
     }
 
+    static void CheckAccelerationPanel(AppHost host)
+    {
+        var catalog = host.SpeechCatalog!;
+        var previous = catalog.RuntimeAccel;
+        const string intel = "intel-openvino";
+        var runtime = new AsrRuntimeCatalog
+        {
+            Selected = intel,
+            Available = [new("cpu", "CPU", true, null), new(intel, "Intel OpenVINO / DirectML", true, null)],
+            Current = new(intel, "cpu", "cpu", "asr-provider-init-failed"),
+        };
+        catalog.RuntimeAccel = runtime;
+        try
+        {
+            var panel = new SpeechModelsPanel(host, [new("Intel test adapter", 0x8086, 8L * 1_073_741_824, new Version(31, 2, 3, 4), 1)]);
+            panel.Refresh();
+            var visuals = Visuals(panel.View).ToArray();
+            var texts = visuals.OfType<TextBlock>().ToArray();
+            var retry = visuals.OfType<Button>().Single(button => Equals(button.Content, L10n.T("重试加速")));
+            if (!retry.IsEnabled || !texts.Any(text => text.Text == L10n.T("正在使用 CPU（{0}）", L10n.T("GPU 启动失败"))) ||
+                !texts.Any(text => text.Text.Contains("Intel test adapter") && text.Text.Contains("31.2.3.4")) ||
+                !texts.Any(text => text.Text == "Intel OpenVINO / DirectML · " + L10n.T("推荐")))
+                throw new InvalidOperationException("The selected GPU pack did not show its adapter, fallback, and retry action.");
+
+            runtime.Current = new(intel, intel, "directml", null);
+            panel.Refresh();
+            if (retry.IsEnabled || !Equals(retry.Content, L10n.T("已选择")) ||
+                !texts.Any(text => text.Text == L10n.T("当前运行时：{0}", "DirectML")))
+                throw new InvalidOperationException("The working Intel pack did not show the active DirectML backend.");
+        }
+        finally { catalog.RuntimeAccel = previous; }
+    }
+
     static void Seed(AppHost host)
     {
         var now = DateTimeOffset.Now;
@@ -170,6 +203,7 @@ class P
             Dpi = dpi;
             L10n.Configure(language);
             Theme.Apply(mode);
+            CheckAccelerationPanel(host);
             var prefix = $"{language}-{mode}-{dpi}";
             foreach (var page in Enum.GetValues<MainWindow.Page>().Where(page => page != MainWindow.Page.Settings))
                 Save(Page(host, page), Path.Combine(dir, $"{prefix}-{page}.png"), 940, 640,

@@ -21,11 +21,14 @@ public static class GpuProbe
     private static readonly Guid Factory1 = new("770aae78-f26f-4dba-a829-253c83d1b387");
     private static readonly Guid DxgiDevice = new("54ec77fa-1377-44e6-8c32-88fd5f44c84c");
 
-    public static string Recommend(IEnumerable<GraphicsAdapter> adapters) => adapters
-        .Where(adapter => adapter.RuntimeProvider is not null)
+    public static string Recommend(IEnumerable<GraphicsAdapter> adapters) =>
+        PreferredAdapter(adapters)?.RuntimeProvider ?? "cpu";
+
+    public static GraphicsAdapter? PreferredAdapter(IEnumerable<GraphicsAdapter> adapters, string? provider = null) => adapters
+        .Where(adapter => adapter.RuntimeProvider is not null && (provider is null || adapter.RuntimeProvider == provider))
         .OrderByDescending(adapter => adapter.DedicatedVideoBytes)
-        .Select(adapter => adapter.RuntimeProvider)
-        .FirstOrDefault() ?? "cpu";
+        .ThenBy(adapter => adapter.Index)
+        .FirstOrDefault();
 
     public static IReadOnlyList<GraphicsAdapter> Enumerate()
     {
@@ -44,7 +47,7 @@ public static class GpuProbe
                 {
                     if (Method<GetDesc1>(adapter, 10)(adapter, out var description) < 0 ||
                         (description.Flags & Software) != 0) continue;
-                    var driver = Method<CheckInterfaceSupport>(adapter, 9)(adapter, in DxgiDevice, out var version) >= 0
+                    var driver = Method<CheckInterfaceSupport>(adapter, 9)(adapter, in DxgiDevice, out var version) >= 0 && version != 0
                         ? new Version((int)(version >> 48), (int)((version >> 32) & 0xffff),
                             (int)((version >> 16) & 0xffff), (int)(version & 0xffff))
                         : null;

@@ -83,7 +83,10 @@ public sealed class SpeechStatus
         Downloading && Download is { Total: > 0 } d ? Math.Clamp(d.Received / d.Total, 0, 1) : null;
 }
 
-public sealed record AsrRuntimeState(string Selected, string? Active, string? Backend, string? Diagnostic);
+public sealed record AsrRuntimeState(string Selected, string? Active, string? Backend, string? Diagnostic)
+{
+    [JsonIgnore] public bool IsCpuFallback => Active == "cpu" && Selected != "cpu" && !string.IsNullOrEmpty(Diagnostic);
+}
 public sealed record AsrRuntimeOption(string Id, string Name, bool Installed, string? Asset);
 public sealed record AsrRuntimeOperation(string Provider, string Phase, long Received, string? Code)
 {
