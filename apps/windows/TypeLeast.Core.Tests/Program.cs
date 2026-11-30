@@ -639,8 +639,12 @@ Eq("terminal paste strips controls", TerminalGuard.SafeText("a\u001bb\u0003c\u20
         audio.Prune(new[] { id });
         Check("…and is not pruned", File.Exists(Path.Combine(dir,"recordings",id+".audio")));
         File.SetLastWriteTimeUtc(Path.Combine(dir,"recordings",id+".audio"), DateTime.UtcNow.AddHours(-25));
-        Check("retained audio expires after 24 hours", !audio.Available(id)); audio.Prune(new[] { id });
+        var freshId = Guid.NewGuid().ToString("N");
+        audio.Save(freshId, wav);
+        Check("retained audio expires after 24 hours", !audio.Available(id));
+        audio.PruneExpired();
         Check("expired audio removed", !File.Exists(Path.Combine(dir,"recordings",id+".audio")));
+        Check("expiry-only cleanup keeps a fresh recording when history is locked", audio.Available(freshId));
         try { audio.Save("../escape", wav); Check("audio rejects path traversal", false); } catch (InvalidDataException) { Check("audio rejects path traversal", true); }
         Check("format lists produces HTML", FormattedText.HtmlClipboard("1. 第一项\n2. <safe>")?.Contains("&lt;safe&gt;") == true);
         Check("ordinary text stays plain", FormattedText.HtmlClipboard("ordinary paragraph") is null);
@@ -720,6 +724,8 @@ Eq("terminal paste strips controls", TerminalGuard.SafeText("a\u001bb\u0003c\u20
     Eq("checksum lines are read", WindowsRelease.Checksum("x.exe", hash + "  x.exe\n" + new string('b', 64) + " *y.exe\n"), hash);
     Eq("binary-mode lines work too", WindowsRelease.Checksum("y.exe", hash + "  x.exe\n" + new string('b', 64) + " *y.exe\n"), new string('b', 64));
     Eq("a missing file has no checksum", WindowsRelease.Checksum("z.exe", hash + "  x.exe"), null);
+    Eq("duplicate installer digests are rejected", WindowsRelease.Checksum("x.exe", hash + "  x.exe\n" + new string('b', 64) + "  x.exe"), null);
+    Eq("checksum paths must match the installer name", WindowsRelease.Checksum("x.exe", hash + "  folder x.exe"), null);
     Check("the installed copy can update in place",
         WindowsRelease.IsInstalledCopy(Path.Combine("L", "Programs", "TypeLeast"), "L", p => p == Path.Combine("L", "Programs", "TypeLeast", "unins000.exe")));
     Check("a portable copy cannot", !WindowsRelease.IsInstalledCopy(Path.Combine("D", "Tools", "TypeLeast"), "L", _ => true));

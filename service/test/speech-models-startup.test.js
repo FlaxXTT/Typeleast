@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { SpeechModels } from '../lib/speech-models.js';
 import { MLX_DEFAULT_MODEL_ID, MLX_MODELS } from '../lib/mlx-models.js';
-import { DEFAULT_MODEL_ID, filesForModel } from '../lib/models.js';
+import { filesForModel } from '../lib/models.js';
 import { startService } from '../lib/server.js';
 
 const deferred = () => {
@@ -97,7 +97,7 @@ test('a failed verification ends loading and retains the saved selection on disk
 
 test('cloud ASR permits deleting saved local weights while keeping the text service and model preference', async t => {
   const mlxOnly = process.platform === 'darwin';
-  const selected = mlxOnly ? 'mlx-qwen3-asr-0.6b-bf16' : DEFAULT_MODEL_ID;
+  const selected = mlxOnly ? 'mlx-qwen3-asr-0.6b-bf16' : 'fireredasr2-ctc';
   const f = await fixture(t, selected, false, mlxOnly);
   const weights = join(f.dir, ...filesForModel(selected).find(file => /\.(safetensors|onnx)$/u.test(file.path.at(-1))).path);
   const unrelated = join(dirname(weights), 'notes.txt');

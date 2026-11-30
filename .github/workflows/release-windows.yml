@@ -58,6 +58,14 @@ jobs:
       - name: Install, start and uninstall Windows x64 package
         shell: pwsh
         run: ./apps/windows/test-windows-package.ps1 -Artifacts "$env:RUNNER_TEMP\typeleast-client"
+      - name: Render both themes at 100, 150, and 200 percent
+        shell: pwsh
+        run: dotnet run --project apps/windows/Tools/MediaRenderer -c Release -- "$env:RUNNER_TEMP\typeleast-parity" parity
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ui-parity-win-x64
+          path: ${{ runner.temp }}/typeleast-parity/*.png
+          if-no-files-found: error
       - name: Save Windows client packages
         uses: actions/upload-artifact@v4
         with:

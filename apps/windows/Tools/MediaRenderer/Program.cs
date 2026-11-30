@@ -23,7 +23,7 @@ sealed class FakeKeys : ICredentialStore
 // is filled in by reflection because no local service runs here. "only-pages" skips the frames.
 class P
 {
-    const double Dpi = 192;
+    static double Dpi = 192;
     static void Save(FrameworkElement e, string path, double w, double h)
     {
         e.Measure(new Size(w, h)); e.Arrange(new Rect(new Size(w, h))); e.UpdateLayout();
@@ -64,12 +64,52 @@ class P
         SetPrivate(host.Service, "State", ServiceManager.Phase.Running);
     }
 
-    static FrameworkElement Page(AppHost host, MainWindow.Page page)
+    static FrameworkElement Page(AppHost host, MainWindow.Page page, SettingsTab? tab = null)
     {
         var window = new MainWindow(host);
-        window.ShowPage(page);
+        if (tab is { } selected) window.Open(new SettingsGuide.Entry("", "", "settings", selected));
+        else window.ShowPage(page);
         var content = (FrameworkElement)window.Content; window.Content = null;
         return content;
+    }
+
+    static void RenderParity(AppHost host, string dir)
+    {
+        RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
+        Seed(host);
+        foreach (var dpi in new[] { 96, 144, 192 })
+        foreach (var language in new[] { "zh-Hans", "en" })
+        foreach (var mode in new[] { "light", "dark" })
+        {
+            Dpi = dpi;
+            L10n.Configure(language);
+            Theme.Apply(mode);
+            var prefix = $"{language}-{mode}-{dpi}";
+            foreach (var page in Enum.GetValues<MainWindow.Page>().Where(page => page != MainWindow.Page.Settings))
+                Save(Page(host, page), Path.Combine(dir, $"{prefix}-{page}.png"), 940, 640);
+            foreach (var tab in Enum.GetValues<SettingsTab>())
+                Save(Page(host, MainWindow.Page.Settings, tab), Path.Combine(dir, $"{prefix}-settings-{tab}.png"), 940, 640);
+
+            var pill = new PillView(() => { }, () => { }, allowAcceleration: false);
+            var stage = new Border { Background = Theme.Background, Child = pill };
+            const double frame = 1 / 60.0;
+            void Shot(string name) => Save(stage, Path.Combine(dir, $"{prefix}-pill-{name}.png"), 360, 90);
+            pill.SetRecording("", starting: true);
+            for (var i = 0; i < 10; i++) pill.Advance(0, null, false, frame);
+            Shot("opening");
+            for (var i = 0; i < 25; i++) pill.Advance(.6, 12, true, frame);
+            Shot("recording");
+            pill.SetThinking(null);
+            for (var i = 0; i < 8; i++) pill.Advance(0, null, false, frame);
+            Shot("morph");
+            for (var i = 0; i < 25; i++) pill.Advance(0, null, false, frame);
+            Shot("thinking");
+            pill.SetPasting();
+            for (var i = 0; i < 21; i++) pill.Advance(0, null, false, frame);
+            Shot("pasting");
+            pill.SetEffort("Extra High");
+            Shot("effort");
+        }
     }
 
     /// <summary>The update window in each step, light and dark (design review).</summary>
@@ -162,11 +202,22 @@ class P
     static int Main(string[] args)
     {
         var dir = args[0];
-        Environment.SetEnvironmentVariable("TYPELEAST_HOME", Path.Combine(dir, "controller-state"));
+        Directory.CreateDirectory(dir);
+        var state = args.Length > 1 && args[1] == "parity"
+            ? Path.Combine(Path.GetTempPath(), "typeleast-render-" + Guid.NewGuid().ToString("N"))
+            : Path.Combine(dir, "controller-state");
+        Environment.SetEnvironmentVariable("TYPELEAST_HOME", state);
         var app = new Application();
         var host = new AppHost(app, new FakeKeys());
         L10n.Configure("zh-Hans");
+        host.Settings.OnboardingDone = true;
         CheckControllers(host);
+        if (args.Length > 1 && args[1] == "parity")
+        {
+            try { RenderParity(host, dir); }
+            finally { Directory.Delete(state, recursive: true); }
+            return 0;
+        }
         if (args.Length > 1 && args[1] == "update-only")
         {
             foreach (var language in new[] { "zh-Hans", "en" })
@@ -191,8 +242,7 @@ class P
             Theme.Apply(mode);
             Save(Page(host, MainWindow.Page.Home), Path.Combine(dir, $"home-{mode}.png"), 940, 640);
             Save(Page(host, MainWindow.Page.History), Path.Combine(dir, $"history-{mode}.png"), 940, 640);
-            typeof(SettingsPage).GetField("lastTab", BindingFlags.NonPublic | BindingFlags.Static)!.SetValue(null, 1);
-            var settings = Page(host, MainWindow.Page.Settings);
+            var settings = Page(host, MainWindow.Page.Settings, SettingsTab.Models);
             Save(settings, Path.Combine(dir, $"settings-{mode}.png"), 940, 640);
         }
         if (args.Length > 1) return 0;

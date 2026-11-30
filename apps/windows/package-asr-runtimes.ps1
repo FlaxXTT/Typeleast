@@ -5,6 +5,7 @@ param(
     [string]$Provider = "all"
 )
 $ErrorActionPreference = "Stop"
+$ProgressPreference = "SilentlyContinue"
 Set-StrictMode -Version Latest
 
 if ([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture -ne [System.Runtime.InteropServices.Architecture]::X64) {
@@ -51,6 +52,33 @@ function Add-VisualCRuntime([string]$Folder) {
     foreach ($dll in "vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll") {
         $path = Join-Path $env:WINDIR "System32\$dll"
         if (Test-Path $path -PathType Leaf) { Copy-Item $path $Folder -Force }
+    }
+}
+
+function Add-NvidiaRuntime([string]$Folder) {
+    $cudaSource = "https://developer.download.nvidia.com/compute/cuda/redist"
+    $cudnnSource = "https://developer.download.nvidia.com/compute/cudnn/redist"
+    $components = @(
+        @{ Name = "cuda_cudart"; Version = "12.9.79"; Base = $cudaSource; Sha = "179e9c43b0735ffe67207b3da556eb5a0c50f3047961882b7657d3b822d34ef8" },
+        @{ Name = "libcublas"; Version = "12.9.1.4"; Base = $cudaSource; Sha = "d534d98b0b453a98914dbf3adf47d7e84b55037abf02f87466439e1dcef581ed" },
+        @{ Name = "libcufft"; Version = "11.4.1.4"; Base = $cudaSource; Sha = "f26f80bb9abff3269c548e1559e8c2b4ba58ccb8acc6095bbc6404fc962d4b80" },
+        @{ Name = "cuda_nvrtc"; Version = "12.9.86"; Base = $cudaSource; Sha = "1aa0644fa53c8ca34cdc73db17bcc73530557bdd3f582c7bfdbd7916c8b48f65" },
+        @{ Name = "libnvjitlink"; Version = "12.9.86"; Base = $cudaSource; Sha = "ee7175da9628d47ccc92dce6d28d57ca77633e79079a2aee90e2a645edcd1384" },
+        @{ Name = "cudnn"; Version = "9.14.0.64_cuda12"; Base = $cudnnSource; Sha = "27db1cf50f830a1335de991cf1edde43afb4fc65c365dbf013245f1364ec2b12" }
+    )
+    foreach ($component in $components) {
+        $name = $component.Name
+        $stem = "$name-windows-x86_64-$($component.Version)-archive"
+        $unpacked = Expand-Pinned "$($component.Base)/$name/windows-x86_64/$stem.zip" $component.Sha $name
+        $library = Join-Path $unpacked $stem
+        $dlls = @(Get-ChildItem (Join-Path $library "bin") -File -Filter "*.dll")
+        if ($dlls.Count -eq 0) { throw "No NVIDIA runtime DLLs in $stem." }
+        $dlls | Copy-Item -Destination $Folder
+        Copy-Notices $library $Folder "NVIDIA-$name"
+        Remove-Item -Recurse -Force $unpacked, (Join-Path $work "$name.zip")
+    }
+    foreach ($name in "cudart64_12.dll", "cublas64_12.dll", "cublasLt64_12.dll", "cufft64_11.dll", "nvrtc64_120_0.dll", "cudnn64_9.dll") {
+        if (-not (Test-Path (Join-Path $Folder $name) -PathType Leaf)) { throw "The CUDA pack is missing $name." }
     }
 }
 
@@ -202,16 +230,19 @@ try {
         Get-Pinned "https://github.com/k2-fsa/sherpa-onnx/releases/download/v$version/$name" `
             "066c5b54dbafaa1388001a9c9837ac1374dbba6d6678f193ca06aa0d8e94d8c3" $archive
         Invoke-Checked "tar.exe" @("-xf", $archive, "-C", $official)
-        $runtime = Get-ChildItem $official -File -Recurse -Filter "onnxruntime_providers_cuda.dll" | Select-Object -First 1
         $sherpa = Get-ChildItem $official -File -Recurse -Filter "sherpa-onnx-c-api.dll" | Select-Object -First 1
-        if (-not $runtime -or -not $sherpa) { throw "Upstream CUDA runtime is incomplete." }
-        Get-ChildItem $official -File -Recurse -Filter "*.dll" | ForEach-Object { Copy-Item $_.FullName $cuda -Force }
+        if (-not $sherpa) { throw "Upstream CUDA runtime is incomplete." }
+        foreach ($file in "sherpa-onnx-c-api.dll", "onnxruntime.dll", "onnxruntime_providers_shared.dll", "onnxruntime_providers_cuda.dll") {
+            Copy-Item (Join-Path $sherpa.DirectoryName $file) $cuda
+        }
         Get-ChildItem $official -File -Recurse | Where-Object { $_.Name -match '^(LICEN[CS]E|NOTICE|THIRDPARTY)' } | ForEach-Object {
             $file = if ($_.Name -match '\.txt$') { $_.Name } else { $_.Name + ".txt" }
             Copy-Item $_.FullName (Join-Path $cuda $file) -Force
         }
         $license = Join-Path $work "sherpa-license.txt"
         Invoke-WebRequest "https://raw.githubusercontent.com/k2-fsa/sherpa-onnx/$sourceCommit/LICENSE" -OutFile $license
+        Remove-Item -Recurse -Force $official, $archive
+        Add-NvidiaRuntime $cuda
         Package-Provider "cuda" $stage $license
     }
     Get-ChildItem $OutDir -File -Filter "TypeLeast-ASR-Runtime-win-x64-*.zip" | Sort-Object Name | ForEach-Object {

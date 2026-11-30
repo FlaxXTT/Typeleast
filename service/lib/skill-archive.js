@@ -118,11 +118,15 @@ export async function stageSkillFiles(storage, path, digest, sourceFiles) {
       await mkdir(dirname(file), { recursive: true, mode: 0o700 });
       await writeFile(file, contents, { mode: 0o600 });
     }
+    const manifest = join(destination, "SKILL.md");
     try { await rename(staged, destination); }
     catch (error) {
       // An earlier import can already have materialized this version.
-      if (!["EEXIST", "ENOTEMPTY"].includes(error.code)) throw error;
+      const windowsCollision = process.platform === "win32" && error.code === "EPERM" &&
+        (await lstat(destination).catch(() => null))?.isDirectory() &&
+        (await lstat(manifest).catch(() => null))?.isFile();
+      if (!windowsCollision && !["EEXIST", "ENOTEMPTY"].includes(error.code)) throw error;
     }
-    return join(destination, "SKILL.md");
-  } finally { await rm(staged, { recursive: true, force: true }); }
+    return manifest;
+  } finally { await rm(staged, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); }
 }

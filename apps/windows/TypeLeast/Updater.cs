@@ -18,6 +18,7 @@ namespace TypeLeast;
 /// </summary>
 internal static class Updater
 {
+    private const long MaxInstallerBytes = 1024L * 1024 * 1024;
     public static string CurrentVersion => typeof(Updater).Assembly.GetName().Version?.ToString(3) ?? "0";
 
     public static bool IsInstalledCopy => WindowsRelease.IsInstalledCopy(AppContext.BaseDirectory,
@@ -35,6 +36,7 @@ internal static class Updater
     public static async Task<WindowsReleaseInfo?> NewestAsync(CancellationToken ct = default)
     {
         using var client = MakeClient(TimeSpan.FromSeconds(15));
+        client.MaxResponseContentBufferSize = 8 * 1024 * 1024;
         using var response = await client.GetAsync(WindowsRelease.ListUrl, ct).ConfigureAwait(false);
         if (!response.IsSuccessStatusCode) throw new HttpRequestException("release list: HTTP " + (int)response.StatusCode);
         return WindowsRelease.Newest(await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false));
@@ -47,9 +49,8 @@ internal static class Updater
         Action<UpdateStage, long, long?, string>? progress = null, string mode = "auto")
     {
         if (release.SetupUrl is null || release.SumsUrl is null) throw new InvalidOperationException(L10n.T("此版本没有可校验的 Windows 安装包。"));
-        var folder = Path.Combine(Path.GetTempPath(), "TypeLeast-update-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(folder);
         using var client = MakeClient(Timeout.InfiniteTimeSpan);
+        client.MaxResponseContentBufferSize = 64 * 1024;
         string sums;
         using (var sumsTimeout = CancellationTokenSource.CreateLinkedTokenSource(ct))
         {
@@ -58,28 +59,41 @@ internal static class Updater
         }
         var expected = WindowsRelease.Checksum(release.SetupName, sums)
             ?? throw new InvalidOperationException(L10n.T("校验文件里没有这个安装包。"));
+        var folder = Path.Combine(Path.GetTempPath(), "TypeLeast-update-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
         var setup = Path.Combine(folder, release.SetupName);
-        foreach (var (url, source) in UpdateSources.For(release.SetupUrl, mode))
+        var verified = false;
+        try
         {
-            ct.ThrowIfCancellationRequested();
-            try
+            foreach (var (url, source) in UpdateSources.For(release.SetupUrl, mode))
             {
-                await DownloadFrom(client, url, setup, (received, total) => progress?.Invoke(UpdateStage.Downloading, received, total, source), ct).ConfigureAwait(false);
+                ct.ThrowIfCancellationRequested();
+                try
+                {
+                    await DownloadFrom(client, url, setup, (received, total) => progress?.Invoke(UpdateStage.Downloading, received, total, source), ct).ConfigureAwait(false);
+                    progress?.Invoke(UpdateStage.Verifying, 0, null, source);
+                    await using var file = File.OpenRead(setup);
+                    var actual = Convert.ToHexString(await SHA256.HashDataAsync(file, ct).ConfigureAwait(false)).ToLowerInvariant();
+                    if (actual == expected) { verified = true; return setup; }
+                    Log.Write("update.source.mismatch", source);
+                }
+                catch (Exception e) when (!ct.IsCancellationRequested && e is (HttpRequestException or OperationCanceledException or IOException))
+                {
+                    Log.Write("update.source.fail", source + " " + e.GetType().Name);
+                }
             }
-            catch (Exception e) when (!ct.IsCancellationRequested && e is HttpRequestException or OperationCanceledException or IOException)
-            {
-                Log.Write("update.source.fail", source + " " + e.GetType().Name);
-                continue;
-            }
-            progress?.Invoke(UpdateStage.Verifying, 0, null, source);
-            string actual;
-            await using (var file = File.OpenRead(setup))
-                actual = Convert.ToHexString(await SHA256.HashDataAsync(file, ct).ConfigureAwait(false)).ToLowerInvariant();
-            if (actual == expected) return setup;
-            Log.Write("update.source.mismatch", source);
+            throw new InvalidOperationException(L10n.T("所有下载线路都失败了。请检查网络后重试。"));
         }
-        try { Directory.Delete(folder, true); } catch (IOException) { }
-        throw new InvalidOperationException(L10n.T("所有下载线路都失败了。请检查网络后重试。"));
+        finally
+        {
+            if (!verified) DeleteDownload(setup);
+        }
+    }
+
+    internal static void DeleteDownload(string setup)
+    {
+        try { Directory.Delete(Path.GetDirectoryName(setup)!, recursive: true); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
     /// <summary>One source: no response or no new data for UpdateSources.Stall gives up on it.</summary>
@@ -90,6 +104,7 @@ internal static class Updater
         using var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, stall.Token).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
         var total = response.Content.Headers.ContentLength;
+        if (total is > MaxInstallerBytes or <= 0) throw new IOException("Invalid installer size.");
         await using var stream = await response.Content.ReadAsStreamAsync(stall.Token).ConfigureAwait(false);
         await using var file = File.Create(path);
         var buffer = new byte[81920];
@@ -100,8 +115,9 @@ internal static class Updater
         while ((read = await stream.ReadAsync(buffer, stall.Token).ConfigureAwait(false)) > 0)
         {
             stall.CancelAfter(UpdateSources.Stall);
-            await file.WriteAsync(buffer.AsMemory(0, read), ct).ConfigureAwait(false);
             received += read;
+            if (received > MaxInstallerBytes) throw new IOException("Installer download exceeds its size limit.");
+            await file.WriteAsync(buffer.AsMemory(0, read), ct).ConfigureAwait(false);
             progress(received, total);
         }
     }
