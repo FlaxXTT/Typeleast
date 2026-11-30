@@ -213,7 +213,7 @@ internal sealed class MainWindow : Window
     {
         if(host.Settings.NeedsPractice && page != Page.Settings){host.ShowOnboarding();return;}
         current = page;
-        Background = workspace.Background = page == Page.Home ? Theme.HomeWindow : Theme.Background;
+        Background = overlay.Background = workspace.Background = page == Page.Home ? Theme.HomeWindow : Theme.Background;
         side.Background = page == Page.Home ? Theme.HomeSidebar : Theme.Sidebar;
         foreach (var (p, b) in nav) { b.Background = p == page ? (page == Page.Home ? Theme.HomeSelection : Theme.Selected) : Brushes.Transparent; b.FontWeight = p == page ? FontWeights.SemiBold : FontWeights.Normal; }
         if (!pages.TryGetValue(page, out var view))

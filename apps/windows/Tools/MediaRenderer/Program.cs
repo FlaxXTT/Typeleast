@@ -25,11 +25,28 @@ sealed class FakeKeys : ICredentialStore
 class P
 {
     static double Dpi = 192;
-    static void Save(FrameworkElement e, string path, double w, double h)
+    static void Save(FrameworkElement e, string path, double w, double h, bool skia = false)
     {
+        // SKElement paints only while connected to a presentation source.
+        using var host = skia ? new HwndSource(new HwndSourceParameters("TypeLeast snapshot")
+        {
+            Width = (int)w,
+            Height = (int)h,
+            WindowStyle = unchecked((int)0x80000000), // Hidden WS_POPUP.
+        }) : null;
+        if (host is not null) host.RootVisual = e;
         e.Measure(new Size(w, h)); e.Arrange(new Rect(new Size(w, h))); e.UpdateLayout();
         var bmp = new RenderTargetBitmap((int)(w * Dpi / 96), (int)(h * Dpi / 96), Dpi, Dpi, PixelFormats.Pbgra32);
         bmp.Render(e);
+        if (skia)
+        {
+            var pixels = new byte[bmp.PixelWidth * 4];
+            bmp.CopyPixels(new Int32Rect(0, bmp.PixelHeight / 2, bmp.PixelWidth, 1), pixels, pixels.Length, 0);
+            if (Enumerable.Range(1, bmp.PixelWidth - 1).All(x =>
+                pixels[x * 4] == pixels[0] && pixels[x * 4 + 1] == pixels[1] && pixels[x * 4 + 2] == pixels[2]))
+                throw new InvalidOperationException(Path.GetFileName(path) + " contains no drawn capsule.");
+            host!.RootVisual = null;
+        }
         var enc = new PngBitmapEncoder(); enc.Frames.Add(BitmapFrame.Create(bmp));
         using var f = File.Create(path); enc.Save(f);
     }
@@ -123,7 +140,7 @@ class P
             };
             var stage = new Border { Background = Theme.Background, Child = pill };
             const double frame = 1 / 60.0;
-            void Shot(string name) => Save(stage, Path.Combine(dir, $"{prefix}-pill-{name}.png"), 360, 90);
+            void Shot(string name) => Save(stage, Path.Combine(dir, $"{prefix}-pill-{name}.png"), 360, 90, skia: true);
             pill.SetRecording("", starting: true);
             for (var i = 0; i < 10; i++) pill.Advance(0, null, false, frame);
             Shot("opening");
@@ -283,7 +300,7 @@ class P
         stage.Children.Add(pill); pill.HorizontalAlignment = HorizontalAlignment.Center; pill.VerticalAlignment = VerticalAlignment.Center;
         var level = new AudioLevel();
         var frame = 0;
-        void Shot() => Save(stage, Path.Combine(dir, $"bar-{frame++:D3}.png"), 360, 90);
+        void Shot() => Save(stage, Path.Combine(dir, $"bar-{frame++:D3}.png"), 360, 90, skia: true);
         pill.SetRecording("");
         const double dt = 1 / 25.0;
         for (var i = 0; i < 8; i++) { pill.Advance(0, null, false, dt); Shot(); }
