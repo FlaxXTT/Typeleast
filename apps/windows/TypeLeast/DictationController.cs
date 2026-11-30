@@ -28,6 +28,7 @@ internal interface IDictationHost
     void Changed();
     void PruneAudio();
     void ClearModelAdvice();
+    void ShowSelectionTranslation(string text);
     void RecommendPromptModel(string text, string app, string? title, LlmRoute route);
 }
 
@@ -150,41 +151,23 @@ internal sealed class DictationController
 
     public void Toggle() => Toggle(null);
 
-    /// <summary>翻译's key: with text selected, the selection is translated and replaces itself;
-    /// otherwise a recording starts whose text is inserted translated.</summary>
+    /// <summary>Show a translation for the current selection or start voice translation.</summary>
     public async Task ToggleTranslate()
     {
         if (Phase == DictationPhase.Idle && !IsMicrophoneTesting)
         {
             var window = Native.GetForegroundWindow();
             var selection = await Within(Task.Run(() => FieldContextReader.Selection(window)), 400);
-            if (selection is not null && Phase == DictationPhase.Idle) { await TranslateSelection(selection, window); return; }
+            if (Phase != DictationPhase.Idle || window != Native.GetForegroundWindow()) return;
+            if (selection is not null)
+            {
+                host.ShowSelectionTranslation(selection);
+                return;
+            }
         }
         Toggle(Settings.TranslateTarget);
     }
 
-    private async Task TranslateSelection(string text, IntPtr window)
-    {
-        if (ActiveRoute is null) { SetHint(L10n.T("请先配置可用的整理模型。")); return; }
-        var operation = operations.TryBegin();
-        if (operation is null) return;
-        var options = new DictationOptions(Settings.Language, "prompt", Settings.TranslateTarget, Settings.VariantsHeader, ActiveRoute, "autoPaste");
-        targetWindow = window; targetApp = Shell.ProcessName(window); targetField = null; recordingContext = null;
-        Phase = DictationPhase.Thinking; hook.SwallowEscape = true; bar.ShowThinking(L10n.T("正在翻译…")); Raise();
-        try
-        {
-            var result = await Client.PolishAsync(text, options.Language, "prompt", options.Route, options.TranslateTo, options.Variants,
-                operation.Token, profile: History.Profile, translatePrompt: AppPaths.ReadTranslationPrompt());
-            if (operations.IsCurrent(operation)) await Deliver(result, 0, operation, options);
-        }
-        catch (OperationCanceledException) when (operation.Token.IsCancellationRequested) { }
-        catch (ServiceException) { if (operations.IsCurrent(operation)) bar.ShowResult(L10n.T("翻译失败"), true); }
-        finally
-        {
-            if (operations.IsCurrent(operation)) { Phase = DictationPhase.Idle; hook.SwallowEscape = false; Raise(); }
-            operations.Complete(operation);
-        }
-    }
     public void ToggleAssistant() => Toggle(null, true);
 
     public void SetStrength(string code, bool announce = false)

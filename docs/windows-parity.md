@@ -1,5 +1,21 @@
 # Windows parity: evidence and delivery
 
+## Windows 11 x64 and macOS v2.1.31
+
+The current work is based on macOS v2.1.31 at `39987e11f412cf03bf69ba336b3db45e400f208d`. The Windows branch uses the shared service and has its own packaging workflow. The older 1.16.0 validation record follows below.
+
+| Phase | Evidence and remaining acceptance |
+|---|---|
+| 1. Service contracts, ASR runtimes, and history | The macOS host passed 357 Node tests and 757 .NET core checks. One Node case was skipped, and native DPAPI requires Windows. The service tests cover checksum rejection, atomic runtime selection, OpenVINO → DirectML fallback, and CPU retry. |
+| 2. Hub, settings, and onboarding | The .NET 8 WPF Release build passed from macOS with the existing DPI manifest warning. Windows CI renders both languages, both themes, and 96, 144, and 192 DPI outputs. A Windows desktop session is required to assess native scaling, interaction, and visual parity with the Mac baseline. |
+| 3. Voice capsule and delivery | Windows CI checks the native overlay window flags and renders the capsule states. Focus retention, editor and terminal delivery, mixed-DPI monitor placement, frame rate, and the provider-specific closing labels require an interactive Windows run. |
+| 4. Vocabulary, Harness EQ, Conference, and online ASR | Windows CI feeds one public speech sample pinned by SHA-256 to the installed CPU dictation and dual-track Conference endpoints. The Windows keyboard and pointer workflow, WASAPI device capture, actual GPU inference, and authenticated online ASR require separate execution evidence. |
+| 5. Privacy and release | The independent workflow runs the Windows core tests and an install, startup, recognition, and uninstall smoke test. It produces Setup and Portable packages, three separately downloadable runtimes, and one SHA-256 inventory. Windows Hello PIN, biometric verification, and release publication are separate gates. |
+
+The [draft pull request](https://github.com/FlaxXTT/Typeleast/pull/203) tracks this Windows rewrite and its CI runs. Offscreen render DPI records the output image scale. An actual mixed-DPI Windows desktop is needed to confirm monitor transitions.
+
+## Historical 1.16.0 validation
+
 Baseline: `76c88f9be06d6e559180dec0afe7ea7714ba048f` (准备 1.16.0 发布并支持独立本地打包目录; its id since the history rewrite of 2026-10-23), inspected on 2026-10-20 UTC.
 The current Windows machine has no TypeLeast installation (confirmed by the maintainer).
 The reported older Windows 1.15.0 is not an inspected installation. Source version 1.16.0

@@ -5,6 +5,7 @@ using System.Linq;
 using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using TypeLeast;
@@ -60,6 +61,20 @@ class P
         void SetPrivate(object target, string name, object value) =>
             target.GetType().GetProperty(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(target, value);
         SetPrivate(host, "Health", new HealthResponse { Ok = true, Service = "typeleast", Speech = new SpeechStatus { Ready = true, Phase = "ready", ModelName = "SenseVoice Small" } });
+        SetPrivate(host, "SpeechCatalog", new SpeechModelCatalog
+        {
+            Models = [new() { Id = "sensevoice-small", Name = "SenseVoice Small", Installed = true }],
+            RuntimeAccel = new AsrRuntimeCatalog
+            {
+                Available = [
+                    new("cpu", "CPU", true, null),
+                    new("cuda", "NVIDIA CUDA", false, null),
+                    new("amd-directml", "AMD DirectML", false, null),
+                    new("intel-openvino", "Intel OpenVINO / DirectML", false, null)
+                ],
+                Current = new("cpu", "cpu", "cpu", null),
+            },
+        });
         SetPrivate(host, "MicrophoneReady", (bool?)true);
         SetPrivate(host.Service, "State", ServiceManager.Phase.Running);
     }
@@ -75,7 +90,18 @@ class P
 
     static void RenderParity(AppHost host, string dir)
     {
-        RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
+        RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
+        foreach (var window in new Window[] { new RecordingBar(host), new IdleBar(host), new HarnessWheel([]) })
+        {
+            try
+            {
+                const long expected = Native.WS_EX_NOACTIVATE | Native.WS_EX_TOOLWINDOW | Native.WS_EX_TOPMOST;
+                var handle = new WindowInteropHelper(window).EnsureHandle();
+                var style = Native.GetWindowLongPtr(handle, Native.GWL_EXSTYLE).ToInt64();
+                if ((style & expected) != expected) throw new InvalidOperationException(window.GetType().Name + " did not set its native overlay styles.");
+            }
+            finally { window.Close(); }
+        }
         Seed(host);
         foreach (var dpi in new[] { 96, 144, 192 })
         foreach (var language in new[] { "zh-Hans", "en" })
@@ -90,7 +116,11 @@ class P
             foreach (var tab in Enum.GetValues<SettingsTab>())
                 Save(Page(host, MainWindow.Page.Settings, tab), Path.Combine(dir, $"{prefix}-settings-{tab}.png"), 940, 640);
 
-            var pill = new PillView(() => { }, () => { }, allowAcceleration: false);
+            var pill = new PillView(() => { }, () => { }, allowAcceleration: false)
+            {
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+            };
             var stage = new Border { Background = Theme.Background, Child = pill };
             const double frame = 1 / 60.0;
             void Shot(string name) => Save(stage, Path.Combine(dir, $"{prefix}-pill-{name}.png"), 360, 90);

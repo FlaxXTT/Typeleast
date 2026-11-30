@@ -190,13 +190,13 @@ internal sealed class AppHost : IDictationHost
         // 选中即翻译: the button and bubble next to a mouse selection. Nothing is inserted or recorded.
         selection = new SelectionTranslator(app.Dispatcher)
         {
-            Enabled = () => Settings.SelectionTranslate && dictation.Phase == DictationPhase.Idle && !Settings.NeedsPractice,
+            Enabled = () => !vault.Locked && Settings.SelectionTranslate && dictation.Phase == DictationPhase.Idle && !Settings.NeedsPractice,
             PreferredTarget = () => Settings.SelectionTranslateTarget is { Length: > 0 } target ? target : Settings.TranslateTarget,
-            Translate = async (text, target) =>
+            Translate = async (text, target, cancellation) =>
             {
                 if (ActiveRoute is not { } route) return null;
                 var result = await Client.PolishAsync(text, Settings.Language, "prompt", route, target, Settings.VariantsHeader,
-                    CancellationToken.None, profile: History.Profile, translatePrompt: AppPaths.ReadTranslationPrompt());
+                    cancellation, profile: History.Profile, translatePrompt: AppPaths.ReadTranslationPrompt());
                 // A failed translation comes back as the original text: report it instead of showing it.
                 return result.Fallback ? null : result.InsertableText;
             },
@@ -293,6 +293,7 @@ internal sealed class AppHost : IDictationHost
     {
         if (!Settings.WindowsHelloLock) return;
         vault.Lock();
+        selection?.Hide();
         if (Phase != DictationPhase.Idle) Cancel();
         dictation.DropCancelled();
         advisor.Reset();
@@ -552,6 +553,11 @@ internal sealed class AppHost : IDictationHost
     bool IDictationHost.Quitting => quitting;
     void IDictationHost.Changed() => Raise();
     void IDictationHost.PruneAudio() => PruneAudio();
+    void IDictationHost.ShowSelectionTranslation(string text)
+    {
+        if (!vault.Locked && ActiveRoute is not null) selection?.ShowFromShortcut(text, Settings.TranslateTarget);
+        else if (!vault.Locked) SetHint(L10n.T("请先配置可用的整理模型。"));
+    }
 
     /// <summary>"删除全部历史": the per-day activity goes with it.</summary>
     public void ClearHistory()

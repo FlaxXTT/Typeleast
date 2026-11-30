@@ -42,7 +42,7 @@ function Expand-Pinned([string]$Url, [string]$Sha, [string]$Name) {
 function Copy-Notices([string]$From, [string]$To, [string]$Prefix) {
     $notices = Get-ChildItem -Path $From -File | Where-Object { $_.Name -match '^(LICEN[CS]E|NOTICE|THIRDPARTY)' }
     foreach ($notice in $notices) {
-        $name = $notice.Name
+        $name = $notice.Name -replace '[^a-zA-Z0-9_.-]', '-'
         if (-not $name.EndsWith(".txt", [StringComparison]::OrdinalIgnoreCase)) { $name += ".txt" }
         Copy-Item $notice.FullName (Join-Path $To "$Prefix-$name")
     }
@@ -175,7 +175,12 @@ function Package-Provider([string]$Id, [string]$Stage, [string]$License) {
     Set-Content -Path (Join-Path $Stage "runtime.json") -Value $manifest -Encoding utf8NoBOM
     $output = Join-Path $OutDir "TypeLeast-ASR-Runtime-win-x64-$Id.zip"
     if (Test-Path $output) { throw "Refusing to replace $output." }
-    Compress-Archive -Path "$Stage\*" -DestinationPath $output -CompressionLevel Fastest
+    $compression = if ($Id -eq "cuda") { "Optimal" } else { "Fastest" }
+    Compress-Archive -Path "$Stage\*" -DestinationPath $output -CompressionLevel $compression
+    if ((Get-Item $output).Length -gt [int]::MaxValue) {
+        Remove-Item $output -Force
+        throw "The $Id archive exceeds the release asset and app download size limit."
+    }
 }
 
 try {

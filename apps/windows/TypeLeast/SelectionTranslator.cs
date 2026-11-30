@@ -39,7 +39,8 @@ internal sealed class SelectionTranslator : IDisposable
     public Func<bool> Enabled { get; set; } = () => true;
     public Func<string> PreferredTarget { get; set; } = () => "en";
     /// <summary>Translate (text, target); null on failure. Runs off the UI thread.</summary>
-    public Func<string, string, Task<string?>>? Translate { get; set; }
+    public Func<string, string, System.Threading.CancellationToken, Task<string?>>? Translate { get; set; }
+    private System.Threading.CancellationTokenSource? request;
 
     public SelectionTranslator(Dispatcher dispatcher)
     {
@@ -62,6 +63,7 @@ internal sealed class SelectionTranslator : IDisposable
     {
         if (handle != IntPtr.Zero) Native.UnhookWindowsHookEx(handle);
         handle = IntPtr.Zero;
+        Hide();
         popup.Close();
     }
 
@@ -91,6 +93,7 @@ internal sealed class SelectionTranslator : IDisposable
     public void Hide()
     {
         generation++;
+        request?.Cancel();
         buttonTimer.Stop();
         popup.HideAll();
     }
@@ -103,23 +106,40 @@ internal sealed class SelectionTranslator : IDisposable
         // Give the app a moment to update its selection.
         await Task.Delay(150);
         var text = await Task.Run(() => FieldContextReader.Selection(window));
-        if (token != generation || text is null) return;
-        popup.ShowButton(x, y, () => _ = Run(text, token));
+        if (token != generation || text is null || window != Native.GetForegroundWindow()) return;
+        popup.ShowButton(x, y, async () =>
+        {
+            if (!Enabled() || window != Native.GetForegroundWindow()) { Hide(); return; }
+            var current = await Task.Run(() => FieldContextReader.Selection(window));
+            if (token != generation || current != text || window != Native.GetForegroundWindow()) return;
+            await Run(text, token, SelectionLanguage.Target(text, PreferredTarget()));
+        });
         buttonTimer.Stop(); buttonTimer.Start();
     }
 
-    private async Task Run(string text, int token)
+    public void ShowFromShortcut(string text, string target)
+    {
+        Hide();
+        var pointer = System.Windows.Forms.Cursor.Position;
+        popup.SetAnchor(pointer.X, pointer.Y);
+        _ = Run(text, generation, target);
+    }
+
+    private async Task Run(string text, int token, string target)
     {
         if (token != generation) return;
         buttonTimer.Stop();
         popup.ShowBubble(L10n.T("正在翻译…"), loading: true);
         var source = text.Length > Limit ? text[..Limit] : text;
         string? translated = null;
-        if (Translate is { } translate)
+        using var cancellation = new System.Threading.CancellationTokenSource();
+        request = cancellation;
+        try
         {
-            try { translated = await translate(source, SelectionLanguage.Target(source, PreferredTarget())); }
-            catch (Exception e) when (e is ServiceException or OperationCanceledException or System.Net.Http.HttpRequestException) { }
+            if (Translate is { } translate) translated = await translate(source, target, cancellation.Token);
         }
+        catch (Exception e) when (e is ServiceException or OperationCanceledException or System.Net.Http.HttpRequestException) { }
+        finally { if (ReferenceEquals(request, cancellation)) request = null; }
         if (token != generation) return;
         if (Translate is null) popup.ShowBubble(L10n.T("请先配置可用的整理模型。"), failed: true);
         else if (string.IsNullOrWhiteSpace(translated)) popup.ShowBubble(L10n.T("翻译失败"), failed: true);
@@ -158,7 +178,7 @@ internal sealed class SelectionPopup : Window
 
     public void ShowButton(int x, int y, Action click)
     {
-        anchor = new Native.MSLLHOOKSTRUCT { X = x, Y = y };
+        SetAnchor(x, y);
         ShowsButton = true;
         // A small round icon, so it covers as little of the text as possible.
         var dot = new Border
@@ -182,6 +202,8 @@ internal sealed class SelectionPopup : Window
         button.MouseLeftButtonUp += (_, _) => click();
         Present(button);
     }
+
+    public void SetAnchor(int x, int y) => anchor = new Native.MSLLHOOKSTRUCT { X = x, Y = y };
 
     public void ShowBubble(string text, bool loading = false, bool failed = false)
     {
@@ -230,6 +252,7 @@ internal sealed class SelectionPopup : Window
     {
         ShowsButton = false;
         if (IsVisible) Hide();
+        Content = null;
     }
 
     private void Present(UIElement content)
@@ -237,11 +260,14 @@ internal sealed class SelectionPopup : Window
         Content = content;
         if (!IsVisible) Show();
         UpdateLayout();
-        // Below and to the right of the mouse, in physical pixels; above it near the bottom of the screen.
-        var scale = VisualTreeHelper.GetDpi(this).DpiScaleY;
-        var height = (int)(ActualHeight * scale);
-        var bottom = (int)((SystemParameters.VirtualScreenTop + SystemParameters.VirtualScreenHeight) * scale);
-        var y = anchor.Y + 14 + height > bottom ? anchor.Y - height - 10 : anchor.Y + 14;
-        Native.MoveWindow(new WindowInteropHelper(this).Handle, anchor.X + 6, y);
+        var handle = new WindowInteropHelper(this).Handle;
+        if (!Native.GetWindowRect(handle, out var rect)) return;
+        var area = System.Windows.Forms.Screen.FromPoint(new System.Drawing.Point(anchor.X, anchor.Y)).WorkingArea;
+        var width = rect.Right - rect.Left;
+        var height = rect.Bottom - rect.Top;
+        var x = Math.Clamp(anchor.X + 6, area.Left, Math.Max(area.Left, area.Right - width));
+        var proposedY = anchor.Y + 14 + height > area.Bottom ? anchor.Y - height - 10 : anchor.Y + 14;
+        var y = Math.Clamp(proposedY, area.Top, Math.Max(area.Top, area.Bottom - height));
+        Native.MoveWindow(handle, x, y);
     }
 }

@@ -40,6 +40,7 @@ export class WindowsRecognizer {
           backend = runtime.backend;
           break;
         }
+        diagnostic = "asr-provider-init-failed";
       } catch (error) {
         diagnostic = error.code === "model-timeout" ? "asr-provider-timeout" : "asr-provider-init-failed";
       }
