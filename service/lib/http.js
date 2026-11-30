@@ -16,6 +16,7 @@ import { normalizeFieldContext, parseFieldContext } from "./context.js";
 import { completeOpenAI, normalizeRoute, parseRouteHeader, probeThinking } from "./openai-compat.js";
 import { MAX_MEETING_BYTES } from "./tasks/meeting.js";
 import { organizeSpeaks } from "./tasks/speak.js";
+import { getPromptChat, importPromptAsSkill, registerPromptsChatMcp, searchPromptsChat } from "./prompts-chat.js";
 
 
 export const ROUTE_PREFIX = "/api/voice-polish";
@@ -262,6 +263,23 @@ export function createHandler(options) {
 
       if (route === "/tasks/progress" && req.method === "GET") {
         reply(res, 200, service.taskProgress(url.searchParams.get('id'))); return;
+      }
+      if (["/prompts-chat/search", "/prompts-chat/get", "/prompts-chat/import-skill", "/prompts-chat/register-mcp"].includes(route) && req.method === "POST") {
+        const body = JSON.parse((await readBody(req, MAX_JSON_BYTES)).toString("utf8") || "{}");
+        if (route === "/prompts-chat/search") {
+          reply(res, 200, await searchPromptsChat({
+            query: body.query, limit: body.limit, fetchImpl: service.fetchImpl, signal: controller.signal,
+          }));
+        } else if (route === "/prompts-chat/get") {
+          reply(res, 200, await getPromptChat({
+            id: body.id, fetchImpl: service.fetchImpl, signal: controller.signal,
+          }));
+        } else if (route === "/prompts-chat/import-skill") {
+          reply(res, 200, await importPromptAsSkill({ stateDir: service.stateDir, prompt: body }));
+        } else {
+          reply(res, 200, await registerPromptsChatMcp({ stateDir: service.stateDir }));
+        }
+        return;
       }
       if (route === "/polish" && req.method === "POST") {
         const body = JSON.parse((await readBody(req, MAX_JSON_BYTES)).toString("utf8") || "{}");

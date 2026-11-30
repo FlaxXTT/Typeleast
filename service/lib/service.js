@@ -285,7 +285,6 @@ export class VoicePolishService {
     const mainRoute = normalizeRoute(request.llm);
     const briefRoute = !isAppleIntelligence(mainRoute) && tiered && policy.useSmallModel === true ? normalizeRoute(policy.route) : null;
     let tier;
-    let independent = false;
     if (semantic) {
       tier = deterministicCleanupTier(rawText, {
         maxUnits: Number.isInteger(limit) ? limit : 25,
@@ -346,11 +345,7 @@ export class VoicePolishService {
     if (translateTo) return await runTranslation(ctx, translateTo);
     if (strength === "promptbeta") return await this.assistant.run(ctx, betaSkip);
     const cleanupOverride = this.stateDir ? await readSavedPrompt(this.stateDir, "asr-engineering.md", this.logger) : "";
-    return await runDictation(ctx, { cleanupOverride, pendingCorrection: correction?.pending, semanticFull: semantic, independent });
-  }
-
-  async classifyCleanup(rawText) {
-    return deterministicCleanupTier(rawText);
+    return await runDictation(ctx, { cleanupOverride, pendingCorrection: correction?.pending, semanticFull: semantic });
   }
 
   /**

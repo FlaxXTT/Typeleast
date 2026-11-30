@@ -88,7 +88,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, MenuActionTarget, AppA
     private var pendingCredentialAction: (() -> Void)?
     private var pendingShortcut: (slot: String, work: DispatchWorkItem)?
     private var heldShortcutSlot: String?
-    private let healthRefresh = CoalescingRefresh<(HealthResponse, SpeechModelCatalog?)>()
+    private let healthRefresh = CoalescingRefresh<(HealthResponse, SpeechModelCatalog?, Bool)>()
 
     // MARK: lifecycle
 
@@ -868,29 +868,48 @@ final class AppDelegate: NSObject, NSApplicationDelegate, MenuActionTarget, AppA
         }
     }
 
-    func refreshHealth() {
+    func refreshHealth(includeCatalog: Bool = false) {
+        let shouldFetchCatalog = includeCatalog || model.speechCatalog == nil
         healthRefresh.request(work: { [client] in
             let health = try client.healthSync()
-            return (health, try? client.speechModelsSync())
+            let catalog = shouldFetchCatalog ? (try? client.speechModelsSync()) : nil
+            return (health, catalog, shouldFetchCatalog)
         }) { [weak self] result in
             guard let self else { return }
             switch result {
-            case .success(let (h, catalog)):
+            case .success(let (h, catalog, fetchedCatalog)):
+                let previousSpeech = self.model.health?.speech
                 if self.serviceUp != h.ok { self.serviceUp = h.ok }
                 if h.ok { self.refreshProfileOnce() }
                 if self.model.health != h { self.model.health = h }
-                if self.model.speechCatalog != catalog { self.model.speechCatalog = catalog }
+                if fetchedCatalog {
+                    if self.model.speechCatalog != catalog { self.model.speechCatalog = catalog }
+                } else if var existing = self.model.speechCatalog {
+                    // Keep live download/load progress in sync without re-scanning model files on disk every second.
+                    if existing.operation != h.speech?.operation {
+                        existing.operation = h.speech?.operation
+                        self.model.speechCatalog = existing
+                    }
+                    let wasRunning = previousSpeech?.operation?.running == true
+                    let isRunning = h.speech?.operation?.running == true
+                    let installStateChanged = (wasRunning && !isRunning)
+                        || previousSpeech?.modelId != h.speech?.modelId
+                        || (previousSpeech?.phase != h.speech?.phase && (h.speech?.phase == "ready" || h.speech?.phase == "error"))
+                    if installStateChanged {
+                        self.refreshHealth(includeCatalog: true)
+                    }
+                }
                 let problem = AppDelegate.speechProblem(h.speech)
                 if self.model.serviceProblem != problem { self.model.serviceProblem = problem }
                 if h.ok, let hint = self.hint, hint.contains(L10n.text("语音模型")) { self.setHint(nil) }
                 self.applyState()
-                // While the model loads or downloads, follow its progress.
+                // While the model loads or downloads, follow its progress via lightweight /health polling.
                 let phase = h.speech?.phase ?? ""
                 if phase == "loading" || phase == "downloading" || h.speech?.operation?.running == true {
                     if self.progressPoll == nil {
                         let poll = DispatchWorkItem { [weak self] in
                             self?.progressPoll = nil
-                            self?.refreshHealth()
+                            self?.refreshHealth(includeCatalog: false)
                         }
                         self.progressPoll = poll
                         DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: poll)
@@ -1067,7 +1086,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, MenuActionTarget, AppA
 
     func openMicrophoneSettings() { Inserter.openMicrophoneSettings() }
 
-    func recheckHealth() { refreshHealth() }
+    func recheckHealth() { refreshHealth(includeCatalog: true) }
 
     func openSetupSettings() { hub.show(page: .settings) }
 

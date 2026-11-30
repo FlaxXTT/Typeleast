@@ -242,6 +242,7 @@ struct HubRootView: View {
                             .accessibilityHidden(homeCovered)
                     case .history: HistoryPage()
                     case .vocabulary: VocabularyPage()
+                    case .prompts: PromptsPage()
                     case .meetings: MeetingsPage().environmentObject(model.meeting)
                     }
                 }
@@ -284,7 +285,7 @@ private struct Sidebar: View {
                 .padding(.bottom, 12)
                 .overlay { if !model.settingsPresented { WindowDragRegion() } }
 
-            ForEach([HubPage.home, .history, .vocabulary, .meetings]) { page in
+            ForEach([HubPage.home, .history, .vocabulary, .prompts, .meetings]) { page in
                 SidebarItem(page: page, homePalette: homePalette).disabled(model.settings.needsPractice)
             }
 

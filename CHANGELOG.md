@@ -2,6 +2,11 @@
 
 每个版本的安装包都在 [Releases](https://github.com/FlaxXTT/Typeleast/releases) 页面。
 
+## 2.1.33（2026-11-29）
+
+- 新增内生 `prompts.chat` MCP 提示词库（侧边栏 **Prompts** 页）：免 Key 直连 `https://prompts.chat/api/mcp`，支持中英文关键词实时搜索、完整内容预览、一键复制、一键导入为本地 Skill（离线进入 `Fn + 空格` Harness EQ 转盘），以及一键将 `prompts_chat` MCP 注册进 Harness EQ 库分配给各 Agent。
+- 安装包瘦身与性能精简：打包时裁减未使用的 `opencc-js` 与 `yaml` 多套发行文件（节省约 5.3 MiB），收口重复的 ONNX 剔除规则；移除失效的 `classifyCleanup()` 与 `independent` 整理分支；拆分服务健康检查与语音模型目录扫描，下载期间每秒仅轮询轻量 `/health`。
+
 ## 2.1.32（2026-11-29）
 
 - 整理提示词 6 项泛化修复：移除与 AI Agent 场景冲突的 Markdown 例外条款；排除日语假名及英文主导混排误走中文提示词；解除结构化重组的办公/工程领域限定；增加情感与日常长聊天防过度公文化护栏；豁免版本号/型号/百分比/日期内部拆空格；将动态 `User background` 后置以完整保留云端前缀缓存命中。

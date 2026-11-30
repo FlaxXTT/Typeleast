@@ -35,7 +35,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
 }
 
 enum HubPage: String, CaseIterable, Identifiable {
-    case home, history, vocabulary, meetings, settings
+    case home, history, vocabulary, prompts, meetings, settings
     var id: String { rawValue }
 
     var title: String {
@@ -43,6 +43,7 @@ enum HubPage: String, CaseIterable, Identifiable {
         case .home: return "Home"
         case .history: return "History"
         case .vocabulary: return "Vocabulary"
+        case .prompts: return "Prompts"
         case .meetings: return "Conference"
         case .settings: return L10n.settingTitle
         }
@@ -53,6 +54,7 @@ enum HubPage: String, CaseIterable, Identifiable {
         case .home: return "house"
         case .history: return "clock.arrow.circlepath"
         case .vocabulary: return "text.book.closed"
+        case .prompts: return "text.quote"
         case .meetings: return "person.2"
         case .settings: return "gearshape"
         }
