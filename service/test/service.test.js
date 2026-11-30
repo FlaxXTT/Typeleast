@@ -185,7 +185,7 @@ test("the model gets the cleanup prompt, the learned description and the transcr
   await service.polish({ rawText: RAW, strength: "prompt", appHint: "com.apple.mail", llm: ROUTE, profile: "写周报的产品经理" });
   const [system, user] = model.calls[0].body.messages;
   assert.equal(system.role, "system");
-  assert.ok(system.content.startsWith("# Profile"));
+  assert.ok(system.content.startsWith("You are a speech ghost-editor."));
   assert.match(system.content, /User background \(learned from earlier dictations\): 写周报的产品经理/);
   assert.match(system.content, /Application identifier: "com\.apple\.mail"/);
   assert.doesNotMatch(system.content, /Window title:|Text before the cursor:/);
@@ -331,7 +331,7 @@ test("ordinary dictation strips generated Markdown from the Harness eq requireme
   const service = makeService({ model });
   const result = await service.polish({ rawText, llm: ROUTE });
   assert.equal(result.fallback, false);
-  assert.match(model.calls[0].body.messages[0].content, /paste-ready plain text/i);
+  assert.match(model.calls[0].body.messages[0].content, /plain text ready to paste|paste-ready plain text/i);
   assert.equal(result.text, [
     "扫描界面的展示与交互", "",
     "1. 来源标识：用图标展示来源。",
@@ -653,12 +653,12 @@ test("three-tier dictation uses a separate prompt at 25, 26–100, and 101", asy
     assert.equal(body.reasoning_effort, units <= 100 ? undefined : "low");
     if (units === 25) assert.equal(body.messages[0].content, MINIMAL_CLEANUP_PROMPT + dictationFormatInstruction(false));
     else {
-      assert.match(body.messages[0].content, units <= 100 ? /Number only distinct/ : /numbered items/);
+      assert.match(body.messages[0].content, units <= 100 ? /Perform a light lossless inversion/ : /First principle: raw transcript/);
     }
-    assert.match(body.messages[0].content, /repair (?:clear|context-supported) ASR|Repair ASR (?:errors|homophones)/i);
-    assert.match(body.messages[0].content, /Remove verbal fillers|effortless to follow/i);
+    assert.match(body.messages[0].content, /repair (?:clear )?(?:context-supported )?ASR/i);
+    assert.match(body.messages[0].content, /spoken-stream noise/i);
     assert.equal(body.messages[0].content.includes("test profile"), units > 100);
-    assert.equal(body.messages[0].content.includes("Read the full utterance first"), units > 100);
+    assert.equal(body.messages[0].content.includes("Read the entire utterance first"), units > 100);
   }
 });
 
@@ -706,7 +706,7 @@ test("the short tier and full tier use supplied nearby text, and all tiers get t
     });
     assert.equal(result.text, rawText);
     const system = model.calls[0].body.messages[0].content;
-    assert.match(system, /whole utterance/i);
+    assert.match(system, /context-supported ASR|whole-utterance and scene context/i);
     if (units !== 26) assert.match(system, /Honor explicit spelling and self-corrections/);
     assert.match(system, /Application identifier: "com\.example\.editor"/);
     assert.equal(system.includes("Text beside the cursor"), units !== 26);
@@ -739,7 +739,7 @@ test("short mixed-language ASR repairs retain exact replacements if the model al
     });
     assert.equal(result.text, fixture.raw.replace(fixture.from, fixture.to));
     const system = model.calls[0].body.messages[0].content;
-    assert.match(system, /Compare plausible sound-alikes/);
+    assert.match(system, /repair clear context-supported ASR errors/i);
     assert.ok(system.includes(fixture.scene));
     assert.match(system, /Window title: "Project notes"/);
     assert.doesNotMatch(system, /Omitted distant text|Selected text stays out|sk-test-123456789012/);
@@ -988,9 +988,9 @@ test("deterministic cleanup routing selects localDirect, minimal, brief, and ful
   assert.equal(localRes.text, "把通知关掉。");
 
   for (const [rawText, cleanupModel, prompt] of [
-    ["那个，把通知关掉。", ROUTE.model, /Lightly clean/],
-    ["周三核对草稿，确认后周四发给编辑。另外请把最新数据附在后面，方便大家一起核对后再定稿。", route.model, /Number only distinct/],
-    ["先说今天这个事，不对，改一下顺序：第一先核对名单，第二确认预算，第三发给财务。", ROUTE.model, /先通读全文再自适应重构版式|Read the full utterance/],
+    ["那个，把通知关掉。", ROUTE.model, /Strip obvious spoken-stream noise/],
+    ["周三核对草稿，确认后周四发给编辑。另外请把最新数据附在后面，方便大家一起核对后再定稿。", route.model, /Perform a light lossless inversion/],
+    ["先说今天这个事，不对，改一下顺序：第一先核对名单，第二确认预算，第三发给财务。", ROUTE.model, /核心公理：口述转写|First principle: raw transcript/],
   ]) {
     const model = fakeModel(JSON.stringify({ text: rawText }));
     await makeService({ model }).polish({ rawText, llm: ROUTE, shortCleanup, profile: "private profile",
@@ -1008,7 +1008,7 @@ test("deterministic cleanup routing selects localDirect, minimal, brief, and ful
     shortCleanup: { maxUnits: 25, fullAbove: 120, semanticRouting: true, useSmallModel: false },
   });
   assert.equal(routeAModel.calls.length, 1);
-  assert.match(routeAModel.calls[0].body.messages[0].content, /先通读全文再自适应重构版式|Read the full utterance/);
+  assert.match(routeAModel.calls[0].body.messages[0].content, /核心公理：口述转写|First principle: raw transcript/);
 });
 
 test("canLocalTidyDirect allows clean 15-25 unit sentences and blocks filler, stutter, mixed-script, and missing punctuation", () => {

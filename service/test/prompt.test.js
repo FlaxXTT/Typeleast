@@ -12,8 +12,8 @@ test("the dictation prompt is the maintainer's cleanup.md, verbatim", () => {
   assert.match(PROMPT_VERSION, /-dictation\+assistant\+translate$/);
   const file = readFileSync(new URL("../lib/prompts/cleanup.md", import.meta.url), "utf8").trim();
   assert.equal(CLEANUP_PROMPT, file);
-  assert.ok(CLEANUP_PROMPT.startsWith("# Profile"));
-  assert.match(CLEANUP_PROMPT, /# Mission/);
+  assert.ok(CLEANUP_PROMPT.startsWith("You are a speech ghost-editor."));
+  assert.match(CLEANUP_PROMPT, /First principle:/);
   assert.equal(systemPromptFor(), CLEANUP_PROMPT);
   assert.equal(systemPromptFor({ fieldContext: null, profile: "" }), CLEANUP_PROMPT);
 });
@@ -46,17 +46,15 @@ test("custom dictation prompts also retain the question and rhetorical tone rule
   }
 });
 
-test("only full cleanup asks for a complete task outline, including with a customized prompt", () => {
+test("only full cleanup asks for multi-point logical restructuring, including with a customized prompt", () => {
   for (const prompt of [cleanupSystemPrompt(), cleanupSystemPrompt("", "Keep my wording concise.")]) {
-    assert.match(prompt, /read the full utterance|read the whole utterance/iu);
-    assert.match(prompt, /problem.*desired behavior.*constraints.*deliverables/iu);
-    assert.match(prompt, /(?:omit|without) empty (?:headings|sections)/iu);
-    assert.match(prompt, /keep ordinary prose.*in natural paragraphs/iu);
-    assert.match(prompt, /analy[sz]e|analysis/iu);
-    assert.match(prompt, /before acting|wait for a choice/iu);
+    assert.match(prompt, /read the entire utterance|read the whole utterance/iu);
+    assert.match(prompt, /group by logical theme|desired behavior.*constraints.*deliverables/iu);
+    assert.match(prompt, /natural paragraphs/iu);
+    assert.match(prompt, /action boundaries|before acting|wait for a choice/iu);
   }
   for (const prompt of [minimalCleanupSystemPrompt(), briefCleanupSystemPrompt()]) {
-    assert.doesNotMatch(prompt, /desired behavior.*deliverables/iu);
+    assert.doesNotMatch(prompt, /group by logical theme|desired behavior.*deliverables/iu);
   }
 });
 

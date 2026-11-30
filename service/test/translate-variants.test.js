@@ -57,7 +57,7 @@ test("不认识的目标语言按普通整理处理", async () => {
   const { calls, fetchImpl } = provider('{"status":"ok","text":"周四下午三点开会，大家记得带电脑。"}');
   const result = await makeService(fetchImpl).polish({ rawText: SPOKEN, strength: "prompt", llm: ROUTE, translateTo: "xx" });
   assert.equal(result.translated, undefined);
-  assert.match(calls[0].system, /# Profile/);
+  assert.match(calls[0].system, /speech ghost-editor/);
 });
 
 test("翻译提示词：十种目标语言，中文先写简体再按变体转换", () => {

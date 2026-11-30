@@ -3,13 +3,13 @@ TypeLeast：按一下，说话。再按一下，文字写到光标处。
 ## 本次更新 / What is new
 
 <!-- typeleast-update:zh -->
-- 升级光标旁 Effort 微浮标出场动效：黑曜石胶囊框先轻浮淡入，英文档位单词按衬线字距从左到右逐字母柔滑浮现，细腻自然。
-- 修复 Prompts 社区提示词页因未使用 `ServiceClient.shared` 导致的「接入 Harness EQ MCP」及搜索/导入失败问题。
+- 重构全套语音整理提示词为纯第一性原理版本：彻底删除字数/条数硬门槛、领域穷举与零散补丁，提炼为「无损反演 + 形态随意图生长 + 原生书面习惯」核心公理，体积精简约 39%，跨领域泛化与自然度显著提升。
+- 旧版默认提示词哈希已登记，升级后自动平滑启用新提示词，无需手动重置。
 <!-- /typeleast-update -->
 
 <!-- typeleast-update:en -->
-- Upgraded the Caret Micro-Tag reveal animation: the obsidian pill materializes first, followed by a silky left-to-right letter-by-letter serif fade-in preserving exact kerning.
-- Fixed Prompts page requests (search, detail, Skill import, and Harness EQ MCP registration) by switching from standalone `ServiceClient()` instances to `ServiceClient.shared`.
+- Rebuilt all dictation cleanup prompts (`cleanup-zh.md`, `cleanup.md`, `brief-cleanup.md`, `minimal-cleanup.md`) from pure first principles: removed hard character/item thresholds, domain lists, and piecemeal formatting patches in favor of lossless inversion and form-follows-intent axioms (~39% leaner, higher generalization and naturalness).
+- Registered previous default prompt hashes so existing installs upgrade seamlessly without manual reset.
 <!-- /typeleast-update -->
 
 ## 安装 / Installation
