@@ -21,6 +21,8 @@ internal static class Theme
     /// <summary>Titles from 20 px up: Inter Display (+0.01 em), tighter for large sizes, as iOS switches to its Display face.</summary>
     public static readonly FontFamily DisplayFont = new(new Uri("pack://application:,,,/TypeLeast;component/"),
         "./Fonts/#TypeLeast Inter Display, ./Fonts/#TypeLeast Noto Sans SC, Microsoft YaHei UI, Segoe UI");
+    public static readonly FontFamily SerifFont = new(new Uri("pack://application:,,,/TypeLeast;component/"),
+        "./Fonts/#Libre Caslon Text, Georgia");
     private const double DisplaySize = 20;
 
     static Theme()

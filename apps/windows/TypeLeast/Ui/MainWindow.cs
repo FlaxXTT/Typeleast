@@ -4,6 +4,7 @@ using System.ComponentModel;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Shell;
@@ -29,6 +30,7 @@ internal sealed class MainWindow : Window
     private readonly ContentControl content = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
     private readonly TextBlock badgeText = Theme.Text("", 11.5, Theme.Grey, wrap: false);
     private readonly System.Windows.Shapes.Ellipse badgeDot = new() { Width = 7, Height = 7 };
+    private readonly Border serviceBadge;
     private readonly Dictionary<Page, IPage> pages = new();
     private readonly Dictionary<Page, UIElement> pageSurfaces = new();
     private Page current = Page.Home;
@@ -64,7 +66,9 @@ internal sealed class MainWindow : Window
         workspace.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
         side = new DockPanel { Background = Theme.HomeSidebar, LastChildFill = false };
-        var brand = Theme.Row(9, BrandIcon(), Theme.Text("TypeLeast", 17, bold: true));
+        var wordmark = Theme.Text("TypeLeast", 23, Theme.HomeInk, wrap: false);
+        wordmark.FontFamily = Theme.SerifFont;
+        var brand = Theme.Row(9, BrandIcon(), wordmark);
         brand.Margin = new Thickness(20, 22, 0, 18);
         DockPanel.SetDock(brand, Dock.Top);
         side.Children.Add(brand);
@@ -78,7 +82,7 @@ internal sealed class MainWindow : Window
         var settings = NavButton(L10n.T("设置"), () => ShowPage(Page.Settings));
         nav[Page.Settings] = settings; settings.Margin = new Thickness(10, 4, 10, 16);
         DockPanel.SetDock(settings, Dock.Bottom); side.Children.Add(settings);
-        var badge = new Border
+        serviceBadge = new Border
         {
             Background = Theme.CardFill,
             CornerRadius = new CornerRadius(9),
@@ -86,8 +90,8 @@ internal sealed class MainWindow : Window
             Margin = new Thickness(12),
             Child = Theme.Row(7, badgeDot, badgeText),
         };
-        DockPanel.SetDock(badge, Dock.Bottom);
-        side.Children.Add(badge);
+        DockPanel.SetDock(serviceBadge, Dock.Bottom);
+        side.Children.Add(serviceBadge);
         var modes = ModePicker.Sidebar(host);
         DockPanel.SetDock(modes, Dock.Bottom);
         side.Children.Add(modes);
@@ -215,6 +219,8 @@ internal sealed class MainWindow : Window
         current = page;
         Background = overlay.Background = workspace.Background = page == Page.Home ? Theme.HomeWindow : Theme.Background;
         side.Background = page == Page.Home ? Theme.HomeSidebar : Theme.Sidebar;
+        serviceBadge.Visibility = page == Page.Home ? Visibility.Collapsed : Visibility.Visible;
+        content.Margin = page == Page.Home ? new Thickness(10, 0, 14, 14) : new Thickness(Theme.PageInset, 8, Theme.PageInset, Theme.PageInset);
         foreach (var (p, b) in nav) { b.Background = p == page ? (page == Page.Home ? Theme.HomeSelection : Theme.Selected) : Brushes.Transparent; b.FontWeight = p == page ? FontWeights.SemiBold : FontWeights.Normal; }
         if (!pages.TryGetValue(page, out var view))
         {
@@ -263,21 +269,24 @@ internal interface IPage
     void Refresh();
 }
 
-/// <summary>Hero, setup checklist and counts.</summary>
+/// <summary>Instinct and Cadence, with the shortcut, engine, and setup controls beside them.</summary>
 internal sealed class HomePage : IPage
 {
     private readonly AppHost host;
     private readonly MainWindow window;
-    private readonly StackPanel root = new();
+    private readonly Grid root = new();
     private readonly Button tryButton;
-    private readonly TextBlock heroTitle = Theme.Text("", 15, bold: true, wrap: false);
-    private readonly TextBlock hint = Theme.Text("", 12.5, Theme.Grey);
+    private readonly TextBlock hint = Theme.Text("", 12.5, Theme.HomeLabel);
     private readonly StackPanel checklist = new();
-    private readonly Border setupCard;
-    private readonly ContentControl insights = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, 0, 0, 12) };
-    private readonly StackPanel recent = new();
-    private readonly TextBlock engine = Theme.Text("", 12, Theme.Grey);
-    private readonly ContentControl keycaps = new();
+    private readonly Button setupButton;
+    private readonly Popup setupPopup = new() { Placement = PlacementMode.Left, StaysOpen = false, AllowsTransparency = true };
+    private readonly ContentControl insights = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch };
+    private readonly ContentControl dictationKey = new(), translationKey = new(), harnessKey = new();
+    private readonly TextBlock readiness = Theme.Text("", 12, Theme.HomeLabel);
+    private readonly TextBlock speechEngine = Theme.Text("", 14, Theme.HomeInk, bold: true);
+    private readonly TextBlock speechState = Theme.Text("", 12, Theme.HomeLabel);
+    private readonly TextBlock cleanupEngine = Theme.Text("", 14, Theme.HomeInk, bold: true);
+    private readonly TextBlock cleanupModel = Theme.Text("", 12, Theme.HomeLabel);
     private (int Count, int Characters, double Seconds)? lastStats;
     private DateTime statsDate;
     private long activityRevision = -1;
@@ -288,33 +297,73 @@ internal sealed class HomePage : IPage
     {
         this.host = host;
         this.window = window;
-        tryButton = Theme.Primary(L10n.T("试一下"), host.Toggle);
-        // One line: what to press, then 分享 and 试一下.
-        var hero = new DockPanel { LastChildFill = true };
-        var actions = Theme.Row(8, ActivityView.ShareButton(), tryButton);
-        DockPanel.SetDock(actions, Dock.Right); hero.Children.Add(actions);
-        heroTitle.VerticalAlignment = VerticalAlignment.Center;
-        hero.Children.Add(Theme.Stack(2, heroTitle, hint));
-        root.Children.Add(Theme.Card(hero, 14));
-        setupCard = Theme.Card(Theme.Stack(10, Theme.Text(L10n.T("设置位置"), 14, bold: true), checklist));
-        root.Children.Add(setupCard);
+        root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2, GridUnitType.Star) });
+        root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(12) });
+        root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = 190 });
+        insights.Margin = new Thickness(0, 5, 0, 0);
         root.Children.Add(insights);
-        var greeting = Theme.Text(L10n.T(DateTime.Now.Hour is >= 5 and < 12 ? "早上好" : DateTime.Now.Hour is >= 12 and < 18 ? "下午好" : "晚上好"), 48, Theme.HomeInk);
-        greeting.Margin = new Thickness(0, 0, 0, 8);
-        root.Children.Insert(0, greeting);
-        root.Children.Insert(1, keycaps);
-        root.Children.Add(Theme.Card(Theme.Stack(12, Theme.SettingRow(L10n.T("最近历史"), null,
-            Theme.Secondary(L10n.T("查看全部"), () => window.ShowPage(MainWindow.Page.History))), recent)));
-        root.Children.Add(Theme.Card(engine));
+
+        var share = ActivityView.ShareButton();
+        share.HorizontalAlignment = HorizontalAlignment.Right;
+        tryButton = Theme.Secondary(L10n.T("试试听写"), () => Shell.Open("notepad.exe"));
+        tryButton.ToolTip = L10n.T("打开记事本后，按听写快捷键开始。");
+        tryButton.Foreground = Theme.Accent;
+        tryButton.HorizontalAlignment = HorizontalAlignment.Left;
+        var shortcutHeading = new DockPanel();
+        DockPanel.SetDock(readiness, Dock.Right);
+        shortcutHeading.Children.Add(readiness);
+        shortcutHeading.Children.Add(Theme.Text(L10n.T("口述"), 12, Theme.HomeLabel));
+        var shortcutCard = HomeCard(Theme.Stack(8,
+            shortcutHeading, dictationKey,
+            Theme.Text(L10n.T("翻译"), 12, Theme.HomeLabel), translationKey,
+            Theme.Text(L10n.T("调用"), 12, Theme.HomeLabel), harnessKey, tryButton, hint), Theme.HomeSidebar);
+        var models = Theme.Secondary(L10n.T("管理模型"), () => window.Open(SettingsGuide.Entries[3]));
+        models.Foreground = Theme.Accent;
+        var engines = HomeCard(Theme.Stack(7, Theme.Text(L10n.T("引擎"), 23, Theme.HomeInk, bold: true),
+            Theme.Text(L10n.T("语音识别"), 12, Theme.HomeLabel), speechEngine, speechState,
+            new Border { Height = 1, Background = Theme.Line, Margin = new Thickness(0, 2, 0, 2) },
+            Theme.Text(L10n.T("整理"), 12, Theme.HomeLabel), cleanupEngine, cleanupModel, models), Theme.HomeTileSurface());
+        setupButton = Theme.Secondary(L10n.T("完成设置"), () => setupPopup.IsOpen = !setupPopup.IsOpen);
+        setupButton.Foreground = Theme.Accent;
+        setupPopup.PlacementTarget = setupButton;
+        var setupCard = HomeCard(Theme.Stack(9, Theme.Text(L10n.T("设置位置"), 14, bold: true), checklist), Theme.HomeWindow);
+        setupCard.Width = 384;
+        setupPopup.Child = setupCard;
+        root.Children.Add(setupPopup);
+        root.IsVisibleChanged += (_, _) => { if (!root.IsVisible) setupPopup.IsOpen = false; };
+        var update = Theme.Secondary(L10n.T("检查更新"), async () => host.SetHint(await host.Updates.Check()));
+        update.Foreground = Theme.Accent;
+        var version = HomeCard(Theme.Row(6, Theme.Text(L10n.T("版本 {0}", "v" + Updater.CurrentVersion), 12, Theme.HomeLabel), update), Theme.HomeTileSurface());
+        var controls = Theme.Stack(9, share, shortcutCard, engines, setupButton, version);
+        Grid.SetColumn(controls, 2);
+        root.Children.Add(controls);
     }
 
     public void Refresh()
     {
-        keycaps.Content = Theme.Keycaps(host.HotkeyLabel);
-        engine.Text = (host.Speech?.DisplayName ?? L10n.T("未选择语音模型")) + " · " + host.ServiceSummary + " · " + host.ModelSummary;
-        heroTitle.Text = L10n.T("按 ") + host.HotkeyLabel + L10n.T(" 说话，再按一次结束");
-        tryButton.Content = host.Phase == DictationPhase.Recording ? L10n.T("结束听写") : L10n.T("试一下");
-        tryButton.IsEnabled = host.Phase != DictationPhase.Thinking;
+        RefreshShortcut(dictationKey, host.HotkeyLabel, SettingsTab.Dictation);
+        RefreshShortcut(translationKey, host.Settings.TranslateHotkey is { } translate ? TapDetector.Label(translate) : null, SettingsTab.Translation);
+        RefreshShortcut(harnessKey, host.Settings.HarnessModifier is { } modifier ? TapDetector.Label(modifier) + " + " + L10n.T("空格") : null, SettingsTab.Harness);
+        readiness.Text = host.ServiceUp ? "● " + L10n.T("就绪") : "● " + L10n.T("未就绪");
+        readiness.Foreground = host.ServiceUp ? Theme.Success : Theme.HomeLabel;
+        readiness.ToolTip = host.ServiceSummary;
+        var speech = host.Speech;
+        var online = host.Settings.OnlineSpeechProvider;
+        var speechReady = online == OnlineASRProvider.Local ? speech?.Ready == true
+            : host.SpeechConfiguration().ApiKey.Length > 0;
+        speechEngine.Text = online switch
+        {
+            OnlineASRProvider.Doubao => L10n.T("豆包"),
+            OnlineASRProvider.FunASR => "Fun-ASR",
+            _ => speech?.DisplayName ?? L10n.T("未选择语音模型")
+        };
+        speechState.Text = online == OnlineASRProvider.Local ? (speechReady ? L10n.T("就绪") : host.ServiceSummary)
+            : L10n.T(speechReady ? "已保存" : "未就绪");
+        var llmConfigured = host.LlmConfigured;
+        cleanupEngine.Text = llmConfigured ? host.Settings.Preset.Name : L10n.T("没有整理模型（只去口头禅）");
+        cleanupModel.Text = llmConfigured ? host.Settings.LlmModel : "";
+        cleanupModel.Visibility = llmConfigured ? Visibility.Visible : Visibility.Collapsed;
+        tryButton.IsEnabled = host.Phase == DictationPhase.Idle;
         hint.Text = host.Hint;
         hint.Visibility = string.IsNullOrEmpty(host.Hint) ? Visibility.Collapsed : Visibility.Visible;
 
@@ -324,23 +373,24 @@ internal sealed class HomePage : IPage
         Action restart = host.RestartService;
         var serviceAction = host.Service.State == ServiceManager.Phase.NoNode ? (L10n.T("下载 Node.js"), openNode) : (L10n.T("重新启动"), restart);
         checklist.Children.Add(Item(running, L10n.T("本地服务"), running ? L10n.T("运行中") : host.ServiceSummary, serviceAction));
-        var speech = host.Speech;
-        var problem = Messages.SpeechProblem(speech);
         Action startDownload = () => { _ = host.DownloadModels(); };
         (string, Action)? download = null;
-        if (speech is { ModelsMissing: true } or { Phase: "error" }) download = (L10n.T("选择语音模型"), startDownload);
-        checklist.Children.Add(Item(speech?.Ready == true, host.Speech?.DisplayName ?? L10n.T("未选择语音模型"), problem.Length == 0 ? L10n.T("就绪，本机识别") : problem, download));
-        if (ModelMirror.NetworkFailure(speech)) checklist.Children.Add(GuideViews.MirrorHint(host, host.RetryModelDownload));
+        if (online != OnlineASRProvider.Local || speech is { ModelsMissing: true } or { Phase: "error" })
+            download = (L10n.T("选择语音模型"), startDownload);
+        checklist.Children.Add(Item(speechReady, speechEngine.Text, speechReady ? L10n.T("就绪") : speechState.Text, download));
+        if (online == OnlineASRProvider.Local && ModelMirror.NetworkFailure(speech))
+            checklist.Children.Add(GuideViews.MirrorHint(host, host.RetryModelDownload));
         Action openSettings = () => window.Open(SettingsGuide.Entries[1]);
         Action openPrivacy = () => Shell.Open("ms-settings:privacy-microphone");
-        checklist.Children.Add(Item(host.LlmConfigured, L10n.T("整理模型（你的 API Key）"),
-            host.LlmConfigured ? host.ModelSummary : "",
+        checklist.Children.Add(Item(llmConfigured, L10n.T("整理模型（你的 API Key）"), "",
             (L10n.T("打开设置"), openSettings)));
         checklist.Children.Add(Item(host.MicrophoneReady == true, L10n.T("麦克风"), L10n.T("录不到声音？请在「设置 → 隐私和安全性 → 麦克风」允许桌面应用"),
             (L10n.T("打开设置"), openPrivacy)));
         // Only what is not set up yet; the card disappears once everything works.
         foreach (var done in checklist.Children.OfType<Grid>().Where(g => g.Tag is true).ToList()) checklist.Children.Remove(done);
-        setupCard.Visibility = running && speech?.Ready == true && host.LlmConfigured && host.MicrophoneReady == true ? Visibility.Collapsed : Visibility.Visible;
+        var needsSetup = !running || !speechReady || !llmConfigured || host.MicrophoneReady != true;
+        setupButton.Visibility = needsSetup ? Visibility.Visible : Visibility.Collapsed;
+        if (!needsSetup) setupPopup.IsOpen = false;
 
         var today = DateTime.Today;
         var stats = host.History.Stats();
@@ -351,9 +401,23 @@ internal sealed class HomePage : IPage
             activityRevision = host.Activity.Revision;
             insights.Content = ActivityView.Insights(host.Activity, stats, today);
         }
-        recent.Children.Clear();
-        foreach (var entry in host.History.Entries.Take(3)) recent.Children.Add(Theme.Text(entry.Time.ToLocalTime().ToString("g", L10n.Culture) + "  " + entry.Text, 13));
-        if (recent.Children.Count == 0) recent.Children.Add(Theme.Text(L10n.T("没有听写记录。"), 13, Theme.Grey));
+    }
+
+    private void RefreshShortcut(ContentControl slot, string? bind, SettingsTab tab)
+    {
+        if (slot.Content is not null && Equals(slot.Tag, bind)) return;
+        slot.Tag = bind;
+        slot.Content = bind is not null ? Theme.Keycaps(bind)
+            : Theme.Secondary(L10n.T("设置快捷键"), () => window.Open(new SettingsGuide.Entry("", "", "settings", tab)));
+    }
+
+    private static Border HomeCard(UIElement child, Brush background)
+    {
+        var card = Theme.Card(child, 14);
+        card.CornerRadius = new CornerRadius(Theme.HomeCardRadius);
+        card.Background = background;
+        card.Margin = new Thickness(0);
+        return card;
     }
 
     private static Grid Item(bool done, string title, string detail, (string Label, Action Run)? action, bool showActionWhenDone = false)

@@ -42,8 +42,11 @@ internal static class ActivityView
 
         var activity = Activity(log, today);
         activity.Margin = new Thickness(0, 0, 14, 0);
-        var stack = Theme.Stack(0, grid, activity);
-        return new Border { CornerRadius = new CornerRadius(Theme.HomeCardRadius), Padding = new Thickness(16, 16, 2, 16), Background = Dots(), Child = stack };
+        var title = Theme.Text("Instinct", 38, Theme.HomeLabel);
+        title.FontFamily = Theme.SerifFont;
+        var stack = Theme.Stack(0, title, grid, activity);
+        title.Margin = new Thickness(0, 0, 0, 12);
+        return new Border { CornerRadius = new CornerRadius(Theme.PanelRadius), Padding = new Thickness(12, 10, 0, 12), Background = Dots(), Child = stack };
     }
 
     /// <summary>分享 (on the Home hero): copy the website and GitHub links, or open either.</summary>
@@ -87,8 +90,9 @@ internal static class ActivityView
             line.Children.Add(new TextBlock { Text = value, FontSize = 30, FontWeight = FontWeights.Bold, Foreground = Theme.HomeInk, FontFamily = Theme.Font, VerticalAlignment = VerticalAlignment.Bottom });
             line.Children.Add(new TextBlock { Text = unit, FontSize = 13, FontWeight = FontWeights.SemiBold, Foreground = Theme.HomeInk, FontFamily = Theme.Font, Margin = new Thickness(4, 0, 10, 6), VerticalAlignment = VerticalAlignment.Bottom });
         }
-        return new Border { Background = Theme.HomeTileSurface(), BorderThickness = new Thickness(1), BorderBrush = Theme.HomeMetricBorder, CornerRadius = new CornerRadius(Theme.HomeCardRadius), Padding = new Thickness(20, 18, 20, 18),
-            Child = Theme.Stack(6, line, Theme.Text(label, 13, Theme.Grey)) };
+        var figure = new Viewbox { HorizontalAlignment = HorizontalAlignment.Left, StretchDirection = StretchDirection.DownOnly, Child = line };
+        return new Border { Background = Theme.HomeTileSurface(), BorderThickness = new Thickness(1), BorderBrush = Theme.HomeMetricBorder, CornerRadius = new CornerRadius(Theme.HomeCardRadius), Padding = new Thickness(15, 12, 15, 12),
+            Child = Theme.Stack(5, figure, Theme.Text(label, 13, Theme.HomeLabel)) };
     }
 
     /// <summary>A faint grid of dots behind the insights.</summary>
@@ -121,8 +125,10 @@ internal static class ActivityView
         var legend = Theme.Row(6, Theme.Text(L10n.T("更少"), 12, Theme.Grey, wrap: false));
         for (var level = 1; level < 5; level++) legend.Children.Add(Square(level));
         legend.Children.Add(Theme.Text(L10n.T("更多"), 12, Theme.Grey, wrap: false));
-        return new Border { Background = Theme.HomeTileSurface(), BorderThickness = new Thickness(1), BorderBrush = Theme.HomeMetricBorder, CornerRadius = new CornerRadius(Theme.HomeCardRadius), Padding = new Thickness(20),
-            Child = Theme.Stack(16, Theme.Text("Cadence", 22, Theme.HomeInk, bold: true), figures, content, legend) };
+        var title = Theme.Text("Cadence", 25, Theme.HomeInk);
+        title.FontFamily = Theme.SerifFont;
+        return new Border { Background = Theme.HomeTileSurface(), BorderThickness = new Thickness(1), BorderBrush = Theme.HomeMetricBorder, CornerRadius = new CornerRadius(Theme.HomeCardRadius), Padding = new Thickness(13),
+            Child = Theme.Stack(9, title, content, legend, figures) };
     }
 
     private static UIElement Grid(ActivityLog log, DateTime today, int weeks)
