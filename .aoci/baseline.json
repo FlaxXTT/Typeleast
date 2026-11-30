@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-11-18T17:19:15Z",
-  "updated_at": "2026-11-30T10:18:45Z",
+  "updated_at": "2026-11-30T15:40:51Z",
   "files": {
     ".gitattributes": {
       "role": "index",
@@ -11,9 +11,9 @@
     },
     ".github/release-notes-windows.md": {
       "role": "index",
-      "sha256": "41ed09d4c5045eb1b59cd358c0fdbeb09cfef8ea8516410a06465b7dd1093aa3",
-      "size": 1183,
-      "normalized_sha256": "41ed09d4c5045eb1b59cd358c0fdbeb09cfef8ea8516410a06465b7dd1093aa3"
+      "sha256": "192ad95e70c936048c697a7da9cc10d38d1f04bdb5231b12eb36f41a2f2fd12e",
+      "size": 1559,
+      "normalized_sha256": "192ad95e70c936048c697a7da9cc10d38d1f04bdb5231b12eb36f41a2f2fd12e"
     },
     ".github/release-notes.md": {
       "role": "index",
@@ -83,9 +83,9 @@
     },
     "aoci.code.txt": {
       "role": "index",
-      "sha256": "dcd689d78f1552463202114cbd1ed9015877b5ed7a7fa2333528b439a687f64f",
-      "size": 130462,
-      "normalized_sha256": "dcd689d78f1552463202114cbd1ed9015877b5ed7a7fa2333528b439a687f64f"
+      "sha256": "692d756d504e333f652efb8df26e2c826d0b50fe569d22855f8e3f95b4e48ec4",
+      "size": 130501,
+      "normalized_sha256": "692d756d504e333f652efb8df26e2c826d0b50fe569d22855f8e3f95b4e48ec4"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -1040,9 +1040,9 @@
     },
     "apps/windows/Directory.Build.props": {
       "role": "index",
-      "sha256": "1933ca43a1107f0066adec381b4ac99510745d7878a820394b2bdcdac7970b1c",
+      "sha256": "cfb078e066bd773eb85fdf3d4e999a6af597e7f6261c48ee7fdc76b8d4d3583f",
       "size": 588,
-      "normalized_sha256": "1933ca43a1107f0066adec381b4ac99510745d7878a820394b2bdcdac7970b1c"
+      "normalized_sha256": "cfb078e066bd773eb85fdf3d4e999a6af597e7f6261c48ee7fdc76b8d4d3583f"
     },
     "apps/windows/README.md": {
       "role": "index",

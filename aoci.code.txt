@@ -12,7 +12,7 @@ wrangler.jsonc[OV4T]: F:为Cloudflare部署声明静态资源输出 | R:code:sit
 README.en.md[SU5T]: F:用英文文案、动效和架构图介绍免费听写、全局翻译与 Skill 管理 | R:code:README.md,code:docs/user-guide.en.md,code:docs/CODE_SIGNING_POLICY.md,code:apps/macos/Sources/DictationController.swift | A:下载、免费本机配置、使用指南、短片与归档提示词 | S:验证归档副本可独立调用并获授权后，才移走指定原件。
 
 ===/<repository>/.github/===
-release-notes-windows.md[SV4T]: F:说明Windows 11 x64 2.1.31的界面、会议、安全与语音更新 | R:code:.github/workflows/release-windows.yml,code:apps/windows/TypeLeast.Core/ReleaseSummary.cs | A:typeleast-update双语摘要、Setup、Portable | S:更新器按语言标记取摘要，发布页保留完整安装和加速包说明。
+release-notes-windows.md[SV4T]: F:说明Windows 11 x64 2.1.32的首页、Harness EQ、模型思考和语音加速状态更新 | R:code:.github/workflows/release-windows.yml,code:apps/windows/TypeLeast.Core/ReleaseSummary.cs | A:typeleast-update双语摘要、Setup、Portable、SHA256SUMS.txt | S:更新器按语言标记取摘要，发布页保留完整安装和加速包说明。
 release-notes.md[SV5T]: F:提供macOS 2.1.37的Effort评分与光标浮标修复双语发布说明 | R:code:apps/macos/Sources/ReleaseSummary.swift,code:.github/workflows/release.yml,code:.github/release-notes-windows.md | A:typeleast-update语言标记、固定签名身份迁移、Windows独立下载 | S:Mac应用仅提取对应语言块，发布页使用全文。
 
 ===/<repository>/.github/workflows/===
@@ -197,7 +197,7 @@ setup-publisher-on-mac.sh[OS5T]: F:引导所有者在Mac完成发布身份配置
 setup-release-signing.sh[OS7T]: F:将长期发布证书导入托管CI临时钥匙串 | R:code:.github/workflows/release.yml,code:apps/macos/scripts/cleanup-release-signing.sh | A:发布Secrets、TYPELEAST_SIGN_IDENTITY | S:正式发布不能临时生成另一发布身份
 
 ===/<repository>/apps/windows/===
-Directory.Build.props[FV4T]: F:共享Windows项目的C#版本和2.1.31程序集版本，规范可复现构建 | R:code:apps/windows/package.ps1,code:.github/workflows/release-windows.yml | A:LangVersion、Nullable、Version、PathMap | S:-
+Directory.Build.props[FV4T]: F:共享Windows项目的C#配置和2.1.32程序集版本，规范可复现构建 | R:code:apps/windows/package.ps1,code:.github/workflows/release-windows.yml | A:LangVersion、Nullable、Version、PathMap | S:-
 README.md[SV4T]: F:说明Windows 11 x64的构建、加速包、存储和交互验收 | R:code:apps/windows/package.ps1,code:apps/windows/package-asr-runtimes.ps1,code:docs/windows-parity.md | A:Setup、Portable、本机状态目录、Windows Hello | S:-
 package.ps1[OV8S]: F:构建并验证Windows x64自包含应用、Setup和便携ZIP | R:code:apps/windows/installer/TypeLeast.iss,code:apps/windows/Directory.Build.props,code:service/scripts/setup-models.mjs,code:.github/workflows/release-windows.yml | A:NodeVersion、OutDir、CPU INT8模型、Setup、Portable | S:随包Node核对官方SHA256，服务与CPU模型可离线启动。三个厂商加速包单独构建。
 package-asr-runtimes.ps1[OV8M]: F:打包CUDA、AMD DirectML和Intel OpenVINO的Windows x64语音运行时与许可证 | R:code:.github/workflows/release-windows.yml,code:service/lib/windows-asr-runtimes.js,code:THIRD-PARTY-NOTICES.md | A:TypeLeast-ASR-Runtime-win-x64包、runtime.json、abi、sherpa | S:上游下载绑定固定版本和哈希，AMD/Intel构建与推理ABI一致。拒绝覆盖同名产物和超发布平台大小限制的包。
