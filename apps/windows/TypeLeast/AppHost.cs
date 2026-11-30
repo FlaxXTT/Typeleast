@@ -191,12 +191,12 @@ internal sealed class AppHost : IDictationHost
         selection = new SelectionTranslator(app.Dispatcher)
         {
             Enabled = () => Settings.SelectionTranslate && dictation.Phase == DictationPhase.Idle && !Settings.NeedsPractice,
-            PreferredTarget = () => Settings.TranslateTarget,
+            PreferredTarget = () => Settings.SelectionTranslateTarget is { Length: > 0 } target ? target : Settings.TranslateTarget,
             Translate = async (text, target) =>
             {
                 if (ActiveRoute is not { } route) return null;
                 var result = await Client.PolishAsync(text, Settings.Language, "prompt", route, target, Settings.VariantsHeader,
-                    CancellationToken.None, profile: History.Profile);
+                    CancellationToken.None, profile: History.Profile, translatePrompt: AppPaths.ReadTranslationPrompt());
                 // A failed translation comes back as the original text: report it instead of showing it.
                 return result.Fallback ? null : result.InsertableText;
             },
@@ -393,7 +393,7 @@ internal sealed class AppHost : IDictationHost
     {
         if (refreshing || quitting) return;
         // Retry recordings live 24 hours; this runs at least every 30 seconds.
-        if (Settings.KeepAudio24h && !vault.Locked) PruneAudio();
+        if (Settings.KeepAudio24h) PruneAudio();
         if (DateTime.UtcNow - lastHousekeeping >= HealthPolling.Housekeeping)
         {
             lastHousekeeping = DateTime.UtcNow;
@@ -516,8 +516,12 @@ internal sealed class AppHost : IDictationHost
 
     private void PruneAudio()
     {
-        if (vault.Locked) return;
-        try { RetainedAudio.Prune(Settings.KeepAudio24h && Settings.HistoryRetention != "never" ? History.Entries.Select(e => e.AudioId).OfType<string>() : Array.Empty<string>()); }
+        try
+        {
+            if (vault.Locked) RetainedAudio.PruneExpired();
+            else RetainedAudio.Prune(Settings.KeepAudio24h && Settings.HistoryRetention != "never"
+                ? History.Entries.Select(e => e.AudioId).OfType<string>() : Array.Empty<string>());
+        }
         catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException) { SetHint(L10n.T("无法删除保留的录音。请检查文件权限。")); }
     }
     public void DeleteHistory(string id) { History.Remove(id); PruneAudio(); Raise(); }

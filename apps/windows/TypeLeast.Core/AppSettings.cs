@@ -13,8 +13,7 @@ public enum DictationKey
 }
 
 /// <summary>
-/// The app's own settings, in %APPDATA%\TypeLeast\app-settings.json. The API key is
-/// NOT here: it lives in the Windows Credential Manager (see CredentialStore).
+/// The app's own settings in %APPDATA%\TypeLeast\app-settings.json. The credential store holds API keys separately.
 /// </summary>
 public sealed class AppSettings
 {
@@ -25,6 +24,7 @@ public sealed class AppSettings
     public int TranslateKeyDefaults { get; set; } = 1;
     /// <summary>选中即翻译: a mouse selection offers a 「翻译」 button and shows the translation in a bubble.</summary>
     public bool SelectionTranslate { get; set; } = true;
+    public string SelectionTranslateTarget { get; set; } = "";
     public DictationKey? AssistantHotkey { get; set; }
     public DictationKey? HarnessModifier { get; set; } = DictationKey.RightAlt;
     /// <summary>Target language code the service knows (en, zh, ja, ko, fr, de, es, pt, it, ru).</summary>
@@ -180,6 +180,7 @@ public sealed class AppSettings
                 loaded.InterfaceLanguage = L10n.Normalize(loaded.InterfaceLanguage);
                 if (!new[] { "auto", "zh", "en", "yue", "ja", "ko" }.Contains(loaded.Language)) loaded.Language = "auto";
                 if (!TranslateTargets.Contains(loaded.TranslateTarget)) loaded.TranslateTarget = "en";
+                if (!TranslateTargets.Contains(loaded.SelectionTranslateTarget)) loaded.SelectionTranslateTarget = "";
                 if (!ZhVariants.Contains(loaded.ZhVariant)) loaded.ZhVariant = "hans";
                 // The two keys must differ; the dictation key wins.
                 if (loaded.TranslateHotkey == loaded.Hotkey) loaded.TranslateHotkey = null;

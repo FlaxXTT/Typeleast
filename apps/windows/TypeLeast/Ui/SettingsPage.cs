@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
@@ -9,10 +10,7 @@ using TypeLeast.Core;
 namespace TypeLeast.Ui;
 
 /// <summary>
-/// Settings: dictation, the cleanup model (the user's own API key, kept in the
-/// Windows Credential Manager), the local service and speech model, and about.
-/// Inputs are built once; Refresh() only updates status lines, so typing is never
-/// interrupted by a periodic update.
+/// The Hub's settings. Health refreshes update status lines independently of form inputs.
 /// </summary>
 internal sealed class SettingsPage : IPage
 {
@@ -67,27 +65,30 @@ internal sealed class SettingsPage : IPage
         dictationLanguage.SelectionChanged += (_, _) => {
             if (!refreshingLanguage && host.Speech?.CanSetLanguage != false && dictationLanguage.SelectedItem is ComboBoxItem { Tag: string code }) { s.Language = code; host.SaveSettings(); }
         };
-        var translateTarget = Theme.Choice(160);
         var targetLabels = new[] { "English", L10n.T("中文"), "日本語", "한국어", "Français", "Deutsch", "Español", "Português", "Italiano", "Русский" };
-        for (var i = 0; i < AppSettings.TranslateTargets.Length; i++)
-            translateTarget.Items.Add(new ComboBoxItem { Content = targetLabels[i], Tag = AppSettings.TranslateTargets[i] });
-        translateTarget.SelectedIndex = Array.IndexOf(AppSettings.TranslateTargets, s.TranslateTarget);
-        translateTarget.SelectionChanged += (_, _) => { if (translateTarget.SelectedItem is ComboBoxItem { Tag: string v }) { s.TranslateTarget = v; host.SaveSettings(); } };
+        ComboBox TargetChoice(string current, Action<string> change, bool followShortcut = false)
+        {
+            var choice = Theme.Choice(180);
+            if (followShortcut)
+                choice.Items.Add(new ComboBoxItem { Content = L10n.T("跟随快捷键设置"), Tag = "" });
+            for (var i = 0; i < AppSettings.TranslateTargets.Length; i++)
+                choice.Items.Add(new ComboBoxItem { Content = targetLabels[i], Tag = AppSettings.TranslateTargets[i] });
+            choice.SelectedIndex = Array.IndexOf(AppSettings.TranslateTargets, current) + (followShortcut ? 1 : 0);
+            choice.SelectionChanged += (_, _) =>
+            {
+                if (choice.SelectedItem is ComboBoxItem { Tag: string value }) { change(value); host.SaveSettings(); }
+            };
+            return choice;
+        }
+        var translateTarget = TargetChoice(s.TranslateTarget, value => s.TranslateTarget = value);
+        var selectionTarget = TargetChoice(s.SelectionTranslateTarget, value => s.SelectionTranslateTarget = value, followShortcut: true);
+        selectionTarget.IsEnabled = s.SelectionTranslate;
 
         var zhVariant = Theme.Choice(160);
         foreach (var (code, label) in new[] { ("hans", L10n.T("简体")), ("tw", L10n.T("繁体（台湾）")), ("hk", L10n.T("繁体（香港）")) })
             zhVariant.Items.Add(new ComboBoxItem { Content = label, Tag = code });
         zhVariant.SelectedIndex = Array.IndexOf(AppSettings.ZhVariants, s.ZhVariant);
         zhVariant.SelectionChanged += (_, _) => { if (zhVariant.SelectedItem is ComboBoxItem { Tag: string v }) { s.ZhVariant = v; host.SaveSettings(); } };
-
-        var languageRows = new UIElement[]
-        {
-            Theme.SettingRow(L10n.T("听写语言"), null, dictationLanguage),
-            Theme.SettingRow(L10n.T("翻译成"), null, translateTarget),
-            Theme.SettingRow(L10n.T("选中即翻译"), Theme.Text(L10n.T("用鼠标选中文字，旁边出现「翻译」按钮，译文在气泡里显示。"), 12, Theme.Grey),
-                Theme.Toggle(s.SelectionTranslate, v => { s.SelectionTranslate = v; host.SaveSettings(); })),
-            Theme.SettingRow(L10n.T("中文字形"), null, zhVariant),
-        };
 
         // ---- dictation
         var hotkey = Theme.Choice(160);
@@ -218,16 +219,14 @@ internal sealed class SettingsPage : IPage
             : Theme.Secondary(L10n.T("锁定历史记录和 API Key"), host.LockVault);
         privacyAction.Visibility = s.WindowsHelloLock ? Visibility.Visible : Visibility.Collapsed;
 
-        // Three tabs, each a few cards that put related settings together.
-        AddTab(L10n.T("听写"),
+        var dictationCards = new UIElement[] {
             Section(L10n.T("快捷键"),
                 Theme.SettingRow(L10n.T("听写快捷键"), Theme.Text(L10n.T("按一下开始，再按一下结束。右 Alt 在部分键盘上是 AltGr，请换键。"), 12, Theme.Grey), hotkey),
-                Theme.SettingRow(L10n.T("翻译快捷键"), Theme.Text(L10n.T("不能与听写键相同。"), 12, Theme.Grey), translateKey),
-                Theme.SettingRow(L10n.T("提示词模式"), Theme.Text(L10n.T("先说清能读哪些资料、能否联网，以及是创新还是重复的工作。"), 12, Theme.Grey), assistantKey),
                 Theme.SettingRow(L10n.T("粘贴上一条"), null, pasteKey),
-                Theme.SettingRow("Harness EQ", null, harnessKey),
                 Theme.SettingRow(L10n.T("取消"), null, Theme.Keycaps("Esc"))),
-            Section(L10n.T("语言"), languageRows),
+            Section(L10n.T("语言"),
+                Theme.SettingRow(L10n.T("听写语言"), null, dictationLanguage),
+                Theme.SettingRow(L10n.T("中文字形"), null, zhVariant)),
             Section(L10n.T("麦克风与声音"),
                 Theme.SettingRow(L10n.T("麦克风"), null, mic),
                 Theme.SettingRow(L10n.T("麦克风测试"), null, Theme.Secondary(L10n.T("开始测试"), () => MicrophoneTestPanel.Show(host))),
@@ -235,14 +234,8 @@ internal sealed class SettingsPage : IPage
                 Theme.SettingRow(L10n.T("听写时静音"), null, Theme.Toggle(s.MuteOtherAudio, v => { s.MuteOtherAudio = v; host.SaveSettings(); }))),
             Section(L10n.T("整理选项"),
                 Theme.SettingRow(L10n.T("参考输入框内容"), null, Theme.Toggle(s.UseFieldContext, v => { s.UseFieldContext = v; host.SaveSettings(); })),
-                Theme.SettingRow(L10n.T("提示词模型建议"), null, Theme.Toggle(s.RecommendPromptModel, v => { s.RecommendPromptModel = v; host.SaveSettings(); }))));
-        AddTab(L10n.T("模型"),
-            modelSection,
-            Section(L10n.T("整理模型思考能力"),
-                Theme.SettingRow(L10n.T("思考与强度"), null, Theme.Secondary(L10n.T("探测思考能力"), async () => await ProbeThinking()))),
-            Section(L10n.T("语音模型"),
-                Theme.SettingRow(L10n.T("当前识别模型"), speechStatus, Theme.Row(8, progress, downloadButton))),
-            speechModels.View, Theme.Card(new OnlineSpeechSettings(host).View));
+                Theme.SettingRow(L10n.T("语义分档"), null, Theme.Toggle(s.SemanticRouting, v => { s.SemanticRouting = v; host.SaveSettings(); })))
+        };
         AddTab(L10n.T("通用"),
             Section(L10n.T("外观与启动"),
                 Theme.SettingRow(L10n.T("界面语言"), Theme.Text(L10n.T("重启后生效。"), 12, Theme.Grey), uiLanguage),
@@ -268,6 +261,34 @@ internal sealed class SettingsPage : IPage
                 Theme.SettingRow(L10n.T("更新下载源"), null, UpdateSourceChoice(s)),
                 Theme.SettingRow(L10n.T("数据文件夹"), Theme.Text(L10n.T("识别：本机（sherpa-onnx）· 整理：你的模型"), 12, Theme.Grey),
                     Theme.Secondary(L10n.T("打开数据文件夹"), () => Shell.Open(AppPaths.StateDirectory())))));
+        AddTab(L10n.T("听写"), dictationCards);
+        AddTab(L10n.T("翻译设置"),
+            Section(L10n.T("快捷键翻译"),
+                Theme.SettingRow(L10n.T("翻译快捷键"), Theme.Text(L10n.T("不能与听写键相同。"), 12, Theme.Grey), translateKey),
+                Theme.SettingRow(L10n.T("翻译成"), null, translateTarget)),
+            Section(L10n.T("选中即翻译"),
+                Theme.SettingRow(L10n.T("显示翻译按钮"),
+                    Theme.Text(L10n.T("用鼠标选中文字，旁边出现「翻译」按钮，译文在气泡里显示。"), 12, Theme.Grey),
+                    Theme.Toggle(s.SelectionTranslate, v => { s.SelectionTranslate = selectionTarget.IsEnabled = v; host.SaveSettings(); })),
+                Theme.SettingRow(L10n.T("首选译文语言"), null, selectionTarget)));
+        AddTab(L10n.T("个性化"),
+            Section(L10n.T("整理提示词"),
+                PromptFile("识别纠错提示词", "minimal-cleanup.md"),
+                PromptFile("简要整理提示词", "brief-cleanup.md"),
+                PromptFile("ASR Engineering 提示词", "asr-engineering.md"),
+                PromptFile("翻译提示词", AppPaths.TranslationPromptName, 8000, "{{to}} 代表目标语言。")));
+        AddTab(L10n.T("模型"),
+            modelSection,
+            Section(L10n.T("整理模型思考能力"),
+                Theme.SettingRow(L10n.T("思考与强度"), null, Theme.Secondary(L10n.T("探测思考能力"), async () => await ProbeThinking()))),
+            Section(L10n.T("语音模型"),
+                Theme.SettingRow(L10n.T("当前识别模型"), speechStatus, Theme.Row(8, progress, downloadButton))),
+            speechModels.View, Theme.Card(new OnlineSpeechSettings(host).View));
+        AddTab("Harness EQ",
+            Section(L10n.T("快捷键"), Theme.SettingRow("Harness EQ", null, harnessKey)),
+            Section(L10n.T("提示词模式"),
+                Theme.SettingRow(L10n.T("快捷键"), null, assistantKey),
+                Theme.SettingRow(L10n.T("提示词模型建议"), null, Theme.Toggle(s.RecommendPromptModel, v => { s.RecommendPromptModel = v; host.SaveSettings(); }))));
         DockPanel.SetDock(root, Dock.Top); surface.Children.Add(root);
         DockPanel.SetDock(tabBar, Dock.Top); surface.Children.Add(tabBar);
         surface.Children.Add(new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = tabContent });
@@ -330,8 +351,7 @@ internal sealed class SettingsPage : IPage
         tabBar.Children.Add(button);
     }
 
-    /// <summary>Show one tab (0 听写, 1 整理, 2 通用, 3 隐私与权限, 4 服务与更新).</summary>
-    public void SelectTab(int index) => ShowTab(Math.Clamp(index, 0, tabs.Count - 1));
+    public void SelectTab(SettingsTab tab) => ShowTab((int)tab);
 
     private void ShowTab(int index)
     {
@@ -342,6 +362,71 @@ internal sealed class SettingsPage : IPage
         {
             Theme.SetPillSelected(tabs[i].Button, i == index);
         }
+    }
+
+    private static Expander PromptFile(string title, string filename, int limit = 32_000, string? detail = null)
+    {
+        var path = Path.Combine(AppPaths.StateDirectory(), filename);
+        var editor = Theme.Input("", 0);
+        editor.Width = double.NaN;
+        editor.HorizontalAlignment = HorizontalAlignment.Stretch;
+        editor.MinHeight = 110;
+        editor.MaxHeight = 240;
+        editor.MaxLength = limit;
+        editor.AcceptsReturn = true;
+        editor.TextWrapping = TextWrapping.Wrap;
+        editor.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
+        var status = Theme.Text("", 12, Theme.Grey);
+        var content = new StackPanel { Margin = new Thickness(4, 8, 4, 8) };
+        var row = new Expander { Header = L10n.T(title), Content = content, Margin = new Thickness(0, 8, 0, 4) };
+        if (detail is not null) content.Children.Add(Theme.Text(L10n.T(detail), 12, Theme.Grey));
+        content.Children.Add(Theme.Text(L10n.T("留空时使用内置提示词。"), 12, Theme.Grey));
+        content.Children.Add(editor);
+
+        string Read()
+        {
+            var file = new FileInfo(path);
+            if (!file.Exists) return "";
+            if (file.Length > limit * 4L || file.Attributes.HasFlag(FileAttributes.ReparsePoint)) throw new IOException();
+            var text = File.ReadAllText(path);
+            return text.Length <= limit ? text : throw new IOException();
+        }
+        string? original = null;
+        var save = Theme.Secondary(L10n.T("保存"), () =>
+        {
+            var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                if (original is null || Read() != original)
+                {
+                    status.Text = L10n.T("提示词文件已更改，请重新打开编辑器。");
+                    return;
+                }
+                File.WriteAllText(temporary, editor.Text);
+                File.Move(temporary, path, overwrite: true);
+                original = editor.Text;
+                status.Text = L10n.T("提示词已保存。");
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                status.Text = L10n.T("无法保存提示词。");
+            }
+            finally
+            {
+                try { File.Delete(temporary); }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+            }
+        });
+        content.Children.Add(Theme.Row(8, save, status));
+        row.Expanded += (_, _) =>
+        {
+            original = null;
+            try { original = Read(); status.Text = ""; }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { status.Text = L10n.T("无法读取提示词。"); }
+            editor.Text = original ?? "";
+            editor.IsEnabled = save.IsEnabled = original is not null;
+        };
+        return row;
     }
 
     private static Border Section(string title, params UIElement[] rows)

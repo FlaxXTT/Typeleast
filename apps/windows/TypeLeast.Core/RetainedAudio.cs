@@ -36,15 +36,20 @@ public sealed class RetainedAudio
         if (!Wav.IsCanonical(bytes)) { CryptographicOperations.ZeroMemory(bytes); throw new InvalidDataException("Invalid audio"); }
         return bytes;
     }
-    public void Prune(IEnumerable<string> activeIds)
+    public void Prune(IEnumerable<string> activeIds) => Prune(activeIds.ToHashSet(StringComparer.Ordinal));
+
+    public void PruneExpired() => Prune(null);
+
+    private void Prune(HashSet<string>? active)
     {
         if (!Directory.Exists(directory)) return;
         if (new DirectoryInfo(directory).Attributes.HasFlag(FileAttributes.ReparsePoint)) throw new UnauthorizedAccessException("Audio link rejected");
-        var active = activeIds.ToHashSet(StringComparer.Ordinal);
+        var cutoff = DateTime.UtcNow - Lifetime;
         foreach (var path in Directory.EnumerateFiles(directory, "*.audio"))
         {
             var id = Path.GetFileNameWithoutExtension(path);
-            if (Regex.IsMatch(id, "^[a-f0-9]{32}$") && (!active.Contains(id) || File.GetLastWriteTimeUtc(path) <= DateTime.UtcNow - Lifetime)) File.Delete(path);
+            if (Regex.IsMatch(id, "^[a-f0-9]{32}$") && (active?.Contains(id) == false || File.GetLastWriteTimeUtc(path) <= cutoff))
+                File.Delete(path);
         }
     }
 }

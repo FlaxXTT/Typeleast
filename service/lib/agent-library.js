@@ -239,7 +239,7 @@ async function importCandidates(paths, { allowDirectories, applications }) {
   for (const chosen of new Set(list(paths).filter(value => typeof value === "string" && isAbsolute(value)))) {
     let path = chosen;
     try {
-      const archived = chosen.includes(".asar/") ? await readArchivedSkill(applications, chosen) : null;
+      const archived = /\.asar[\\/]/u.test(chosen) ? await readArchivedSkill(applications, chosen) : null;
       if (!archived && allowDirectories && (await lstat(path)).isDirectory()) path = join(path, "SKILL.md");
       if (candidates.has(path)) continue;
       const packaged = !archived && isSkillPackage(path) ? await readSkillPackage(path) : null;

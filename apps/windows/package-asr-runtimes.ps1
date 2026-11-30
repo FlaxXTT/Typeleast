@@ -106,6 +106,18 @@ function Build-Sherpa([string]$Backend, [string]$OrtPackage, [string]$Output, [s
             "-DSHERPA_ONNX_ENABLE_WEBSOCKET=OFF", "-DSHERPA_ONNX_ENABLE_TTS=ON",
             "-DSHERPA_ONNX_ENABLE_PYTHON=OFF", "-DSHERPA_ONNX_ENABLE_TESTS=OFF",
             "-DSHERPA_ONNX_USE_STATIC_CRT=ON")
+        # Sherpa's Node addon imports the complete C API, including TTS. MSVC
+        # uses espeak-ng's compatibility headers and has no __has_include_next.
+        $compat = Join-Path $build "_deps\espeak_ng-src\src\include\compat"
+        foreach ($name in "endian.h", "unistd.h") {
+            $header = Join-Path $compat $name
+            $original = Get-Content $header -Raw
+            if (-not $original.Contains("#if __has_include_next(")) {
+                throw "The espeak-ng compatibility header changed: $name."
+            }
+            $prefix = "#if defined(_MSC_VER) && !defined(__has_include_next)`n#define __has_include_next(x) 0`n#endif`n"
+            [System.IO.File]::WriteAllText($header, $prefix + $original)
+        }
         Invoke-Checked "cmake" @("--build", $build, "--config", "Release", "--parallel", "4", "--target", "sherpa-onnx-c-api")
         $dll = Get-ChildItem $build -Recurse -File -Filter "sherpa-onnx-c-api.dll" | Select-Object -First 1
         if (-not $dll) { throw "Sherpa C API build did not produce its x64 DLL." }

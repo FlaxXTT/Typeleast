@@ -1,5 +1,5 @@
 import { lstat, mkdir, mkdtemp, open, rename, rm, writeFile } from "node:fs/promises";
-import { basename, dirname, join } from "node:path";
+import { dirname, join, posix } from "node:path";
 import { fingerprint } from "./agent-config.js";
 import { slimSkillMarkdown } from "./skill-import.js";
 
@@ -47,11 +47,12 @@ async function withArchive(archive, callback) {
 }
 
 export async function readArchivedSkill(applications, path, includeFiles = false) {
-  const archive = asarPaths(applications).find(file => path.startsWith(file + "/"));
+  const archive = asarPaths(applications).find(file => path.startsWith(file + "/") || (process.platform === "win32" && path.startsWith(file + "\\")));
   if (!archive) return null;
-  const resource = path.slice(archive.length + 1);
-  const parent = dirname(resource);
-  if (!packageRoots.includes(dirname(parent)) || !safeComponent(basename(parent)) || basename(resource) !== "SKILL.md") return null;
+  const resource = path.slice(archive.length + 1).replaceAll("\\", "/");
+  if (!resource.split("/").every(safeComponent)) return null;
+  const parent = posix.dirname(resource);
+  if (!packageRoots.includes(posix.dirname(parent)) || posix.basename(resource) !== "SKILL.md") return null;
   return await withArchive(archive, async (root, read) => {
     const directory = entry(root, parent);
     const skill = directory?.files?.["SKILL.md"];

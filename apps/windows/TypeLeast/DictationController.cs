@@ -174,7 +174,7 @@ internal sealed class DictationController
         try
         {
             var result = await Client.PolishAsync(text, options.Language, "prompt", options.Route, options.TranslateTo, options.Variants,
-                operation.Token, profile: History.Profile);
+                operation.Token, profile: History.Profile, translatePrompt: AppPaths.ReadTranslationPrompt());
             if (operations.IsCurrent(operation)) await Deliver(result, 0, operation, options);
         }
         catch (OperationCanceledException) when (operation.Token.IsCancellationRequested) { }
@@ -502,9 +502,10 @@ internal sealed class DictationController
     {
         var terms = Vocabulary.ProtectedTerms(Settings.VocabularyRules, Settings.VocabularyHotwords);
         var shortCleanup = options.TranslateTo is null && options.Strength == "prompt" ? Settings.ShortCleanup : null;
+        var translatePrompt = options.TranslateTo is null ? null : AppPaths.ReadTranslationPrompt();
         if (speech is null || speech.Provider == OnlineASRProvider.Local)
             return await Client.DictateAsync(wav, options.Language, app, options.Strength, options.Route, fieldContext, ct,
-                betaSession, options.TranslateTo, options.Variants, History.Profile, onProgress, baseline, title, shortCleanup, terms);
+                betaSession, options.TranslateTo, options.Variants, History.Profile, onProgress, baseline, title, shortCleanup, terms, translatePrompt);
 
         string text;
         if (live is null) text = await OnlineASR.TranscribeAsync(wav, options.Language, speech, ct);
@@ -517,7 +518,7 @@ internal sealed class DictationController
         if (string.IsNullOrWhiteSpace(text)) return new DictateResponse();
         return await Client.PolishAsync(text, options.Language, options.Strength, options.Route, options.TranslateTo,
             options.Variants, ct, fieldContext, History.Profile, betaSession, baseline: baseline, targetWindowTitle: title,
-            shortCleanup: shortCleanup, protectedTerms: terms);
+            shortCleanup: shortCleanup, protectedTerms: terms, translatePrompt: translatePrompt);
     }
 
     private async Task Deliver(DictateResponse result, double seconds, OperationTracker.Lease operation, DictationOptions options,

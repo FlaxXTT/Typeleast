@@ -22,6 +22,19 @@ public static class AppPaths
     public static string AppHistoryFile(string? stateDir = null) => Path.Combine(stateDir ?? StateDirectory(), "app-history.json");
     public static string AppActivityFile(string? stateDir = null) => Path.Combine(stateDir ?? StateDirectory(), "app-activity.json");
     public static string LogFile(string? stateDir = null) => Path.Combine(stateDir ?? StateDirectory(), "typeleast-app.log");
+    public const string TranslationPromptName = "translation-prompt.md";
+
+    public static string? ReadTranslationPrompt()
+    {
+        try
+        {
+            var file = new FileInfo(Path.Combine(StateDirectory(), TranslationPromptName));
+            if (!file.Exists || file.Length > 32_000 || file.Attributes.HasFlag(FileAttributes.ReparsePoint)) return null;
+            var prompt = File.ReadAllText(file.FullName).Trim();
+            return prompt.Length is > 0 and <= 8000 ? prompt : null;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return null; }
+    }
 
     private static string? Get(IDictionary<string, string?> env, string key) =>
         env.TryGetValue(key, out var v) && !string.IsNullOrWhiteSpace(v) ? v.Trim() : null;

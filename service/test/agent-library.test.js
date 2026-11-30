@@ -96,7 +96,7 @@ test("GitHub Skill import previews the repository, pins the commit, and copies o
   const [skill] = (await run({ action: "list" })).items;
   assert.equal(skill.name, "Draft review");
   const local = skill.sources.find(row => row.agent === "manual").path;
-  assert.match(local, /\/library\/skill-sources\//u);
+  assert.match(local, /[\\/]library[\\/]skill-sources[\\/]/u);
   assert.equal(await readFile(local, "utf8"), source.replace("license: MIT\n", ""));
   assert.equal(await readFile(join(dirname(local), "references", "notes.md"), "utf8"), "Review notes");
   const invoked = await run({ action: "invoke", items: [skill.id] });
@@ -373,7 +373,7 @@ test("manual Skill organization suggests display names and remembers both review
   assert.ok(reviewed.every(item => !item.suggestedName && item.folderCategory === "analysis"));
   assert.equal((await run({ action: "list", surface: "wheel" })).items[0].name, names[0]);
   assert.equal((await run({ action: "invoke", items: [ids[0]] })).text, "Rewrite a draft in plain language.");
-  assert.match((await run({ action: "invoke", items: [ids[1]] })).text, /Source: .+research\/SKILL\.md/u);
+  assert.ok((await run({ action: "invoke", items: [ids[1]] })).text.endsWith("Source: " + JSON.stringify(file(bundle))));
   assert.equal(await read(standalone), source);
   assert.equal(await read(bundle), linked);
 });
@@ -477,7 +477,7 @@ test("stores independent Markdown intact inside the library or a chosen folder b
   assert.equal(commit.importedFiles.skills, 2);
   assert.deepEqual(commit.failedSaves, [paths[2]]);
   const [stored, external] = commit.savedMarkdown;
-  assert.match(stored.destination, /\/library\/skill-sources\//u);
+  assert.match(stored.destination, /[\\/]library[\\/]skill-sources[\\/]/u);
   assert.equal(await readFile(stored.destination, "utf8"), source);
   assert.equal(await readFile(external.destination, "utf8"), manual);
   assert.notEqual(external.destination, file("exports/draft.md"));
@@ -796,7 +796,7 @@ test("scans authored project Skills and skips installed application resources", 
   assert.ok(source.path.startsWith(file("library/skill-sources/")));
   assert.equal(await readFile(join(dirname(source.path), "references", "setup.md"), "utf8"),
     "Instructions for the confirmed Skill.");
-  assert.ok((await run({ action: "invoke", items: [item.id] })).text.includes(source.path));
+  assert.ok((await run({ action: "invoke", items: [item.id] })).text.includes(JSON.stringify(source.path)));
   assert.doesNotMatch(await read("library/data.json"), /Skip this other archived Skill|Read \[setup\]/u);
   assert.equal((await run({ action: "scan-skills" })).imports.length, 2);
 });
@@ -848,7 +848,7 @@ test("unless confirmed, personal ChatGPT exports stay out of the library and on 
   assert.equal(item.sources[0].archivePath, paths[0]);
   assert.equal(await readFile(join(dirname(item.sources[0].path), "references", "requirements.md"), "utf8"),
     "Keep the request and deadline.");
-  assert.doesNotMatch(await read("library/data.json"), /Keep the request and deadline|\\[requirements\\]/u);
+  assert.doesNotMatch(await read("library/data.json"), /Keep the request and deadline|\[requirements\]/u);
   assert.equal((await run({ action: "scan-skills" })).imports.length, 0);
   const downloaded = await run({ action: "preview-import", paths: [file("Downloads/personal-export.skill")] });
   assert.deepEqual(downloaded.imports.map(row => row.providers), [["ChatGPT"]]);
@@ -1010,7 +1010,7 @@ test("legacy config cleanup preserves the call header and can undo only previous
     mcpChecks: [{ proof: "old-connection-check" }],
   }));
   const header = (await run({ action: "invoke", items: [id] })).text;
-  assert.ok(header.includes(origin));
+  assert.ok(header.includes(JSON.stringify(origin)));
   assert.doesNotMatch(header, /docs\.example\.invalid/u);
   await run({ action: "save-speak-categories", kind: "mcp", categories: [{ id, category: "research" }] });
   const migrated = JSON.parse(await read("library/data.json"));
