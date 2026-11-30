@@ -2,6 +2,11 @@
 
 每个版本的安装包都在 [Releases](https://github.com/FlaxXTT/Typeleast/releases) 页面。
 
+## 2.1.38（2026-11-30）
+
+- 补齐 Effort 推荐的「创新 / 开放式构思 / 体验设计」维度：无论主模型语义标尺还是短句启发式，创新设计、脑暴发散、新思路探索类需求均不再被误判为 `Low`，自动推荐 `High` 及以上档位。
+- 重绘光标微浮标（`EffortCaretTag`）为原生 CoreGraphics 极简黑曜石衬线胶囊（22pt 纤薄高度、0.75pt 细描边、0.35pt 衬线字距与光学垂直居中；最高推理档带微弱香槟金字色点缀，彻底消除 `NSTextField` 截断与灰蒙感）。
+
 ## 2.1.37（2026-11-30）
 
 - 修复光标微浮标（`EffortCaretTag`）因 `NSTextFieldCell` 内边距导致的英文单词截断省略号问题：改用 `sizeToFit()` / `fittingSize` + 安全余量自适应宽度，确保 `High`、`Default`、`Extra High`、`Ultra Fast` 等标签始终完整显示。

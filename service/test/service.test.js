@@ -1106,6 +1106,15 @@ test("recommendEffortHint detects agent tools and recommends concise English eff
     }),
     "Low",
   );
+  // 4) Creative / innovative / open-ended work -> must NOT be downgraded to Low
+  assert.equal(
+    recommendEffortHint("帮我创新性地重新设计一下这个交互方案", { appHint: "com.google.antigravity", tier: "minimal" }),
+    "High",
+  );
+  assert.equal(
+    recommendEffortHint("脑暴几个更有意思的视觉风格方向，给一些新思路", { appHint: "com.openai.chat", tier: "minimal" }),
+    "High",
+  );
   // LLM-supplied effort overrides heuristic when valid and maps to target tool's native tier
   assert.equal(
     recommendEffortHint("帮我解释一下这个配置项的作用", {

@@ -2,7 +2,7 @@ import AppKit
 import ApplicationServices
 import QuartzCore
 
-// EffortCaretTag.swift - Option A: unobtrusive frosted serif micro-tag floating just above
+// EffortCaretTag.swift - Option A: refined obsidian serif micro-tag floating just above
 // the text caret (or focused input's top-right edge) right after paste completes.
 //
 // Focus & input safety:
@@ -14,22 +14,52 @@ private final class EffortTagPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 }
 
+private final class EffortPillSurface: NSView {
+    var fillColor: NSColor = NSColor(calibratedRed: 0.08, green: 0.08, blue: 0.09, alpha: 0.90)
+    var borderColor: NSColor = NSColor.white.withAlphaComponent(0.14)
+    var attributedLabel: NSAttributedString = NSAttributedString()
+
+    override var isOpaque: Bool { false }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard let ctx = NSGraphicsContext.current?.cgContext else { return }
+        ctx.clear(bounds)
+        ctx.setAllowsAntialiasing(true)
+        ctx.setShouldAntialias(true)
+
+        let inset = bounds.insetBy(dx: 0.5, dy: 0.5)
+        let radius = inset.height / 2
+        let path = NSBezierPath(roundedRect: inset, xRadius: radius, yRadius: radius)
+        fillColor.setFill()
+        path.fill()
+
+        borderColor.setStroke()
+        path.lineWidth = 0.75
+        path.stroke()
+
+        let textSize = attributedLabel.size()
+        let x = floor((bounds.width - textSize.width) / 2)
+        // Slight +0.5pt optical lift so BigCaslon / Georgia serif cap-height sits visually centered.
+        let y = floor((bounds.height - textSize.height) / 2) + 0.5
+        attributedLabel.draw(at: NSPoint(x: x, y: y))
+    }
+}
+
 final class EffortCaretTag {
     static let shared = EffortCaretTag()
 
-    private static let height: CGFloat = 24
+    private static let height: CGFloat = 22
     private static let horizontalPadding: CGFloat = 11
-    private static let holdDuration: TimeInterval = 1.65
+    private static let holdDuration: TimeInterval = 1.55
     private static let fadeInDuration: TimeInterval = 0.22
-    private static let fadeOutDuration: TimeInterval = 0.30
+    private static let fadeOutDuration: TimeInterval = 0.28
     private static let serifFont: NSFont = NSFont(name: "BigCaslon-Medium", size: 12)
         ?? NSFont(name: "Georgia", size: 11.5)
         ?? NSFont(name: "Times New Roman", size: 11.5)
-        ?? NSFont.systemFont(ofSize: 12, weight: .medium)
+        ?? NSFont.systemFont(ofSize: 11.5, weight: .medium)
 
     private var panel: EffortTagPanel?
-    private let labelField = NSTextField(labelWithString: "")
-    private let backdrop = NSVisualEffectView()
+    private let surface = EffortPillSurface()
     private var dismissWork: DispatchWorkItem?
     private var generation: UInt64 = 0
 
@@ -48,32 +78,31 @@ final class EffortCaretTag {
         dismissWork = nil
 
         let panel = ensurePanel()
-        labelField.stringValue = trimmed
-        labelField.sizeToFit()
-        let fitted = labelField.fittingSize
-        let labelWidth = ceil(max(fitted.width, (trimmed as NSString).size(withAttributes: [.font: Self.serifFont]).width + 8))
-        let labelHeight = ceil(max(fitted.height, Self.serifFont.ascender - Self.serifFont.descender + 2))
-        let size = NSSize(width: max(56, labelWidth + Self.horizontalPadding * 2), height: Self.height)
+        let (ink, border) = Self.palette(for: trimmed)
+        let attributed = NSAttributedString(string: trimmed, attributes: [
+            .font: Self.serifFont,
+            .foregroundColor: ink,
+            .kern: 0.35,
+        ])
+        surface.attributedLabel = attributed
+        surface.borderColor = border
+
+        let textWidth = ceil(attributed.size().width)
+        let size = NSSize(width: max(50, textWidth + Self.horizontalPadding * 2), height: Self.height)
         let targetOrigin = Self.anchorOrigin(for: size)
         let reduced = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
 
-        backdrop.frame = NSRect(origin: .zero, size: size)
-        backdrop.layer?.cornerRadius = size.height / 2
-        labelField.frame = NSRect(
-            x: floor((size.width - labelWidth) / 2),
-            y: floor((size.height - labelHeight) / 2),
-            width: labelWidth,
-            height: labelHeight
-        )
+        surface.frame = NSRect(origin: .zero, size: size)
+        surface.needsDisplay = true
 
-        let startOrigin = reduced ? targetOrigin : NSPoint(x: targetOrigin.x, y: targetOrigin.y - 6)
+        let startOrigin = reduced ? targetOrigin : NSPoint(x: targetOrigin.x, y: targetOrigin.y - 4)
         panel.setFrame(NSRect(origin: startOrigin, size: size), display: true)
         panel.alphaValue = 0
         panel.orderFrontRegardless()
 
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = reduced ? 0.12 : Self.fadeInDuration
-            ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.85, 0.25, 1.0)
             panel.animator().alphaValue = 1
             if !reduced {
                 panel.animator().setFrameOrigin(targetOrigin)
@@ -82,10 +111,10 @@ final class EffortCaretTag {
 
         let work = DispatchWorkItem { [weak self] in
             guard let self, self.generation == token, let panel = self.panel else { return }
-            let endOrigin = reduced ? targetOrigin : NSPoint(x: targetOrigin.x, y: targetOrigin.y + 4)
+            let endOrigin = reduced ? targetOrigin : NSPoint(x: targetOrigin.x, y: targetOrigin.y + 3)
             NSAnimationContext.runAnimationGroup({ ctx in
                 ctx.duration = reduced ? 0.14 : Self.fadeOutDuration
-                ctx.timingFunction = CAMediaTimingFunction(name: .easeIn)
+                ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.4, 0.0, 1.0, 1.0)
                 panel.animator().alphaValue = 0
                 if !reduced {
                     panel.animator().setFrameOrigin(endOrigin)
@@ -110,10 +139,39 @@ final class EffortCaretTag {
         panel?.orderOut(nil)
     }
 
+    /// Subtle ink & hairline temperature per effort tier while staying strictly monochrome-minimal.
+    private static func palette(for label: String) -> (ink: NSColor, border: NSColor) {
+        let lower = label.lowercased()
+        if lower.contains("ultra") && !lower.contains("fast") || lower == "max" || lower.contains("extra") || lower == "xhigh" {
+            // Whisper of warm champagne gold for top reasoning tiers
+            return (
+                NSColor(calibratedRed: 0.96, green: 0.89, blue: 0.72, alpha: 0.96),
+                NSColor(calibratedRed: 0.96, green: 0.89, blue: 0.72, alpha: 0.26)
+            )
+        }
+        if lower == "high" {
+            return (
+                NSColor(calibratedWhite: 0.98, alpha: 0.96),
+                NSColor.white.withAlphaComponent(0.18)
+            )
+        }
+        if lower == "low" || lower == "minimal" || lower.contains("fast") {
+            return (
+                NSColor(calibratedWhite: 0.86, alpha: 0.92),
+                NSColor.white.withAlphaComponent(0.12)
+            )
+        }
+        // Default / Medium
+        return (
+            NSColor(calibratedRed: 0.95, green: 0.94, blue: 0.92, alpha: 0.94),
+            NSColor.white.withAlphaComponent(0.14)
+        )
+    }
+
     private func ensurePanel() -> EffortTagPanel {
         if let panel { return panel }
         let panel = EffortTagPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 72, height: Self.height),
+            contentRect: NSRect(x: 0, y: 0, width: 64, height: Self.height),
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: false
@@ -126,28 +184,8 @@ final class EffortCaretTag {
         panel.hidesOnDeactivate = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
 
-        backdrop.material = .hudWindow
-        backdrop.blendingMode = .behindWindow
-        backdrop.state = .active
-        backdrop.wantsLayer = true
-        backdrop.layer?.masksToBounds = true
-        backdrop.layer?.cornerRadius = Self.height / 2
-        backdrop.layer?.borderWidth = 1
-        backdrop.layer?.borderColor = NSColor.white.withAlphaComponent(0.14).cgColor
-
-        labelField.font = Self.serifFont
-        labelField.textColor = NSColor.labelColor.withAlphaComponent(0.92)
-        labelField.alignment = .center
-        labelField.lineBreakMode = .byClipping
-        labelField.maximumNumberOfLines = 1
-        labelField.usesSingleLineMode = true
-        labelField.isEditable = false
-        labelField.isSelectable = false
-        labelField.drawsBackground = false
-        labelField.isBezeled = false
-
-        backdrop.addSubview(labelField)
-        panel.contentView = backdrop
+        surface.wantsLayer = true
+        panel.contentView = surface
         self.panel = panel
         return panel
     }

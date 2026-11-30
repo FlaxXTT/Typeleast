@@ -57,10 +57,12 @@ const MECHANICAL_BULK_CUE = /(?:文案|改名|改个名|改颜色|改字号|调�
 
 const SEVERE_DEEP_CUE = /(?:死锁|死鎖|竞态|競態|内存泄漏|內存洩漏|根因|并发|並發|崩溃|崩潰|数据丢失|數據丟失|安全漏洞|权限绕过|權限繞過|\b(?:deadlock|race condition|memory leak|root cause|concurren(?:cy|t)|crash|data loss|vulnerability|security audit)\b)/giu;
 
+const CREATIVE_OPEN_CUE = /(?:创新|創意|创意|有意思|发散|發散|脑暴|腦暴|头脑风暴|頭腦風暴|重新设计|重新設計|全新|换个思路|換個思路|新思路|灵感|靈感|视觉风格|視覺風格|交互方案|体验优化|體驗優化|方案推荐|方案推薦|几个方案|幾個方案|多给几个|突破|颠覆|顛覆|原创|原創|策划|策劃|构思|構思|\b(?:creative(?:ly)?|innovat(?:e|ive|ion)|brainstorm|ideat(?:e|ion)|novel|original|reimagine|redesign|open[- ]ended|explore (?:ideas|options|directions)|think outside)\b)/giu;
+
 /** Build the agent-aware rubric addendum (appended at end of system prompt to preserve prefix cache). */
 export function agentEffortAddendum(agent) {
   const target = agent ? `${agent.name} (${agent.role ?? "AI agent"})` : "an AI agent";
-  return `\n\nThe speaker is prompting ${target}. In the same JSON object, BEFORE "effort", include a brief internal field "effort_basis" (<= 12 words) assessing 4 dimensions: (1) exploration/root-cause ambiguity, (2) scope/coupling, (3) stakes/rework cost, (4) urgency. Then set "effort" to one of: "ultra_fast", "low", "medium", "high", "extra_high", or "ultra" (use "" for trivial acknowledgements). Do NOT equate length with difficulty: a short unknown-root-cause bug/concurrency/security prompt warrants "high" or "extra_high", while a long mechanical copy/rename/list edit warrants "low" or "ultra_fast". High-stakes debugging must NOT be downgraded for urgency. Rubric: ultra_fast=quick lookup/mechanical edit or urgent low-risk ask; low=simple single-step edit or explanation; medium=routine feature/fix/tests; high=multi-file change, tricky debug, or architectural tradeoff; extra_high=deep unknown-root-cause investigation (concurrency/memory/state/security) or major refactor; ultra=explicit from-scratch system design, exhaustive audit, or deep multi-perspective research.`;
+  return `\n\nThe speaker is prompting ${target}. In the same JSON object, BEFORE "effort", include a brief internal field "effort_basis" (<= 12 words) assessing 4 dimensions: (1) exploration/creative/root-cause ambiguity, (2) scope/coupling, (3) stakes/rework cost, (4) urgency. Then set "effort" to one of: "ultra_fast", "low", "medium", "high", "extra_high", or "ultra" (use "" for trivial acknowledgements). Do NOT equate length with difficulty: a short creative/innovative design, open-ended ideation, or unknown-root-cause bug prompt warrants "high" or "extra_high", while a long mechanical copy/rename/list edit warrants "low" or "ultra_fast". Creative or high-stakes tasks must NOT be downgraded to "low". Rubric: ultra_fast=quick lookup/mechanical edit or urgent trivial ask; low=routine single-step mechanical edit or simple factual explanation; medium=standard feature/fix/tests with clear spec; high=creative/innovative design or ideation, multi-file change, tricky debug, or architectural tradeoff; extra_high=ambitious open-ended redesign, deep unknown-root-cause investigation (concurrency/memory/state/security), or major refactor; ultra=explicit from-scratch system design, exhaustive audit, or deep multi-perspective research.`;
 }
 
 export const AGENT_EFFORT_ADDENDUM = agentEffortAddendum(null);
@@ -144,10 +146,11 @@ export function recommendEffortHint(text, { appHint = "", windowTitle = "", tier
   const urgent = URGENCY_CUE.test(cleaned);
   const ultraHits = (cleaned.match(ULTRA_DEPTH_CUE) ?? []).length;
   const severeHits = (cleaned.match(SEVERE_DEEP_CUE) ?? []).length;
+  const creativeHits = (cleaned.match(CREATIVE_OPEN_CUE) ?? []).length;
   const highHits = (cleaned.match(HIGH_COMPLEXITY_CUE) ?? []).length;
   const medHits = (cleaned.match(MEDIUM_COMPLEXITY_CUE) ?? []).length;
   const simple = SIMPLE_TASK_CUE.test(cleaned);
-  const mechanicalBulk = MECHANICAL_BULK_CUE.test(cleaned) && highHits === 0 && ultraHits === 0 && severeHits === 0;
+  const mechanicalBulk = MECHANICAL_BULK_CUE.test(cleaned) && highHits === 0 && ultraHits === 0 && severeHits === 0 && creativeHits === 0;
   const listItems = (cleaned.match(/(?:^|\n)\s*(?:\d+[.、)]|[-•*])\s+/gu) ?? []).length;
   const paragraphs = cleaned.split(/\n{2,}/u).filter(Boolean).length;
 
@@ -164,21 +167,23 @@ export function recommendEffortHint(text, { appHint = "", windowTitle = "", tier
     if (paragraphs >= 3) score += 1;
   }
 
-  // Engineering difficulty signals (short but deep prompts like "排查并发死锁根因" get full credit!)
+  // Engineering & creative/open-ended difficulty signals (short but deep/creative prompts get full credit!)
   score += Math.min(ultraHits, 2) * 3;
   score += Math.min(highHits, 3) * 2;
+  if (creativeHits >= 2) score = Math.max(score + 2, 6);
+  else if (creativeHits === 1) score = Math.max(score + 2, 4);
   if (severeHits >= 2) score = Math.max(score, 7);
   else if (severeHits === 1) score = Math.max(score, 4);
   if (medHits >= 1 && !mechanicalBulk) score += 1;
-  if ((simple || mechanicalBulk) && highHits === 0 && ultraHits === 0 && severeHits === 0) score -= 1;
+  if ((simple || mechanicalBulk) && highHits === 0 && ultraHits === 0 && severeHits === 0 && creativeHits === 0) score -= 1;
 
-  // Urgency pulls simple/moderate low-risk tasks toward faster execution, NEVER downgrading severe/high-stakes debugging
-  if (urgent && ultraHits === 0 && severeHits === 0 && highHits <= 1 && units < 120) {
+  // Urgency pulls simple/moderate low-risk tasks toward faster execution, NEVER downgrading severe or creative work
+  if (urgent && ultraHits === 0 && severeHits === 0 && creativeHits === 0 && highHits <= 1 && units < 120) {
     score -= 2;
   }
 
   let level;
-  if (urgent && score <= 1 && severeHits === 0) level = "ultra_fast";
+  if (urgent && score <= 1 && severeHits === 0 && creativeHits === 0) level = "ultra_fast";
   else if (score <= 1) level = "low";
   else if (score <= 3) level = "medium";
   else if (score <= 6) level = "high";
