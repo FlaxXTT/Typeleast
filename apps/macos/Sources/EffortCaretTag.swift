@@ -49,19 +49,21 @@ final class EffortCaretTag {
 
         let panel = ensurePanel()
         labelField.stringValue = trimmed
-        let textWidth = ceil((trimmed as NSString).size(withAttributes: [.font: Self.serifFont]).width)
-        let size = NSSize(width: min(176, max(52, textWidth + Self.horizontalPadding * 2)), height: Self.height)
+        labelField.sizeToFit()
+        let fitted = labelField.fittingSize
+        let labelWidth = ceil(max(fitted.width, (trimmed as NSString).size(withAttributes: [.font: Self.serifFont]).width + 8))
+        let labelHeight = ceil(max(fitted.height, Self.serifFont.ascender - Self.serifFont.descender + 2))
+        let size = NSSize(width: max(56, labelWidth + Self.horizontalPadding * 2), height: Self.height)
         let targetOrigin = Self.anchorOrigin(for: size)
         let reduced = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
 
         backdrop.frame = NSRect(origin: .zero, size: size)
         backdrop.layer?.cornerRadius = size.height / 2
-        let textHeight = ceil(Self.serifFont.ascender - Self.serifFont.descender + 2)
         labelField.frame = NSRect(
-            x: Self.horizontalPadding,
-            y: floor((size.height - textHeight) / 2),
-            width: size.width - Self.horizontalPadding * 2,
-            height: textHeight
+            x: floor((size.width - labelWidth) / 2),
+            y: floor((size.height - labelHeight) / 2),
+            width: labelWidth,
+            height: labelHeight
         )
 
         let startOrigin = reduced ? targetOrigin : NSPoint(x: targetOrigin.x, y: targetOrigin.y - 6)
@@ -136,8 +138,9 @@ final class EffortCaretTag {
         labelField.font = Self.serifFont
         labelField.textColor = NSColor.labelColor.withAlphaComponent(0.92)
         labelField.alignment = .center
-        labelField.lineBreakMode = .byTruncatingTail
+        labelField.lineBreakMode = .byClipping
         labelField.maximumNumberOfLines = 1
+        labelField.usesSingleLineMode = true
         labelField.isEditable = false
         labelField.isSelectable = false
         labelField.drawsBackground = false

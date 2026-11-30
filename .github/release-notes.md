@@ -4,10 +4,12 @@ TypeLeast：按一下，说话。再按一下，文字写到光标处。
 
 <!-- typeleast-update:zh -->
 - 升级 Agent Effort 推荐智能度（用户零新增复杂度）：引入隐式「先判因、再定档」微推理与 4 维正交标尺，并注入目标 Agent 角色上下文，准确识别「短而极难」「长而机械」「催急高风险」等反直觉场景。
+- 修复光标旁 Effort 微浮标因 `NSTextField` 内边距导致的英文截断省略号问题，所有档位标签完整展示。
 <!-- /typeleast-update -->
 
 <!-- typeleast-update:en -->
-- Upgraded Agent Effort recommendation intelligence with zero added user complexity: added implicit reason-before-rating micro-reasoning, a 4-dimension orthogonal rubric, target agent role context, and matching heuristic calibration for short-but-deep and long-but-mechanical prompts.
+- Upgraded Agent Effort recommendation intelligence with zero added user complexity: added implicit reason-before-rating micro-reasoning, a 4-dimension orthogonal rubric, target agent role context, and matching heuristic calibration.
+- Fixed text truncation/ellipsis in the Caret Micro-Tag by sizing from `NSTextField.fittingSize` with horizontal padding margin.
 <!-- /typeleast-update -->
 
 ## 安装 / Installation

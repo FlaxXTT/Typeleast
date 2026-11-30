@@ -2,6 +2,10 @@
 
 每个版本的安装包都在 [Releases](https://github.com/FlaxXTT/Typeleast/releases) 页面。
 
+## 2.1.37（2026-11-30）
+
+- 修复光标微浮标（`EffortCaretTag`）因 `NSTextFieldCell` 内边距导致的英文单词截断省略号问题：改用 `sizeToFit()` / `fittingSize` + 安全余量自适应宽度，确保 `High`、`Default`、`Extra High`、`Ultra Fast` 等标签始终完整显示。
+
 ## 2.1.36（2026-11-30）
 
 - 升级 Agent Effort 推荐智能度（对用户完全零新增复杂度）：在主整理模型 JSON 中引入隐式「先判因、再定档」微推理字段 `effort_basis`（仅服务端内部消费）、4 维正交难度/风险/紧迫性标尺与目标 Agent 角色注入，打破「字数等于难度」偏差；同步升级短句启发式兜底，支持短而极难任务升档、长而机械文案编辑保持低档、高风险排错不因催急降档。
