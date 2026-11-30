@@ -517,8 +517,8 @@ public sealed class ServiceClient
             return doc.RootElement.TryGetProperty("profile", out var value) && value.ValueKind == JsonValueKind.String ? value.GetString()! : "";
         });
 
-    /// <summary>The provider's model ids, from its OpenAI-compatible GET /models (called directly).</summary>
-    public static async Task<List<string>> ListModelsAsync(LlmRoute route, CancellationToken ct = default)
+    /// <summary>The provider's model catalog, from its OpenAI-compatible GET /models (called directly).</summary>
+    public static async Task<List<LlmCatalogModel>> ListModelsAsync(LlmRoute route, CancellationToken ct = default)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, route.BaseUrl.TrimEnd('/') + "/models");
         if (route.ApiKey.Length > 0) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", route.ApiKey);
@@ -528,7 +528,7 @@ public sealed class ServiceClient
             var body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
             if (response.StatusCode != HttpStatusCode.OK)
                 throw new ServiceException(ServiceErrorKind.Http, "HTTP " + (int)response.StatusCode, (int)response.StatusCode);
-            return LlmRoute.ModelIds(body);
+            return LlmCatalogModel.Parse(body, route.BaseUrl);
         }
         catch (HttpRequestException e)
         {

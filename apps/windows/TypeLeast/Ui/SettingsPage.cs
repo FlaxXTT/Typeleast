@@ -28,6 +28,9 @@ internal sealed class SettingsPage : IPage
     private readonly PasswordBox key = new() { Width = 220, Padding = new Thickness(8, 5, 8, 5), FontSize = 13 };
     private readonly TextBox model = Theme.Input("", 200);
     private readonly ComboBox modelList = Theme.Choice(160);
+    private readonly StackPanel thinkingControls = new();
+    private readonly TextBlock thinkingStatus = Theme.Text("", 12, Theme.Grey);
+    private string? catalogEndpoint;
     private readonly TextBlock keyboardStatus = Theme.Text("", 12, Theme.Grey);
     private readonly TextBlock microphoneStatus = Theme.Text("", 12, Theme.Grey);
     private readonly TextBlock updateStatus = Theme.Text("", 12, Theme.Grey);
@@ -163,11 +166,22 @@ internal sealed class SettingsPage : IPage
                 LoadPreset();
             }
         };
-        baseUrl.LostFocus += (_, _) => { s.LlmBaseUrl = baseUrl.Text; host.SaveSettings(); UpdateMissing(); };
-        model.LostFocus += (_, _) => { s.LlmModel = model.Text; host.SaveSettings(); UpdateMissing(); };
+        baseUrl.LostFocus += (_, _) =>
+        {
+            s.LlmBaseUrl = baseUrl.Text;
+            if (s.LlmBaseUrl.TrimEnd('/') != catalogEndpoint) ClearModelCatalog();
+            SaveModelSettings();
+        };
+        model.LostFocus += (_, _) =>
+        {
+            var changed = s.LlmModel != model.Text.Trim();
+            s.LlmModel = model.Text;
+            SaveModelSettings(learnFromCatalog: changed);
+        };
+        modelList.DisplayMemberPath = nameof(LlmCatalogModel.Id);
         modelList.SelectionChanged += (_, _) =>
         {
-            if (modelList.SelectedItem is string id) { model.Text = id; s.LlmModel = id; host.SaveSettings(); UpdateMissing(); }
+            if (modelList.SelectedItem is LlmCatalogModel item) { model.Text = s.LlmModel = item.Id; SaveModelSettings(learnFromCatalog: true); }
         };
         var saveKey = Theme.Secondary(L10n.T("保存"), () => SaveKey(quiet: false));
         var fetch = Theme.Secondary(L10n.T("获取列表"), () => _ = FetchModels());
@@ -280,7 +294,8 @@ internal sealed class SettingsPage : IPage
         AddTab(L10n.T("模型"),
             modelSection,
             Section(L10n.T("整理模型思考能力"),
-                Theme.SettingRow(L10n.T("思考与强度"), null, Theme.Secondary(L10n.T("探测思考能力"), async () => await ProbeThinking()))),
+                Theme.SettingRow(L10n.T("思考与强度"), thinkingStatus, Theme.Secondary(L10n.T("探测思考能力"), () => _ = ProbeThinking())),
+                thinkingControls),
             Section(L10n.T("语音模型"),
                 Theme.SettingRow(L10n.T("当前识别模型"), speechStatus, Theme.Row(8, progress, downloadButton))),
             speechModels.View, Theme.Card(new OnlineSpeechSettings(host).View));
@@ -440,15 +455,24 @@ internal sealed class SettingsPage : IPage
     }
 
     private void SetBusyControls(bool value)
-    { preset.IsEnabled = !value; baseUrl.IsEnabled = !value; model.IsEnabled = !value; modelList.IsEnabled = !value; key.IsEnabled = !value && host.Settings.Preset.NeedsKey; }
+    {
+        preset.IsEnabled = baseUrl.IsEnabled = model.IsEnabled = modelList.IsEnabled = thinkingControls.IsEnabled = !value;
+        key.IsEnabled = !value && host.Settings.Preset.NeedsKey;
+    }
+
+    private void ClearModelCatalog()
+    {
+        catalogEndpoint = null;
+        modelList.Items.Clear();
+        modelList.Visibility = Visibility.Collapsed;
+    }
 
     private void LoadPreset()
     {
         var s = host.Settings;
         baseUrl.Text = s.LlmBaseUrl;
         model.Text = s.LlmModel;
-        modelList.Items.Clear();
-        modelList.Visibility = Visibility.Collapsed;
+        ClearModelCatalog();
         var stored = host.Credentials.Read(s.LlmPresetId) ?? "";
         key.Password = stored;
         key.IsEnabled = s.Preset.NeedsKey;
@@ -456,6 +480,18 @@ internal sealed class SettingsPage : IPage
         llmStatus.Text = s.Preset.KeyPage.Length > 0 ? L10n.T("在这里创建 Key：") + s.Preset.KeyPage : "";
         llmStatus.Foreground = Theme.Grey;
         UpdateMissing();
+        RefreshThinking();
+    }
+
+    private void SaveModelSettings(bool learnFromCatalog = false)
+    {
+        var settings = host.Settings;
+        if (learnFromCatalog && settings.LlmBaseUrl.TrimEnd('/') == catalogEndpoint &&
+            modelList.Items.OfType<LlmCatalogModel>().FirstOrDefault(item => item.Id == settings.LlmModel)?.Thinking is { } capability)
+            settings.RememberThinkingCapability(settings.LlmBaseUrl, settings.LlmModel, capability);
+        host.SaveSettings();
+        UpdateMissing();
+        RefreshThinking();
     }
 
     private void UpdateMissing()
@@ -489,73 +525,106 @@ internal sealed class SettingsPage : IPage
 
     private async Task FetchModels()
     {
+        if (busy || host.PrivacyLocked) return;
         var s = host.Settings;
-        s.LlmBaseUrl = baseUrl.Text;
+        var endpoint = baseUrl.Text.Trim().TrimEnd('/');
         var k = key.Password.Length > 0 ? key.Password : host.Credentials.Read(s.LlmPresetId) ?? "";
-        if (!LlmPreset.IsAllowedBaseUrl(s.LlmBaseUrl)) { Status(L10n.T("接口地址需要 https"), false); return; }
+        if (!LlmPreset.IsAllowedBaseUrl(endpoint)) { Status(L10n.T("接口地址需要 https"), false); return; }
+        busy = true;
+        SetBusyControls(true);
         Status(L10n.T("正在获取…"), true);
         try
         {
-            var ids = await ServiceClient.ListModelsAsync(new LlmRoute(s.LlmBaseUrl, "", k));
-            modelList.Items.Clear();
-            foreach (var id in ids) modelList.Items.Add(id);
-            modelList.Visibility = ids.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-            Status(ids.Count > 0 ? L10n.T("共 ") + ids.Count + L10n.T(" 个模型，在右边选择") : L10n.T("服务商没有返回模型列表，请手动填写"), ids.Count > 0);
+            var catalog = await ServiceClient.ListModelsAsync(new LlmRoute(endpoint, "", k));
+            if (host.PrivacyLocked || endpoint != baseUrl.Text.Trim().TrimEnd('/')) return;
+            ClearModelCatalog();
+            catalogEndpoint = endpoint;
+            foreach (var item in catalog) modelList.Items.Add(item);
+            modelList.Visibility = catalog.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            if (catalog.Any(item => item.Id == s.LlmModel && item.Thinking is not null)) SaveModelSettings(learnFromCatalog: true);
+            Status(catalog.Count > 0 ? L10n.T("共 ") + catalog.Count + L10n.T(" 个模型，在右边选择") : L10n.T("服务商没有返回模型列表，请手动填写"), catalog.Count > 0);
         }
         catch (ServiceException e)
         {
             Status(e.Status is { } st ? Messages.ExplainLlmCode("HTTP_" + st, null) : L10n.T("连不上服务商：") + e.Message + L10n.T("。请检查网络或代理"), false);
         }
+        finally { busy = false; SetBusyControls(false); }
     }
 
     private async Task ProbeThinking()
     {
-        if (busy || DraftRoute() is not { } route) return;
+        if (busy || host.PrivacyLocked) return;
+        if (DraftRoute() is not { } route)
+        {
+            thinkingStatus.Text = L10n.T("请先填好地址、Key 和模型");
+            return;
+        }
         busy = true;
+        SetBusyControls(true);
         try
         {
-            Status(L10n.T("正在测试…"), true);
+            thinkingStatus.Text = L10n.T("正在测试…");
             var result = await host.Client.TestLlmAsync(route, probeThinking: true);
-            var capability = result.ThinkingCapability;
-            if (!result.Ok || capability is null)
+            if (host.PrivacyLocked || DraftRoute() != route) return;
+            if (!result.Ok || result.ThinkingCapability is not { } capability)
             {
-                Status(L10n.T("未能验证此模型的思考开关。"), false);
+                thinkingStatus.Text = L10n.T("未能验证此模型的思考开关。");
                 return;
             }
-            var id = AppSettings.PreferencesKey(route.BaseUrl, route.Model);
-            host.Settings.LlmCapabilities.TryGetValue(id, out var previous);
-            if (capability.Mode != "toggle") Status(L10n.T("此模型支持思考，未验证可切换。"), true);
-            else
-            {
-                var selection = Theme.Choice(150);
-                foreach (var name in new[] { L10n.T("自动"), L10n.T("开启"), L10n.T("关闭") }) selection.Items.Add(name);
-                selection.SelectedIndex = previous?.ThinkingMode switch { "enabled" => 1, "disabled" => 2, _ => 0 };
-                var levels = new[] { "", "minimal", "low", "medium", "high", "xhigh" };
-                var effort = Theme.Choice(150);
-                foreach (var label in levels) effort.Items.Add(label.Length == 0 ? L10n.T("自动") : label);
-                effort.SelectedIndex = Math.Max(0, Array.IndexOf(levels, previous?.ReasoningEffort ?? ""));
-                var dialog = new Window
-                {
-                    Title = route.Model, Width = 440, SizeToContent = SizeToContent.Height,
-                    Owner = Window.GetWindow(surface), WindowStartupLocation = WindowStartupLocation.CenterOwner,
-                    Background = Theme.Background, ShowInTaskbar = false,
-                };
-                var save = Theme.Primary(L10n.T("保存"), () =>
-                {
-                    var mode = selection.SelectedIndex switch { 1 => "enabled", 2 => "disabled", _ => null };
-                    host.Settings.LlmCapabilities[id] = new LlmModelPreferences(mode, capability.Control,
-                        capability.Control == "effort" && effort.SelectedIndex > 0 ? levels[effort.SelectedIndex] : null, capability.Mode);
-                    if (host.SaveSettings()) dialog.DialogResult = true;
-                });
-                var form = Theme.Stack(8, Theme.SettingRow(L10n.T("思考"), null, selection));
-                if (capability.Control == "effort") form.Children.Add(Theme.SettingRow(L10n.T("推理强度"), null, effort));
-                form.Children.Add(Theme.Row(8, save, Theme.Secondary(L10n.T("取消"), dialog.Close)));
-                dialog.Content = new Border { Padding = new Thickness(20), Child = form };
-                dialog.ShowDialog();
-            }
+            host.Settings.RememberThinkingCapability(route.BaseUrl, route.Model, capability);
+            host.SaveSettings();
+            RefreshThinking();
         }
-        catch (ServiceException) { Status(L10n.T("未能验证此模型的思考开关。"), false); }
-        finally { busy = false; }
+        catch (ServiceException) { thinkingStatus.Text = L10n.T("未能验证此模型的思考开关。"); }
+        finally { busy = false; SetBusyControls(false); }
+    }
+
+    private void RefreshThinking()
+    {
+        thinkingControls.Children.Clear();
+        var settings = host.Settings;
+        var id = AppSettings.PreferencesKey(settings.LlmBaseUrl, settings.LlmModel);
+        settings.LlmCapabilities.TryGetValue(id, out var options);
+        thinkingStatus.Text = options?.Capability switch
+        {
+            "toggle" => L10n.T("思考可开关"),
+            "alwaysOn" => L10n.T("始终思考"),
+            "alwaysOff" => L10n.T("不支持思考"),
+            "observed" => L10n.T("此模型支持思考，未验证可切换。"),
+            _ => L10n.T("未验证"),
+        };
+        if (options?.Capability == "toggle")
+        {
+            var selection = Theme.Choice(150);
+            string?[] modes = [null, "enabled", "disabled"];
+            foreach (var name in new[] { "自动", "开启", "关闭" }) selection.Items.Add(L10n.T(name));
+            selection.SelectedIndex = Math.Max(0, Array.IndexOf(modes, options.ThinkingMode));
+            selection.SelectionChanged += (_, _) =>
+            {
+                if (selection.SelectedIndex >= 0) SaveThinking(id, options with { ThinkingMode = modes[selection.SelectedIndex] });
+            };
+            thinkingControls.Children.Add(Theme.SettingRow(L10n.T("思考"), null, selection));
+        }
+        if (options?.UsesThinking == true && options.EffortLevels is { Length: > 0 } levels)
+        {
+            var effort = Theme.Choice(150);
+            effort.Items.Add(options.DefaultEffort is { } value ? L10n.T("自动（{0}）", value) : L10n.T("自动"));
+            foreach (var label in levels) effort.Items.Add(label);
+            effort.SelectedIndex = Array.IndexOf(levels, options.ReasoningEffort) + 1;
+            effort.SelectionChanged += (_, _) =>
+            {
+                if (effort.SelectedIndex >= 0) SaveThinking(id, options with { ReasoningEffort = effort.SelectedIndex > 0 ? levels[effort.SelectedIndex - 1] : null });
+            };
+            thinkingControls.Children.Add(Theme.SettingRow(L10n.T("推理强度"), null, effort));
+        }
+    }
+
+    private void SaveThinking(string id, LlmModelPreferences options)
+    {
+        if (host.PrivacyLocked) return;
+        host.Settings.LlmCapabilities[id] = options;
+        host.SaveSettings();
+        RefreshThinking();
     }
 
     private async Task Test()
@@ -593,6 +662,7 @@ internal sealed class SettingsPage : IPage
         {
             busy = false; SetBusyControls(false);
             UpdateMissing();
+            RefreshThinking();
         }
     }
 

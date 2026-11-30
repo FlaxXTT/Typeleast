@@ -157,6 +157,23 @@ AppSettings LoadSettings(string path) => AppSettings.Load(path, TestHistoryProte
     s.LlmPresetId = "deepseek";
     Eq("each preset keeps its own model", s.LlmModel, "deepseek-chat");
 
+    var preferenceKey = AppSettings.PreferencesKey(s.LlmBaseUrl, s.LlmModel);
+    s.LlmCapabilities[preferenceKey] = new LlmModelPreferences("enabled", "thinking", "max", "toggle");
+    s.RememberThinkingCapability(s.LlmBaseUrl, s.LlmModel, new("observed", null, ["high", "max"], "high"));
+    Eq("catalog observation retains a verified thinking switch", s.ActiveRoute(_ => "sk-test")?.ThinkingControl, "thinking");
+    Eq("configured thinking sends the supported effort", s.ActiveRoute(_ => "sk-test")?.ReasoningEffort, "max");
+    s.LlmCapabilities[preferenceKey] = s.LlmCapabilities[preferenceKey] with { ThinkingMode = "disabled" };
+    Eq("disabled thinking sends the off switch", s.ActiveRoute(_ => "sk-test")?.ThinkingMode, "disabled");
+    Eq("disabled thinking does not send saved effort", s.ActiveRoute(_ => "sk-test")?.ReasoningEffort, null);
+    s.LlmCapabilities[preferenceKey] = s.LlmCapabilities[preferenceKey] with { ThinkingMode = null };
+    Eq("automatic thinking does not let a saved effort enable thinking", s.ActiveRoute(_ => "sk-test")?.ReasoningEffort, null);
+    s.LlmBaseUrl = "https://api.deepseek.com/compatible";
+    Eq("a new endpoint does not reuse a different endpoint's thinking mode", s.ActiveRoute(_ => "sk-test")?.ThinkingMode, null);
+    s.LlmBaseUrl = "https://api.deepseek.com";
+    s.RememberThinkingCapability(s.LlmBaseUrl, s.LlmModel, new("alwaysOn", "thinking"));
+    Eq("always-on thinking requests the provider default", s.ActiveRoute(_ => "sk-test")?.ThinkingMode, "default");
+    Eq("always-on thinking still sends the selected effort", s.ActiveRoute(_ => "sk-test")?.ReasoningEffort, "max");
+
     var dir = Path.Combine(Path.GetTempPath(), "typeleast-tests-" + Guid.NewGuid().ToString("N"));
     var file = Path.Combine(dir, "app-settings.json");
     s.Hotkey = DictationKey.F8;
@@ -164,6 +181,8 @@ AppSettings LoadSettings(string path) => AppSettings.Load(path, TestHistoryProte
     s.Save(file, TestHistoryProtection.Shared);
     var back = LoadSettings(file);
     Eq("settings round-trip", back.Hotkey, DictationKey.F8);
+    Eq("supported levels and default round-trip", string.Join(",", back.LlmCapabilities[preferenceKey].EffortLevels!), "high,max");
+    Eq("provider effort default round-trips", back.LlmCapabilities[preferenceKey].DefaultEffort, "high");
     Eq("an earlier version's sealed dictionary is kept as it was", back.ProtectedVocabulary, "c2VhbGVk");
     Check("the key is never written to the settings file", !File.ReadAllText(file).Contains("sk-test"));
     File.WriteAllText(file, "{ broken");
@@ -216,6 +235,21 @@ AppSettings LoadSettings(string path) => AppSettings.Load(path, TestHistoryProte
     Check("missing key is explained", Messages.FallbackNote("no-api-key")!.Contains("原话"));
     Eq("model ids come sorted", string.Join(",", LlmRoute.ModelIds("{\"data\":[{\"id\":\"b\"},{\"id\":\"a\"},{\"x\":1}]}")), "a,b");
     Eq("bad /models body gives none", LlmRoute.ModelIds("nope").Count, 0);
+    const string catalog = """
+        {"data":[null,{"id":"plain"},{"id":"plain"},{"id":"flash","effort":{"supported_levels":["high","max","high","BAD",5],"default_level":"high"}},
+        {"id":"fixed","api_capabilities":{"openai_chat_completions":{"thinking":{"mode":"always_on","parameter":"reasoning_effort","effort":{"supported_levels":["medium"],"default_level":"invalid"}}}}},
+        {"id":"unknown","supported_parameters":["reasoning_effort"]}]}
+        """;
+    var models = LlmCatalogModel.Parse(catalog, "https://api.deepseek.com/v1");
+    Eq("catalog sorts and deduplicates models", string.Join(",", models.Select(model => model.Id)), "fixed,flash,plain,unknown");
+    Eq("structured metadata recognizes always-on models", models[0].Thinking?.Mode, "alwaysOn");
+    Eq("unknown default effort is ignored", models[0].Thinking?.DefaultEffort, null);
+    Eq("DeepSeek's top-level effort metadata declares a thinking switch", models[1].Thinking?.Control, "thinking");
+    Eq("provider effort metadata keeps only valid distinct levels", string.Join(",", models[1].Thinking!.EffortLevels!), "high,max");
+    Eq("absent capability metadata remains unknown", models[2].Thinking, null);
+    Eq("a listed parameter does not prove a thinking switch", models[3].Thinking?.Mode, "observed");
+    Eq("only the official DeepSeek host gets a switch inferred from effort metadata",
+        LlmCatalogModel.Parse(catalog, "https://api.deepseek.example/v1")[1].Thinking?.Mode, "observed");
 }
 
 // ---- 6. the client against a stub service

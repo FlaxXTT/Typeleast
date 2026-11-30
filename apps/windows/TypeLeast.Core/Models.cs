@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 
 namespace TypeLeast.Core;
 
@@ -241,8 +242,98 @@ public sealed class LenientConverter<T> : JsonConverter<T> where T : class
     public override void Write(Utf8JsonWriter writer, T value, JsonSerializerOptions options) => JsonSerializer.Serialize(writer, value, options);
 }
 
-public sealed record LlmThinkingCapability(string Mode, string? Control);
-public sealed record LlmModelPreferences(string? ThinkingMode, string? ThinkingControl, string? ReasoningEffort, string? Capability);
+public sealed record LlmThinkingCapability(string Mode, string? Control, string[]? EffortLevels = null, string? DefaultEffort = null);
+public sealed record LlmModelPreferences(string? ThinkingMode, string? ThinkingControl, string? ReasoningEffort, string? Capability,
+    string[]? EffortLevels = null, string? DefaultEffort = null)
+{
+    [JsonIgnore] public bool UsesThinking => Capability == "alwaysOn" || ThinkingMode == "enabled";
+
+    public LlmModelPreferences WithCapability(LlmThinkingCapability detected)
+    {
+        var keepVerified = detected.Mode == "observed" && Capability is "toggle" or "alwaysOn" or "alwaysOff";
+        var capability = keepVerified ? Capability : detected.Mode;
+        var levels = detected.EffortLevels ?? EffortLevels;
+        var defaultEffort = detected.EffortLevels is null ? DefaultEffort : detected.DefaultEffort;
+        return new LlmModelPreferences(capability == "toggle" ? ThinkingMode : null,
+            keepVerified ? ThinkingControl : detected.Control,
+            levels is not null && !levels.Contains(ReasoningEffort) ? null : ReasoningEffort,
+            capability, levels, defaultEffort);
+    }
+}
+
+public sealed record LlmCatalogModel(string Id, LlmThinkingCapability? Thinking)
+{
+    public static List<LlmCatalogModel> Parse(string json, string baseUrl)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            var data = Property(doc.RootElement, "data");
+            if (data.ValueKind != JsonValueKind.Array) return new();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            var deepSeek = Uri.TryCreate(baseUrl, UriKind.Absolute, out var endpoint) && endpoint.Host == "api.deepseek.com";
+            var models = new List<LlmCatalogModel>();
+            foreach (var item in data.EnumerateArray())
+            {
+                if (ReadString(item, "id") is { Length: > 0 } id && seen.Add(id))
+                    models.Add(new LlmCatalogModel(id, ReadThinking(item, deepSeek)));
+            }
+            models.Sort((a, b) => StringComparer.Ordinal.Compare(a.Id, b.Id));
+            return models;
+        }
+        catch (JsonException) { return new(); }
+    }
+
+    private static LlmThinkingCapability? ReadThinking(JsonElement model, bool deepSeek)
+    {
+        var chat = Property(Property(model, "api_capabilities"), "openai_chat_completions");
+        var thinking = Property(chat, "thinking");
+        if (thinking.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null)
+            thinking = Property(Property(model, "capabilities"), "thinking");
+        if (thinking.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null)
+            thinking = Property(model, "thinking");
+        var effort = Property(thinking, "effort");
+        if (effort.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null) effort = Property(model, "effort");
+        var levels = ReadStrings(Property(effort, "supported_levels"))
+            .Where(level => Regex.IsMatch(level, @"\A[a-z][a-z0-9_-]{0,23}\z"))
+            .Distinct(StringComparer.Ordinal).Take(12).ToArray();
+        var declaredDefault = ReadString(effort, "default_level");
+        var defaultEffort = levels.Contains(declaredDefault) ? declaredDefault : null;
+        if (deepSeek && levels.Length > 0 && thinking.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null)
+            return new LlmThinkingCapability("toggle", "thinking", levels, defaultEffort);
+
+        var control = ReadString(thinking, "parameter") switch
+        {
+            "thinking" => "thinking", "enable_thinking" => "enableThinking",
+            "reasoning" => "reasoning", "reasoning_effort" => "effort", _ => null,
+        };
+        var supported = ReadStrings(Property(model, "supported_parameters"));
+        var mode = (ReadString(thinking, "mode"), ReadBool(thinking, "can_enable"), ReadBool(thinking, "can_disable")) switch
+        {
+            ("toggle", _, _) or (_, true, true) => control is null ? "observed" : "toggle",
+            ("always_on", _, _) or (_, true, false) => "alwaysOn",
+            ("always_off", _, _) or (_, false, not null) => "alwaysOff",
+            _ when levels.Length > 0 || supported.Any(name => name is "reasoning" or "reasoning_effort") => "observed",
+            _ => null,
+        };
+        return mode is null ? null : new LlmThinkingCapability(mode, control, levels.Length > 0 ? levels : null, defaultEffort);
+    }
+
+    private static JsonElement Property(JsonElement item, string name) =>
+        item.ValueKind == JsonValueKind.Object && item.TryGetProperty(name, out var value) ? value : default;
+
+    private static string? ReadString(JsonElement item, string name) =>
+        Property(item, name) is { ValueKind: JsonValueKind.String } value ? value.GetString() : null;
+
+    private static bool? ReadBool(JsonElement item, string name) => Property(item, name).ValueKind switch
+    {
+        JsonValueKind.True => true, JsonValueKind.False => false, _ => null,
+    };
+
+    private static IEnumerable<string> ReadStrings(JsonElement array) => array.ValueKind == JsonValueKind.Array
+        ? array.EnumerateArray().Where(item => item.ValueKind == JsonValueKind.String).Select(item => item.GetString()!)
+        : Enumerable.Empty<string>();
+}
 
 public sealed class LlmTestResult
 {
@@ -270,26 +361,7 @@ public sealed record LlmRoute(
     [property: JsonPropertyName("thinkingControl"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ThinkingControl = null)
 {
     /// <summary>Model ids from an OpenAI-compatible /models body: {"data": [{"id": …}]}.</summary>
-    public static List<string> ModelIds(string json)
-    {
-        try
-        {
-            using var doc = JsonDocument.Parse(json);
-            if (!doc.RootElement.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Array) return new();
-            var ids = new List<string>();
-            foreach (var item in data.EnumerateArray())
-            {
-                if (item.ValueKind == JsonValueKind.Object && item.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.String)
-                    ids.Add(id.GetString()!);
-            }
-            ids.Sort(StringComparer.Ordinal);
-            return ids;
-        }
-        catch (JsonException)
-        {
-            return new();
-        }
-    }
+    public static List<string> ModelIds(string json) => LlmCatalogModel.Parse(json, "").Select(model => model.Id).ToList();
 }
 
 public static class Json

@@ -113,10 +113,19 @@ public sealed class AppSettings
         var key = readKey(LlmPresetId) ?? "";
         if (LlmModel.Length == 0 || !LlmPreset.IsAllowedBaseUrl(LlmBaseUrl) || (Preset.NeedsKey && key.Length == 0)) return null;
         LlmCapabilities.TryGetValue(PreferencesKey(LlmBaseUrl, LlmModel), out var options);
-        return new LlmRoute(LlmBaseUrl, LlmModel, key, options?.ReasoningEffort, options?.ThinkingMode, options?.ThinkingControl);
+        var mode = options?.Capability is "alwaysOn" or "alwaysOff" ? "default" : options?.ThinkingMode;
+        return new LlmRoute(LlmBaseUrl, LlmModel, key, options?.UsesThinking == true ? options.ReasoningEffort : null,
+            mode, mode is not null ? options?.ThinkingControl : null);
     }
 
     public static string PreferencesKey(string address, string model) => address.TrimEnd('/') + "\n" + model;
+
+    public void RememberThinkingCapability(string address, string model, LlmThinkingCapability capability)
+    {
+        var key = PreferencesKey(address, model);
+        var previous = LlmCapabilities.GetValueOrDefault(key) ?? new LlmModelPreferences(null, null, null, null);
+        LlmCapabilities[key] = previous.WithCapability(capability);
+    }
 
     public OnlineASRProvider OnlineSpeechProvider { get; set; }
     public bool UseCloudMeeting { get; set; }

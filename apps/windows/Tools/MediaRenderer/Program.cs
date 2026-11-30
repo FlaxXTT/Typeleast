@@ -53,15 +53,15 @@ class P
         using var f = File.Create(path); enc.Save(f);
     }
 
+    static IEnumerable<DependencyObject> Visuals(DependencyObject root)
+    {
+        yield return root;
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+            foreach (var visual in Visuals(VisualTreeHelper.GetChild(root, i))) yield return visual;
+    }
+
     static void CheckHomeViewport(FrameworkElement layout)
     {
-        static IEnumerable<DependencyObject> Visuals(DependencyObject root)
-        {
-            yield return root;
-            for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
-                foreach (var visual in Visuals(VisualTreeHelper.GetChild(root, i))) yield return visual;
-        }
-
         var texts = Visuals(layout).OfType<TextBlock>().ToArray();
         foreach (var label in new[] { "Instinct", "Cadence", L10n.T("当前连续天数"), L10n.T("检查更新") })
         {
@@ -77,6 +77,16 @@ class P
             if (bounds.Bottom > viewport.ActualHeight + 0.5 || bounds.Right > viewport.ActualWidth + 0.5)
                 throw new InvalidOperationException("Home clips " + label + " at the default size.");
         }
+    }
+
+    static void CheckThinkingSettings(FrameworkElement layout)
+    {
+        var combos = Visuals(layout).OfType<ComboBox>().ToArray();
+        var mode = combos.Single(box => box.Items.Contains(L10n.T("开启")) && box.Items.Contains(L10n.T("关闭")));
+        var effort = combos.Single(box => box.Items.Contains("max"));
+        if (!Equals(mode.SelectedItem, L10n.T("开启")) || !Equals(effort.SelectedItem, "max") ||
+            !effort.Items.Cast<string>().SequenceEqual(new[] { L10n.T("自动（{0}）", "high"), "high", "max" }))
+            throw new InvalidOperationException("The model settings did not render the saved thinking mode and provider effort levels.");
     }
 
     static void Seed(AppHost host)
@@ -101,6 +111,8 @@ class P
             for (var n = random.Next(1, 9); n > 0; n--) host.Activity.Record(random.Next(12, 90), DateTime.Now.Date.AddDays(-day).AddHours(10));
         }
         host.Settings.LlmPresetId = "deepseek"; host.Settings.LlmModel = "deepseek-flash";
+        host.Settings.LlmCapabilities[AppSettings.PreferencesKey(host.Settings.LlmBaseUrl, host.Settings.LlmModel)] =
+            new LlmModelPreferences("enabled", "thinking", "max", "toggle", ["high", "max"], "high");
         host.SaveSettings();
         // Screenshots show the ready state; no service runs in this renderer.
         void SetPrivate(object target, string name, object value) =>
@@ -160,7 +172,8 @@ class P
                 Save(Page(host, page), Path.Combine(dir, $"{prefix}-{page}.png"), 940, 640,
                     validate: page == MainWindow.Page.Home ? CheckHomeViewport : null);
             foreach (var tab in Enum.GetValues<SettingsTab>())
-                Save(Page(host, MainWindow.Page.Settings, tab), Path.Combine(dir, $"{prefix}-settings-{tab}.png"), 940, 640);
+                Save(Page(host, MainWindow.Page.Settings, tab), Path.Combine(dir, $"{prefix}-settings-{tab}.png"), 940, 640,
+                    validate: tab == SettingsTab.Models ? CheckThinkingSettings : null);
 
             var pill = new PillView(() => { }, () => { }, allowAcceleration: false)
             {
