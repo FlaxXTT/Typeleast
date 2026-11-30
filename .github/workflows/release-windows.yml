@@ -58,6 +58,9 @@ jobs:
       - name: Install, start and uninstall Windows x64 package
         shell: pwsh
         run: ./apps/windows/test-windows-package.ps1 -Artifacts "$env:RUNNER_TEMP\typeleast-client"
+      - name: Silently upgrade the previous Windows release and relaunch
+        shell: pwsh
+        run: ./apps/windows/test-windows-package.ps1 -Artifacts "$env:RUNNER_TEMP\typeleast-client" -Upgrade
       - name: Render both themes at 100, 150, and 200 percent
         shell: pwsh
         run: dotnet run --project apps/windows/Tools/MediaRenderer -c Release -- "$env:RUNNER_TEMP\typeleast-parity" parity

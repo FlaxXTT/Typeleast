@@ -1,7 +1,17 @@
-param([Parameter(Mandatory)][string]$Artifacts)
+param([Parameter(Mandatory)][string]$Artifacts, [switch]$Upgrade)
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
 Set-StrictMode -Version Latest
+
+function Wait-AppRuntime($Process, [string]$Path) {
+    for ($i = 0; $i -lt 60 -and -not (Test-Path $Path); $i++) {
+        if ($Process.HasExited) { throw "TypeLeast exited during startup." }
+        Start-Sleep -Seconds 1
+    }
+    if (-not (Test-Path $Path)) { throw "TypeLeast did not start the bundled service." }
+    Get-Content -Raw $Path | ConvertFrom-Json
+}
+
 $work = Join-Path ([System.IO.Path]::GetTempPath()) ("typeleast-windows-smoke-" + [Guid]::NewGuid().ToString("N"))
 $install = Join-Path $work "program"
 $state = Join-Path $work "state"
@@ -11,22 +21,90 @@ $portable = @(Get-ChildItem $Artifacts -File -Filter "*-Windows-x64-Portable.zip
 if ($setup.Count -ne 1 -or $portable.Count -ne 1) { throw "Expected one installer and one portable zip." }
 $oldHome = $env:TYPELEAST_HOME
 $env:TYPELEAST_HOME = $state
+$app = Join-Path $install "TypeLeast.exe"
+$settingsPath = Join-Path $state "app-settings.json"
+$runtimePath = Join-Path $state "runtime.json"
 $process = $null
 try {
-    $arguments = @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/DIR=`"$install`"")
-    $installer = Start-Process $setup[0].FullName -ArgumentList $arguments -PassThru -Wait
-    if ($installer.ExitCode -ne 0) { throw "The Windows installer failed." }
-    $app = Join-Path $install "TypeLeast.exe"
-    if (-not (Test-Path $app -PathType Leaf)) { throw "The installer did not place TypeLeast.exe." }
-    Set-Content (Join-Path $state "app-settings.json") '{"OnboardingDone":true,"PracticeGateRequired":false,"AutoUpdate":false}'
-    $process = Start-Process $app -ArgumentList "--autostart" -PassThru
-    $runtimePath = Join-Path $state "runtime.json"
-    for ($i = 0; $i -lt 60 -and -not (Test-Path $runtimePath); $i++) {
-        if ($process.HasExited) { throw "The installed Windows app exited during startup." }
-        Start-Sleep -Seconds 1
+    $silent = @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART")
+    $initialSetup = $setup[0].FullName
+    if ($Upgrade) {
+        $initialSetup = Join-Path $work "TypeLeast-1.24.17-Windows-x64-Setup.exe"
+        Invoke-WebRequest "https://github.com/FlaxXTT/Typeleast/releases/download/v1.24.17/TypeLeast-1.24.17-Windows-x64-Setup.exe" -OutFile $initialSetup
+        if ((Get-FileHash $initialSetup -Algorithm SHA256).Hash -ine "6318b85feaf27c174cfe3558430485afa213e05d9fec414ffd4a85dd9e17eec6") {
+            throw "The published 1.24.17 Windows installer checksum did not match."
+        }
     }
-    if (-not (Test-Path $runtimePath)) { throw "The installed app did not start the bundled service." }
-    $runtime = Get-Content -Raw $runtimePath | ConvertFrom-Json
+    $installer = Start-Process $initialSetup -ArgumentList ($silent + "/DIR=`"$install`"") -PassThru -Wait
+    if ($installer.ExitCode -ne 0) { throw "The Windows installer exited with code $($installer.ExitCode)." }
+    Set-Content $settingsPath '{"OnboardingDone":true,"PracticeGateRequired":false,"AutoUpdate":false,"InterfaceLanguage":"en"}'
+
+    if ($Upgrade) {
+        $oldAppHash = (Get-FileHash $app -Algorithm SHA256).Hash
+        $historyPath = Join-Path $state "app-history.json"
+        Set-Content $historyPath '[{"Id":"ci-upgrade-history","Text":"History recorded before upgrade."}]' -NoNewline
+        $process = Start-Process $app -ArgumentList "--autostart" -PassThru
+        $oldRuntime = Wait-AppRuntime $process $runtimePath
+        $legacyHistory = [System.IO.File]::ReadAllBytes($historyPath)
+        if ([System.Text.Encoding]::ASCII.GetString($legacyHistory, 0, 5) -cne "TLH1`n") {
+            throw "The legacy app did not seal the history fixture with DPAPI."
+        }
+        Stop-Process $process -Force
+        if (-not $process.WaitForExit(15000)) { throw "The old TypeLeast process did not exit." }
+        $process = $null
+        Wait-Process -Id $oldRuntime.pid -Timeout 15 -ErrorAction SilentlyContinue
+        if (Get-Process -Id $oldRuntime.pid -ErrorAction SilentlyContinue) { throw "The old bundled service did not exit." }
+        Remove-Item $runtimePath -ErrorAction SilentlyContinue
+
+        # Match Updater.RunInstaller and let Setup find the existing installation directory.
+        # Start-Process -Wait also waits for the relaunched app, which is expected to stay open.
+        $installer = Start-Process $setup[0].FullName -ArgumentList ($silent + @("/CLOSEAPPLICATIONS", "/RELAUNCH=1")) -PassThru
+        if (-not $installer.WaitForExit(240000)) { throw "The silent upgrade timed out." }
+        if ($installer.ExitCode -ne 0) { throw "The silent upgrade exited with code $($installer.ExitCode)." }
+        $zip = [System.IO.Compression.ZipFile]::OpenRead($portable[0].FullName)
+        try {
+            $exe = $zip.GetEntry("TypeLeast.exe").Open()
+            try { $expectedHash = (Get-FileHash -InputStream $exe -Algorithm SHA256).Hash }
+            finally { $exe.Dispose() }
+        } finally { $zip.Dispose() }
+        $appHash = (Get-FileHash $app -Algorithm SHA256).Hash
+        if ($appHash -eq $oldAppHash -or $appHash -ne $expectedHash) {
+            throw "The silent upgrade did not replace the installed app with the new build."
+        }
+        for ($i = 0; $i -lt 60 -and -not $process; $i++) {
+            $process = Get-Process -Name TypeLeast -ErrorAction SilentlyContinue | Where-Object Path -EQ $app | Select-Object -First 1
+            if (-not $process) { Start-Sleep -Seconds 1 }
+        }
+        if (-not $process) { throw "The installer did not relaunch TypeLeast after upgrading." }
+    } else {
+        $process = Start-Process $app -ArgumentList "--autostart" -PassThru
+    }
+    $runtime = Wait-AppRuntime $process $runtimePath
+    if ($Upgrade) {
+        $settings = Get-Content -Raw $settingsPath | ConvertFrom-Json
+        if (-not $settings.OnboardingDone -or $settings.AutoUpdate -or $settings.InterfaceLanguage -cne "en") {
+            throw "The app did not preserve the previous release's settings."
+        }
+        $database = Join-Path $state "app-history.sqlite"
+        if (-not (Test-Path $database -PathType Leaf) -or (Test-Path $historyPath)) {
+            throw "The relaunched app did not migrate the legacy history file to SQLite."
+        }
+        $readHistory = @'
+const { DatabaseSync } = require('node:sqlite');
+const db = new DatabaseSync(process.argv[1], { readOnly: true });
+const row = db.prepare('SELECT sealed FROM history WHERE id = ?').get('ci-upgrade-history');
+if (!row) process.exit(1);
+process.stdout.write(Buffer.from(row.sealed).toString('base64'));
+'@
+        $node = Join-Path $install "node\node.exe"
+        $ciphertext = & $node --no-warnings -e $readHistory $database
+        if ($LASTEXITCODE -ne 0) { throw "The migrated history row is missing." }
+        $plaintext = [System.Security.Cryptography.ProtectedData]::Unprotect(
+            [Convert]::FromBase64String($ciphertext), $null, [System.Security.Cryptography.DataProtectionScope]::CurrentUser)
+        $entry = [System.Text.Encoding]::UTF8.GetString($plaintext) | ConvertFrom-Json
+        if ($entry.Text -cne "History recorded before upgrade.") { throw "The migrated history text changed." }
+        Write-Host "Silent upgrade from 1.24.17, app relaunch, settings and encrypted history migration passed."
+    }
     $token = (Get-Content (Join-Path $state "api-token")).Trim()
     $ready = $false
     for ($i = 0; $i -lt 45; $i++) {
@@ -65,7 +143,7 @@ try {
     $process = $null
     $uninstall = Get-ChildItem $install -File -Filter "unins*.exe" | Select-Object -First 1
     if (-not $uninstall) { throw "The Windows uninstaller is missing." }
-    $exit = Start-Process $uninstall.FullName -ArgumentList @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART") -PassThru -Wait
+    $exit = Start-Process $uninstall.FullName -ArgumentList $silent -PassThru -Wait
     if ($exit.ExitCode -ne 0 -or (Test-Path $app)) { throw "Windows uninstallation failed." }
     Write-Host "Windows installer, CPU dictation, two-track Conference, provider catalog and uninstall passed."
 } finally {
