@@ -3,11 +3,11 @@ TypeLeast：按一下，说话。再按一下，文字写到光标处。
 ## 本次更新 / What is new
 
 <!-- typeleast-update:zh -->
-- 升级 Agent Effort 推荐为「光标旁微浮标」：语音胶囊整理结束即正常收起，文本粘贴后在光标右上方（或输入框右上角）轻柔浮现一枚 24pt 毛玻璃 12pt 衬线微标展示各家原生推荐档位，随后自然上浮消散，完全不打断输入视线与焦点。
+- 升级 Agent Effort 推荐智能度（用户零新增复杂度）：引入隐式「先判因、再定档」微推理与 4 维正交标尺，并注入目标 Agent 角色上下文，准确识别「短而极难」「长而机械」「催急高风险」等反直觉场景。
 <!-- /typeleast-update -->
 
 <!-- typeleast-update:en -->
-- Upgraded Agent Effort recommendations to a subtle Caret Micro-Tag: the voice capsule dismisses cleanly on paste, while a frosted 24pt serif tag floats gently above the text caret (falling back to the input's top-right edge) and fades out without stealing focus.
+- Upgraded Agent Effort recommendation intelligence with zero added user complexity: added implicit reason-before-rating micro-reasoning, a 4-dimension orthogonal rubric, target agent role context, and matching heuristic calibration for short-but-deep and long-but-mechanical prompts.
 <!-- /typeleast-update -->
 
 ## 安装 / Installation

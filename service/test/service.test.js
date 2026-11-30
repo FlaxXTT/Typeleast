@@ -1088,6 +1088,24 @@ test("recommendEffortHint detects agent tools and recommends concise English eff
     }),
     "Max",
   );
+  // Counter-intuitive 4-dimension cases:
+  // 1) Short but severe deep bug -> must NOT be suppressed by short length
+  assert.equal(
+    recommendEffortHint("帮我排查高并发下偶发死锁的根因", { appHint: "com.google.antigravity", tier: "minimal" }),
+    "Extra High",
+  );
+  // 2) Urgent + high-stakes debugging -> must NOT be downgraded to Ultra Fast / Minimal
+  assert.equal(
+    recommendEffortHint("赶紧排查一下线上并发死锁崩溃", { appHint: "com.openai.chat", tier: "minimal" }),
+    "Extra High",
+  );
+  // 3) Long mechanical bulk copy edit -> must NOT be inflated by length
+  assert.equal(
+    recommendEffortHint("把这几个按钮文案改一下：第一个改成确认，第二个改成取消，第三个改成返回，第四个改成下一步，第五个改成保存草稿，第六个改成提交订单。", {
+      appHint: "com.google.antigravity", tier: "full",
+    }),
+    "Low",
+  );
   // LLM-supplied effort overrides heuristic when valid and maps to target tool's native tier
   assert.equal(
     recommendEffortHint("帮我解释一下这个配置项的作用", {
@@ -1099,7 +1117,7 @@ test("recommendEffortHint detects agent tools and recommends concise English eff
 
 test("full-tier dictation in an agent tool requests and uses LLM effort in the same JSON call", async () => {
   const promptText = "把这套状态机重新理一遍，确保所有并发边界分支都不会出现死锁，同时把状态转换的回归测试全部补齐。";
-  const agentModel = fakeModel(JSON.stringify({ text: promptText, effort: "high" }));
+  const agentModel = fakeModel(JSON.stringify({ text: promptText, effort_basis: "concurrency state machine, deadlock risk", effort: "high" }));
   const agentRes = await makeService({ model: agentModel }).polish({
     rawText: promptText,
     llm: ROUTE,
@@ -1107,7 +1125,8 @@ test("full-tier dictation in an agent tool requests and uses LLM effort in the s
     shortCleanup: { maxUnits: 25, fullAbove: 120, semanticRouting: true, useSmallModel: false },
   });
   assert.equal(agentModel.calls.length, 1);
-  assert.match(agentModel.calls[0].body.messages[0].content, /also include "effort"/);
+  assert.match(agentModel.calls[0].body.messages[0].content, /Antigravity \(coding agent\)/);
+  assert.match(agentModel.calls[0].body.messages[0].content, /effort_basis/);
   assert.equal(agentRes.effortHint, "High");
 
   const chatModel = fakeModel(JSON.stringify({ text: promptText }));
@@ -1118,7 +1137,7 @@ test("full-tier dictation in an agent tool requests and uses LLM effort in the s
     shortCleanup: { maxUnits: 25, fullAbove: 120, semanticRouting: true, useSmallModel: false },
   });
   assert.equal(chatModel.calls.length, 1);
-  assert.doesNotMatch(chatModel.calls[0].body.messages[0].content, /also include "effort"/);
+  assert.doesNotMatch(chatModel.calls[0].body.messages[0].content, /effort_basis/);
   assert.equal(chatRes.effortHint, undefined);
 });
 

@@ -11,18 +11,18 @@
 import { shortDictationUnits } from "./tasks/dictation.js";
 
 const AGENT_TOOLS = [
-  { id: "antigravity", name: "Antigravity", bundleRe: /antigravity/iu, titleRe: /\bantigravity\b/iu },
-  { id: "opencode", name: "OpenCode", bundleRe: /opencode/iu, titleRe: /\bopen\s*code\b/iu },
-  { id: "claude-code", name: "Claude Code", bundleRe: null, titleRe: /\bclaude\s*code\b/iu },
-  { id: "codex", name: "Codex", bundleRe: /^com\.openai\.codex$/iu, titleRe: /\bcodex\b/iu },
-  { id: "chatgpt", name: "ChatGPT", bundleRe: /^com\.openai\.chat$/iu, titleRe: /\bchatgpt\b/iu },
-  { id: "claude", name: "Claude", bundleRe: /^com\.anthropic\.claudefordesktop$/iu, titleRe: /\bclaude\b/iu },
-  { id: "cursor", name: "Cursor", bundleRe: /^com\.todesktop\.230313mzl4w4u92$/iu, titleRe: /\bcursor\b/iu },
-  { id: "windsurf", name: "Windsurf", bundleRe: /^com\.exafunction\.windsurf$/iu, titleRe: /\bwindsurf\b/iu },
-  { id: "gemini", name: "Gemini", bundleRe: null, titleRe: /\bgemini\b/iu },
-  { id: "zed", name: "Zed", bundleRe: /^dev\.zed\.Zed$/iu, titleRe: null },
-  { id: "copilot", name: "GitHub Copilot", bundleRe: null, titleRe: /\bcopilot\b/iu },
-  { id: "deepseek", name: "DeepSeek", bundleRe: /^com\.deepseek\.dsh$/iu, titleRe: /\bdeepseek\b/iu },
+  { id: "antigravity", name: "Antigravity", role: "coding agent", bundleRe: /antigravity/iu, titleRe: /\bantigravity\b/iu },
+  { id: "opencode", name: "OpenCode", role: "coding agent", bundleRe: /opencode/iu, titleRe: /\bopen\s*code\b/iu },
+  { id: "claude-code", name: "Claude Code", role: "coding agent", bundleRe: null, titleRe: /\bclaude\s*code\b/iu },
+  { id: "codex", name: "Codex", role: "coding agent", bundleRe: /^com\.openai\.codex$/iu, titleRe: /\bcodex\b/iu },
+  { id: "chatgpt", name: "ChatGPT", role: "general assistant", bundleRe: /^com\.openai\.chat$/iu, titleRe: /\bchatgpt\b/iu },
+  { id: "claude", name: "Claude", role: "general assistant", bundleRe: /^com\.anthropic\.claudefordesktop$/iu, titleRe: /\bclaude\b/iu },
+  { id: "cursor", name: "Cursor", role: "coding agent", bundleRe: /^com\.todesktop\.230313mzl4w4u92$/iu, titleRe: /\bcursor\b/iu },
+  { id: "windsurf", name: "Windsurf", role: "coding agent", bundleRe: /^com\.exafunction\.windsurf$/iu, titleRe: /\bwindsurf\b/iu },
+  { id: "gemini", name: "Gemini", role: "general assistant", bundleRe: null, titleRe: /\bgemini\b/iu },
+  { id: "zed", name: "Zed", role: "coding agent", bundleRe: /^dev\.zed\.Zed$/iu, titleRe: null },
+  { id: "copilot", name: "GitHub Copilot", role: "coding agent", bundleRe: null, titleRe: /\bcopilot\b/iu },
+  { id: "deepseek", name: "DeepSeek", role: "general assistant", bundleRe: /^com\.deepseek\.dsh$/iu, titleRe: /\bdeepseek\b/iu },
 ];
 
 const TRIVIAL_ACK = /^(?:好(?:的|吧|呀|啦)?|收到|明白|了解|知道了|没问题|沒問題|可以|行(?:的|吧)?|继续|繼續|谢谢|謝謝|感谢|感謝|嗯+|ok(?:ay)?|yes|yep|yeah|sure|thanks?|thx|lgtm|continue|go ahead|sounds good)[。！!?.，,\s]*$/iu;
@@ -53,7 +53,17 @@ export function detectAgentTarget(appHint, windowTitle) {
   return null;
 }
 
-export const AGENT_EFFORT_ADDENDUM = '\n\nThe speaker is prompting an AI agent. In the same JSON object, also include "effort" set to one of: "ultra_fast", "low", "medium", "high", "extra_high", or "ultra" based on task difficulty and urgency (use "" for trivial acknowledgements).';
+const MECHANICAL_BULK_CUE = /(?:文案|改名|改个名|改颜色|改字号|调大|调小|批量替换|替换成|翻译成|加注释|格式化|\b(?:copy|wording|rename|typo|color|font size|bulk replace|translate to|format)\b)/iu;
+
+const SEVERE_DEEP_CUE = /(?:死锁|死鎖|竞态|競態|内存泄漏|內存洩漏|根因|并发|並發|崩溃|崩潰|数据丢失|數據丟失|安全漏洞|权限绕过|權限繞過|\b(?:deadlock|race condition|memory leak|root cause|concurren(?:cy|t)|crash|data loss|vulnerability|security audit)\b)/giu;
+
+/** Build the agent-aware rubric addendum (appended at end of system prompt to preserve prefix cache). */
+export function agentEffortAddendum(agent) {
+  const target = agent ? `${agent.name} (${agent.role ?? "AI agent"})` : "an AI agent";
+  return `\n\nThe speaker is prompting ${target}. In the same JSON object, BEFORE "effort", include a brief internal field "effort_basis" (<= 12 words) assessing 4 dimensions: (1) exploration/root-cause ambiguity, (2) scope/coupling, (3) stakes/rework cost, (4) urgency. Then set "effort" to one of: "ultra_fast", "low", "medium", "high", "extra_high", or "ultra" (use "" for trivial acknowledgements). Do NOT equate length with difficulty: a short unknown-root-cause bug/concurrency/security prompt warrants "high" or "extra_high", while a long mechanical copy/rename/list edit warrants "low" or "ultra_fast". High-stakes debugging must NOT be downgraded for urgency. Rubric: ultra_fast=quick lookup/mechanical edit or urgent low-risk ask; low=simple single-step edit or explanation; medium=routine feature/fix/tests; high=multi-file change, tricky debug, or architectural tradeoff; extra_high=deep unknown-root-cause investigation (concurrency/memory/state/security) or major refactor; ultra=explicit from-scratch system design, exhaustive audit, or deep multi-perspective research.`;
+}
+
+export const AGENT_EFFORT_ADDENDUM = agentEffortAddendum(null);
 
 const EFFORT_KEYS = new Map([
   ["ultra_fast", "ultra_fast"],
@@ -133,36 +143,42 @@ export function recommendEffortHint(text, { appHint = "", windowTitle = "", tier
 
   const urgent = URGENCY_CUE.test(cleaned);
   const ultraHits = (cleaned.match(ULTRA_DEPTH_CUE) ?? []).length;
+  const severeHits = (cleaned.match(SEVERE_DEEP_CUE) ?? []).length;
   const highHits = (cleaned.match(HIGH_COMPLEXITY_CUE) ?? []).length;
   const medHits = (cleaned.match(MEDIUM_COMPLEXITY_CUE) ?? []).length;
   const simple = SIMPLE_TASK_CUE.test(cleaned);
+  const mechanicalBulk = MECHANICAL_BULK_CUE.test(cleaned) && highHits === 0 && ultraHits === 0 && severeHits === 0;
   const listItems = (cleaned.match(/(?:^|\n)\s*(?:\d+[.、)]|[-•*])\s+/gu) ?? []).length;
   const paragraphs = cleaned.split(/\n{2,}/u).filter(Boolean).length;
 
   let score = 0;
-  // Length & structural breadth
-  if (units >= 220) score += 4;
-  else if (units >= 120) score += 3;
-  else if (units >= 60) score += 2;
-  else if (units >= 26) score += 1;
+  // Length contributes only when the task is NOT purely mechanical bulk copy/formatting work
+  if (!mechanicalBulk) {
+    if (units >= 220) score += 4;
+    else if (units >= 120) score += 3;
+    else if (units >= 60) score += 2;
+    else if (units >= 26) score += 1;
 
-  if (listItems >= 4) score += 2;
-  else if (listItems >= 2) score += 1;
-  if (paragraphs >= 3) score += 1;
+    if (listItems >= 4) score += 2;
+    else if (listItems >= 2) score += 1;
+    if (paragraphs >= 3) score += 1;
+  }
 
-  // Engineering difficulty signals
+  // Engineering difficulty signals (short but deep prompts like "排查并发死锁根因" get full credit!)
   score += Math.min(ultraHits, 2) * 3;
   score += Math.min(highHits, 3) * 2;
-  if (medHits >= 1) score += 1;
-  if (simple && highHits === 0 && ultraHits === 0) score -= 1;
+  if (severeHits >= 2) score = Math.max(score, 7);
+  else if (severeHits === 1) score = Math.max(score, 4);
+  if (medHits >= 1 && !mechanicalBulk) score += 1;
+  if ((simple || mechanicalBulk) && highHits === 0 && ultraHits === 0 && severeHits === 0) score -= 1;
 
-  // Urgency pulls simple/moderate tasks toward faster execution, while preserving high rigor for deep bugs
-  if (urgent && ultraHits === 0 && highHits <= 1 && units < 120) {
+  // Urgency pulls simple/moderate low-risk tasks toward faster execution, NEVER downgrading severe/high-stakes debugging
+  if (urgent && ultraHits === 0 && severeHits === 0 && highHits <= 1 && units < 120) {
     score -= 2;
   }
 
   let level;
-  if (urgent && score <= 1) level = "ultra_fast";
+  if (urgent && score <= 1 && severeHits === 0) level = "ultra_fast";
   else if (score <= 1) level = "low";
   else if (score <= 3) level = "medium";
   else if (score <= 6) level = "high";
