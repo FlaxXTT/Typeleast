@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-11-18T17:19:15Z",
-  "updated_at": "2026-11-29T08:04:59Z",
+  "updated_at": "2026-11-30T04:13:14Z",
   "files": {
     ".gitattributes": {
       "role": "index",
@@ -11,15 +11,15 @@
     },
     ".github/release-notes-windows.md": {
       "role": "index",
-      "sha256": "56e73827893a64b4a9b3cb8237e2bc08ba4503dd28055c354a513008bd0336a1",
-      "size": 2978,
-      "normalized_sha256": "56e73827893a64b4a9b3cb8237e2bc08ba4503dd28055c354a513008bd0336a1"
+      "sha256": "41ed09d4c5045eb1b59cd358c0fdbeb09cfef8ea8516410a06465b7dd1093aa3",
+      "size": 1183,
+      "normalized_sha256": "41ed09d4c5045eb1b59cd358c0fdbeb09cfef8ea8516410a06465b7dd1093aa3"
     },
     ".github/release-notes.md": {
       "role": "index",
-      "sha256": "c0e0c83cd997014ddcac31e11c351f3ea3cb9dbb461817db4dc66aad3433e389",
-      "size": 2994,
-      "normalized_sha256": "c0e0c83cd997014ddcac31e11c351f3ea3cb9dbb461817db4dc66aad3433e389"
+      "sha256": "42e3bcb5fd3e2c8302bae427f56401d34cf9355f2d46e065d1b7d90d85a977aa",
+      "size": 2776,
+      "normalized_sha256": "42e3bcb5fd3e2c8302bae427f56401d34cf9355f2d46e065d1b7d90d85a977aa"
     },
     ".github/workflows/ci.yml": {
       "role": "index",
@@ -27,11 +27,17 @@
       "size": 8138,
       "normalized_sha256": "2d370db5ffb47e04df8775a6e7e6017d7548285c55aa4503540e80325118750d"
     },
+    ".github/workflows/release-windows.yml": {
+      "role": "index",
+      "sha256": "a3fec7f8748ee001a5808a457e63db9e1e21fef5530c44b785e79640ad8fa24d",
+      "size": 5878,
+      "normalized_sha256": "a3fec7f8748ee001a5808a457e63db9e1e21fef5530c44b785e79640ad8fa24d"
+    },
     ".github/workflows/release.yml": {
       "role": "index",
-      "sha256": "f3843e544f9777d79ca086434b2ffffed263c441da8346826288876d85051c36",
-      "size": 8135,
-      "normalized_sha256": "f3843e544f9777d79ca086434b2ffffed263c441da8346826288876d85051c36"
+      "sha256": "ed05fd4d2957d7db8bae66521d5a7619e89eda7bb34f2d7b645d6cab14549272",
+      "size": 8104,
+      "normalized_sha256": "ed05fd4d2957d7db8bae66521d5a7619e89eda7bb34f2d7b645d6cab14549272"
     },
     ".gitignore": {
       "role": "index",
@@ -47,9 +53,9 @@
     },
     "CHANGELOG.md": {
       "role": "index",
-      "sha256": "901de4975686145e1493d973118b98805e0b7ee7f9831aec13ed79508d044be0",
-      "size": 86496,
-      "normalized_sha256": "901de4975686145e1493d973118b98805e0b7ee7f9831aec13ed79508d044be0"
+      "sha256": "a3584c9008cc44056f6590a5652cd8ea1f8e0e285671c4a19c03e058e5a0bd5d",
+      "size": 89293,
+      "normalized_sha256": "a3584c9008cc44056f6590a5652cd8ea1f8e0e285671c4a19c03e058e5a0bd5d"
     },
     "LICENSE": {
       "role": "index",
@@ -71,15 +77,15 @@
     },
     "THIRD-PARTY-NOTICES.md": {
       "role": "index",
-      "sha256": "a3566c8fcaadf5826dbad89399b022bfe2dbdbdcb090a86ce8ee5ccbc899be10",
-      "size": 6064,
-      "normalized_sha256": "a3566c8fcaadf5826dbad89399b022bfe2dbdbdcb090a86ce8ee5ccbc899be10"
+      "sha256": "43a348414797cad6f6125e58d34c9bd24a3049312b7e40e51b9b55744c3f94b2",
+      "size": 7485,
+      "normalized_sha256": "43a348414797cad6f6125e58d34c9bd24a3049312b7e40e51b9b55744c3f94b2"
     },
     "aoci.code.txt": {
       "role": "index",
-      "sha256": "fe9421afe050714c145c0580c32941f304058ae1c0e99dd8df0da388f069f307",
-      "size": 106836,
-      "normalized_sha256": "fe9421afe050714c145c0580c32941f304058ae1c0e99dd8df0da388f069f307"
+      "sha256": "3d620db6f99978594c8b94744080bb3225d6c3562618ec82927a5608b3bd409d",
+      "size": 126901,
+      "normalized_sha256": "3d620db6f99978594c8b94744080bb3225d6c3562618ec82927a5608b3bd409d"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -95,9 +101,9 @@
     },
     "apps/macos/Info.plist": {
       "role": "index",
-      "sha256": "3c71ae9ddc6e1ade12ddd4007db519eb3eab5e2682a8ff313ee000b0cb57ddcc",
+      "sha256": "4511ba0e023297d7ce980ada3db3e525d570c0cfb2c0410dbe1fa9a04e330921",
       "size": 1335,
-      "normalized_sha256": "3c71ae9ddc6e1ade12ddd4007db519eb3eab5e2682a8ff313ee000b0cb57ddcc"
+      "normalized_sha256": "4511ba0e023297d7ce980ada3db3e525d570c0cfb2c0410dbe1fa9a04e330921"
     },
     "apps/macos/MLXWorker/Package.resolved": {
       "role": "index",
@@ -332,9 +338,9 @@
     },
     "apps/macos/Sources/DictationController.swift": {
       "role": "index",
-      "sha256": "908b3875afc229487fee766b38c30f78658aed174af39fa83a5e9950a7a93cbf",
-      "size": 85035,
-      "normalized_sha256": "908b3875afc229487fee766b38c30f78658aed174af39fa83a5e9950a7a93cbf"
+      "sha256": "d0aa6a4647de40432bf2797e489574a84719d314edb49ac8b170da178180f467",
+      "size": 85640,
+      "normalized_sha256": "d0aa6a4647de40432bf2797e489574a84719d314edb49ac8b170da178180f467"
     },
     "apps/macos/Sources/DictationSpelling.swift": {
       "role": "index",
@@ -572,9 +578,9 @@
     },
     "apps/macos/Sources/RecordingBar.swift": {
       "role": "index",
-      "sha256": "07724a09dc4aac70577b83e95a0efd477a00d50ba767510fdcdb9cdfa155982c",
-      "size": 76041,
-      "normalized_sha256": "07724a09dc4aac70577b83e95a0efd477a00d50ba767510fdcdb9cdfa155982c"
+      "sha256": "d440231c1076dcda12cab829b94203200969ad6d257ff7a062987945556cba14",
+      "size": 78231,
+      "normalized_sha256": "d440231c1076dcda12cab829b94203200969ad6d257ff7a062987945556cba14"
     },
     "apps/macos/Sources/RecordingHints.swift": {
       "role": "index",
@@ -620,9 +626,9 @@
     },
     "apps/macos/Sources/ServiceClient.swift": {
       "role": "index",
-      "sha256": "836559062d5a8bcc1aa9065fac607dd0042f8ef42ef97a8aa82171bf7f568603",
-      "size": 65442,
-      "normalized_sha256": "836559062d5a8bcc1aa9065fac607dd0042f8ef42ef97a8aa82171bf7f568603"
+      "sha256": "904cff448d8b24330bba81394446ab6a7552c9ee05ad2eeed5b4bb8d1ab68628",
+      "size": 65652,
+      "normalized_sha256": "904cff448d8b24330bba81394446ab6a7552c9ee05ad2eeed5b4bb8d1ab68628"
     },
     "apps/macos/Sources/ServiceManager.swift": {
       "role": "index",
@@ -1022,27 +1028,27 @@
     },
     "apps/windows/Directory.Build.props": {
       "role": "index",
-      "sha256": "f0577b8f5e968bedf5f3bd303852f0dee3616acf7780ccaaec0d72145e86e781",
-      "size": 589,
-      "normalized_sha256": "f0577b8f5e968bedf5f3bd303852f0dee3616acf7780ccaaec0d72145e86e781"
+      "sha256": "1933ca43a1107f0066adec381b4ac99510745d7878a820394b2bdcdac7970b1c",
+      "size": 588,
+      "normalized_sha256": "1933ca43a1107f0066adec381b4ac99510745d7878a820394b2bdcdac7970b1c"
     },
     "apps/windows/README.md": {
       "role": "index",
-      "sha256": "a9fc03daa4f799481196a09b4c55200786fcaeb36c2afdcfebb048a0c143d2c5",
-      "size": 3763,
-      "normalized_sha256": "a9fc03daa4f799481196a09b4c55200786fcaeb36c2afdcfebb048a0c143d2c5"
+      "sha256": "7f4040474b04106a2eff6dfe59b1c3aea5b50e1027371c3c20cc6ecbd7821ae2",
+      "size": 2807,
+      "normalized_sha256": "7f4040474b04106a2eff6dfe59b1c3aea5b50e1027371c3c20cc6ecbd7821ae2"
     },
     "apps/windows/Tools/MediaRenderer/Program.cs": {
       "role": "index",
-      "sha256": "6a613da0f4b3f2fae458b7a9d78e9d820fa24900af1d2033e56ade2cb0a0371f",
-      "size": 13392,
-      "normalized_sha256": "6a613da0f4b3f2fae458b7a9d78e9d820fa24900af1d2033e56ade2cb0a0371f"
+      "sha256": "579bbff8bffa14a69c1f76238a219653dfff3c73c62bded3e6632f93e102a2cf",
+      "size": 18280,
+      "normalized_sha256": "579bbff8bffa14a69c1f76238a219653dfff3c73c62bded3e6632f93e102a2cf"
     },
     "apps/windows/Tools/MediaRenderer/TypeLeast.MediaRenderer.csproj": {
       "role": "index",
-      "sha256": "b292c4c7d2ba05cb82839e6dc08af372b4c158dbec2c18c076ca4fef80b0c8cf",
-      "size": 525,
-      "normalized_sha256": "b292c4c7d2ba05cb82839e6dc08af372b4c158dbec2c18c076ca4fef80b0c8cf"
+      "sha256": "16cc9b2b2a676f6764ead20c01535f47af265e386fbbb2de1122f7866ca06a07",
+      "size": 537,
+      "normalized_sha256": "16cc9b2b2a676f6764ead20c01535f47af265e386fbbb2de1122f7866ca06a07"
     },
     "apps/windows/Tools/MediaRenderer/compose.py": {
       "role": "index",
@@ -1064,9 +1070,9 @@
     },
     "apps/windows/TypeLeast.Core.Tests/Program.cs": {
       "role": "index",
-      "sha256": "18b72f74cc975631e5d1578121d0f23ed3bf27daa6855bd03b05111bee7496e1",
-      "size": 70380,
-      "normalized_sha256": "18b72f74cc975631e5d1578121d0f23ed3bf27daa6855bd03b05111bee7496e1"
+      "sha256": "9f7a553f3e551555ea4077a7c8662e1583d031ff79808917d76746d158a170fb",
+      "size": 73692,
+      "normalized_sha256": "9f7a553f3e551555ea4077a7c8662e1583d031ff79808917d76746d158a170fb"
     },
     "apps/windows/TypeLeast.Core.Tests/TypeLeast.Core.Tests.csproj": {
       "role": "index",
@@ -1076,21 +1082,21 @@
     },
     "apps/windows/TypeLeast.Core/ActivityLog.cs": {
       "role": "index",
-      "sha256": "a6d07c968bf91df4a7f8637c0a8edeafacb543f573a605ad16c74b9a084ce1f1",
-      "size": 5067,
-      "normalized_sha256": "a6d07c968bf91df4a7f8637c0a8edeafacb543f573a605ad16c74b9a084ce1f1"
+      "sha256": "d885311f07484f1c2ef35366e2c5c1ddf4b523cdda0654b1081ca3b6c9b7c544",
+      "size": 5146,
+      "normalized_sha256": "d885311f07484f1c2ef35366e2c5c1ddf4b523cdda0654b1081ca3b6c9b7c544"
     },
     "apps/windows/TypeLeast.Core/AppPaths.cs": {
       "role": "index",
-      "sha256": "46fab6c89d8cdc9f34555dec0b3d63877bb478b2a98564eca3429e42eeceffb5",
-      "size": 1874,
-      "normalized_sha256": "46fab6c89d8cdc9f34555dec0b3d63877bb478b2a98564eca3429e42eeceffb5"
+      "sha256": "43769a15a3b8fc05c8f09090b750dafda67b6f89297d95afbe23b7ebc00d0f0b",
+      "size": 2641,
+      "normalized_sha256": "43769a15a3b8fc05c8f09090b750dafda67b6f89297d95afbe23b7ebc00d0f0b"
     },
     "apps/windows/TypeLeast.Core/AppSettings.cs": {
       "role": "index",
-      "sha256": "473cb6866c58b84e5c484fb4a58fb617a59e6f6ab2fc5a7a6e2f4217629901bd",
-      "size": 10499,
-      "normalized_sha256": "473cb6866c58b84e5c484fb4a58fb617a59e6f6ab2fc5a7a6e2f4217629901bd"
+      "sha256": "d8320f4ad34c1586cff19cbc7c6dbc163e97b456aef445e746cc4018974ea736",
+      "size": 13223,
+      "normalized_sha256": "d8320f4ad34c1586cff19cbc7c6dbc163e97b456aef445e746cc4018974ea736"
     },
     "apps/windows/TypeLeast.Core/AudioLevel.cs": {
       "role": "index",
@@ -1128,23 +1134,53 @@
       "size": 1738,
       "normalized_sha256": "e7ee86c5c1b91900aa05864e43da51b096ef7789cf5f5c27bccbfea334987c73"
     },
+    "apps/windows/TypeLeast.Core/DoubaoMeetingASR.cs": {
+      "role": "index",
+      "sha256": "d1eaebcef35c2505d3cde29f9b54b1da815b754cd25e7806f868e94110e52542",
+      "size": 10824,
+      "normalized_sha256": "d1eaebcef35c2505d3cde29f9b54b1da815b754cd25e7806f868e94110e52542"
+    },
+    "apps/windows/TypeLeast.Core/DpapiCredentialStore.cs": {
+      "role": "index",
+      "sha256": "0597065e21b2450af729b87d51a56db1853c1a3c5cec66b079e3cc441e084b01",
+      "size": 3286,
+      "normalized_sha256": "0597065e21b2450af729b87d51a56db1853c1a3c5cec66b079e3cc441e084b01"
+    },
     "apps/windows/TypeLeast.Core/FormattedText.cs": {
       "role": "index",
       "sha256": "64355a41a6a0fa5eaa9280f85d51c44f002fa9fd35b67d28eb3aa69356f97cfd",
       "size": 2474,
       "normalized_sha256": "64355a41a6a0fa5eaa9280f85d51c44f002fa9fd35b67d28eb3aa69356f97cfd"
     },
+    "apps/windows/TypeLeast.Core/GpuProbe.cs": {
+      "role": "index",
+      "sha256": "b3b23c43c104a67830fed93a892801a58474848ba5d0d423cfc466cbac833688",
+      "size": 3818,
+      "normalized_sha256": "b3b23c43c104a67830fed93a892801a58474848ba5d0d423cfc466cbac833688"
+    },
     "apps/windows/TypeLeast.Core/Guide.cs": {
       "role": "index",
-      "sha256": "9d2c12c185892e4d6e50759cd01e163682126a69fd92aa28be0249b0ee772613",
-      "size": 1390,
-      "normalized_sha256": "9d2c12c185892e4d6e50759cd01e163682126a69fd92aa28be0249b0ee772613"
+      "sha256": "76caf03a5630dabf5c5b3c54f5002bf691a7f41d26bb6781fde517416b843b86",
+      "size": 1473,
+      "normalized_sha256": "76caf03a5630dabf5c5b3c54f5002bf691a7f41d26bb6781fde517416b843b86"
+    },
+    "apps/windows/TypeLeast.Core/HarnessWheelSelection.cs": {
+      "role": "index",
+      "sha256": "e63a3b677a44eb8d01ff9d7745173e3ef30a722b503f737dd24bc28709371bc6",
+      "size": 2633,
+      "normalized_sha256": "e63a3b677a44eb8d01ff9d7745173e3ef30a722b503f737dd24bc28709371bc6"
     },
     "apps/windows/TypeLeast.Core/HealthPolling.cs": {
       "role": "index",
-      "sha256": "17ebeddd32de3c21649f2a3d050f92331608e6c1d8e8749e46cc3b2fa50cfbc9",
-      "size": 975,
-      "normalized_sha256": "17ebeddd32de3c21649f2a3d050f92331608e6c1d8e8749e46cc3b2fa50cfbc9"
+      "sha256": "60def64198f55acefac989b5a188c7289ede325e086d74aaca18b057f578fbb8",
+      "size": 950,
+      "normalized_sha256": "60def64198f55acefac989b5a188c7289ede325e086d74aaca18b057f578fbb8"
+    },
+    "apps/windows/TypeLeast.Core/HistoryDatabase.cs": {
+      "role": "index",
+      "sha256": "cb15980990b123825eb9342360f3b79f9a8cab8ad32fe288500fd6af3529373c",
+      "size": 3862,
+      "normalized_sha256": "cb15980990b123825eb9342360f3b79f9a8cab8ad32fe288500fd6af3529373c"
     },
     "apps/windows/TypeLeast.Core/HistoryProtection.cs": {
       "role": "index",
@@ -1160,9 +1196,9 @@
     },
     "apps/windows/TypeLeast.Core/L10n.cs": {
       "role": "index",
-      "sha256": "b9ef7d4d2edf17b519964639f24155fb9e6ad081cb9d5de37a5349963ee1a609",
-      "size": 32079,
-      "normalized_sha256": "b9ef7d4d2edf17b519964639f24155fb9e6ad081cb9d5de37a5349963ee1a609"
+      "sha256": "a74531df90fddf724b43408fc61d4445a37eeec3150092757690d9f91cad4e9c",
+      "size": 41445,
+      "normalized_sha256": "a74531df90fddf724b43408fc61d4445a37eeec3150092757690d9f91cad4e9c"
     },
     "apps/windows/TypeLeast.Core/LlmPresets.cs": {
       "role": "index",
@@ -1172,9 +1208,9 @@
     },
     "apps/windows/TypeLeast.Core/LocalHistory.cs": {
       "role": "index",
-      "sha256": "ed2621d212cf8f3f61b291fc8a0033e327ddf931c1e5b286004e506cafd82ad9",
-      "size": 7682,
-      "normalized_sha256": "ed2621d212cf8f3f61b291fc8a0033e327ddf931c1e5b286004e506cafd82ad9"
+      "sha256": "fadb93e0ba788f19dd962ce5c5deece8a174f91a39411e770af348591fbbfbbe",
+      "size": 12319,
+      "normalized_sha256": "fadb93e0ba788f19dd962ce5c5deece8a174f91a39411e770af348591fbbfbbe"
     },
     "apps/windows/TypeLeast.Core/Messages.cs": {
       "role": "index",
@@ -1184,9 +1220,15 @@
     },
     "apps/windows/TypeLeast.Core/Models.cs": {
       "role": "index",
-      "sha256": "1a5fed3e498d5ae408cedddf7e443264fadcae3b418b11482bda6199c513af56",
-      "size": 10633,
-      "normalized_sha256": "1a5fed3e498d5ae408cedddf7e443264fadcae3b418b11482bda6199c513af56"
+      "sha256": "d754dd2cf3c462a5ccc04a015c824b297a798fb50c218a8c7a5a33548764fc2d",
+      "size": 14902,
+      "normalized_sha256": "d754dd2cf3c462a5ccc04a015c824b297a798fb50c218a8c7a5a33548764fc2d"
+    },
+    "apps/windows/TypeLeast.Core/OnlineASR.cs": {
+      "role": "index",
+      "sha256": "25769f727cae28ba4beaef6c96491e9d27b059e064c415593d7abe264fa4ecbf",
+      "size": 16498,
+      "normalized_sha256": "25769f727cae28ba4beaef6c96491e9d27b059e064c415593d7abe264fa4ecbf"
     },
     "apps/windows/TypeLeast.Core/OperationTracker.cs": {
       "role": "index",
@@ -1220,9 +1262,9 @@
     },
     "apps/windows/TypeLeast.Core/RetainedAudio.cs": {
       "role": "index",
-      "sha256": "1306e33366c575ceb3f4ba58f4dcc911a1c6ee0cc2f5e56058b7566deaa0ff88",
-      "size": 2858,
-      "normalized_sha256": "1306e33366c575ceb3f4ba58f4dcc911a1c6ee0cc2f5e56058b7566deaa0ff88"
+      "sha256": "a208c6de2190641c229a1fa4de16b9b88f68050172dda2b21eb1284ff2771fe8",
+      "size": 3022,
+      "normalized_sha256": "a208c6de2190641c229a1fa4de16b9b88f68050172dda2b21eb1284ff2771fe8"
     },
     "apps/windows/TypeLeast.Core/SelectionLanguage.cs": {
       "role": "index",
@@ -1232,9 +1274,9 @@
     },
     "apps/windows/TypeLeast.Core/ServiceClient.cs": {
       "role": "index",
-      "sha256": "b446b2efa5fed931a8787a45eb294379a58e7db0c96c285211f4f97a8f24a79c",
-      "size": 23317,
-      "normalized_sha256": "b446b2efa5fed931a8787a45eb294379a58e7db0c96c285211f4f97a8f24a79c"
+      "sha256": "d8ef38e026e5014872f629d31e1d8fd83b6eeb2bfea25efbefe9be3f9bbea095",
+      "size": 29398,
+      "normalized_sha256": "d8ef38e026e5014872f629d31e1d8fd83b6eeb2bfea25efbefe9be3f9bbea095"
     },
     "apps/windows/TypeLeast.Core/ServiceLocator.cs": {
       "role": "index",
@@ -1256,15 +1298,21 @@
     },
     "apps/windows/TypeLeast.Core/TypeLeast.Core.csproj": {
       "role": "index",
-      "sha256": "581e3bb5b6195d1164fa2c3cb73a9677cf42d80d5bf11feb66a65471d86c5c54",
-      "size": 392,
-      "normalized_sha256": "581e3bb5b6195d1164fa2c3cb73a9677cf42d80d5bf11feb66a65471d86c5c54"
+      "sha256": "7318a498da243862bdf7fe1e614959e492ecbc7b6f569c4c59006c47c2ebb2a1",
+      "size": 495,
+      "normalized_sha256": "7318a498da243862bdf7fe1e614959e492ecbc7b6f569c4c59006c47c2ebb2a1"
     },
     "apps/windows/TypeLeast.Core/UserData.cs": {
       "role": "index",
       "sha256": "49648b0f13dddf665a375602cd5d71e2ab2bef8e297114b8a6b46edb66d3077a",
       "size": 739,
       "normalized_sha256": "49648b0f13dddf665a375602cd5d71e2ab2bef8e297114b8a6b46edb66d3077a"
+    },
+    "apps/windows/TypeLeast.Core/Vocabulary.cs": {
+      "role": "index",
+      "sha256": "9a6bff3f37b7984cb9b3afec8a6459c33d2813c2bacdf053bb6f9d562ebb370e",
+      "size": 3462,
+      "normalized_sha256": "9a6bff3f37b7984cb9b3afec8a6459c33d2813c2bacdf053bb6f9d562ebb370e"
     },
     "apps/windows/TypeLeast.Core/VoiceVisualization.cs": {
       "role": "index",
@@ -1280,15 +1328,15 @@
     },
     "apps/windows/TypeLeast.Core/WindowsRelease.cs": {
       "role": "index",
-      "sha256": "d200ef2170634e3b27d3e99cb6e1031a8bdaa22aad5bd39686ccd8215013b504",
-      "size": 9312,
-      "normalized_sha256": "d200ef2170634e3b27d3e99cb6e1031a8bdaa22aad5bd39686ccd8215013b504"
+      "sha256": "f8bc0342b939986da9c713f2258b678bfa5d802255bad64c5bccaa71c367989a",
+      "size": 9355,
+      "normalized_sha256": "f8bc0342b939986da9c713f2258b678bfa5d802255bad64c5bccaa71c367989a"
     },
     "apps/windows/TypeLeast/AppHost.cs": {
       "role": "index",
-      "sha256": "a47768d0090dc9775da2092a3758d75261e5ec7e26a159d4a5cf7c691ed423fe",
-      "size": 19483,
-      "normalized_sha256": "a47768d0090dc9775da2092a3758d75261e5ec7e26a159d4a5cf7c691ed423fe"
+      "sha256": "864caedc3d6515c526b1f4d3ccd92db9237e7c46f33357c75a38a8c2f4a261fe",
+      "size": 29826,
+      "normalized_sha256": "864caedc3d6515c526b1f4d3ccd92db9237e7c46f33357c75a38a8c2f4a261fe"
     },
     "apps/windows/TypeLeast/AssemblyInfo.cs": {
       "role": "index",
@@ -1309,9 +1357,9 @@
     },
     "apps/windows/TypeLeast/AudioRecorder.cs": {
       "role": "index",
-      "sha256": "1c8697d22c1217bcdc69d820945d08a15af316b579ddabc94537c7583719e927",
-      "size": 4641,
-      "normalized_sha256": "1c8697d22c1217bcdc69d820945d08a15af316b579ddabc94537c7583719e927"
+      "sha256": "3cfff51a00d6fcb2a0003e6afcb458e18ba11afe5fb98a220123dedbab6477d0",
+      "size": 4991,
+      "normalized_sha256": "3cfff51a00d6fcb2a0003e6afcb458e18ba11afe5fb98a220123dedbab6477d0"
     },
     "apps/windows/TypeLeast/BetaController.cs": {
       "role": "index",
@@ -1321,21 +1369,21 @@
     },
     "apps/windows/TypeLeast/DictationController.cs": {
       "role": "index",
-      "sha256": "d5cd274905687d3c0dc116ff5e24bf0d9f4df443894f4543e2df8186f782453a",
-      "size": 29883,
-      "normalized_sha256": "d5cd274905687d3c0dc116ff5e24bf0d9f4df443894f4543e2df8186f782453a"
+      "sha256": "a3b7a90a58b9bb401b9eb9c3bb4ef5c5e90ebf4b506cf31c62c456bce70cd4ff",
+      "size": 33928,
+      "normalized_sha256": "a3b7a90a58b9bb401b9eb9c3bb4ef5c5e90ebf4b506cf31c62c456bce70cd4ff"
     },
     "apps/windows/TypeLeast/FieldContextReader.cs": {
       "role": "index",
-      "sha256": "992b94439e474c179c63e94022af6b0db8580ed775a03163ca50a68839f10325",
-      "size": 3293,
-      "normalized_sha256": "992b94439e474c179c63e94022af6b0db8580ed775a03163ca50a68839f10325"
+      "sha256": "024e4f9cf82ce78d857757c87a6165835e60c0b1909e9ea694c39bc45d843880",
+      "size": 4190,
+      "normalized_sha256": "024e4f9cf82ce78d857757c87a6165835e60c0b1909e9ea694c39bc45d843880"
     },
     "apps/windows/TypeLeast/FieldTarget.cs": {
       "role": "index",
-      "sha256": "2a093538f1f9205939d67e88f999957c764fbb81648c285a708c0cefb5ca8d94",
-      "size": 1330,
-      "normalized_sha256": "2a093538f1f9205939d67e88f999957c764fbb81648c285a708c0cefb5ca8d94"
+      "sha256": "5c16a47bde4626ff093c4d6fcd8e708bbe3eac06a656e22bed2f7e24125e73d1",
+      "size": 1716,
+      "normalized_sha256": "5c16a47bde4626ff093c4d6fcd8e708bbe3eac06a656e22bed2f7e24125e73d1"
     },
     "apps/windows/TypeLeast/Fonts/Inter-Bold.ttf": {
       "role": "index",
@@ -1378,6 +1426,12 @@
       "sha256": "f1b12d83e454b994017c924a93ac1017b36fb58031f8672bf653d2ef319ede1c",
       "size": 418508
     },
+    "apps/windows/TypeLeast/Fonts/LibreCaslonText-OFL.txt": {
+      "role": "index",
+      "sha256": "92483eac22aa610aeb83ee246c22a1040f8ce4bdd7e68273fd89a2b06ba04338",
+      "size": 4403,
+      "normalized_sha256": "92483eac22aa610aeb83ee246c22a1040f8ce4bdd7e68273fd89a2b06ba04338"
+    },
     "apps/windows/TypeLeast/Fonts/NotoSansSC-Bold.otf": {
       "role": "index",
       "sha256": "9c4f8c802267bb56a0e0ac931ba4fee33bb9121ea5b6c76a3fdb87e1f797d13e",
@@ -1407,15 +1461,33 @@
     },
     "apps/windows/TypeLeast/KeyboardHook.cs": {
       "role": "index",
-      "sha256": "c900136fe975e2ec430c6c01bebaf0fcc34d2b70da11c0b11baf708fd6161085",
-      "size": 4789,
-      "normalized_sha256": "c900136fe975e2ec430c6c01bebaf0fcc34d2b70da11c0b11baf708fd6161085"
+      "sha256": "d6c292123e4404d331307d605eccb4dff96dfa8eebc82b6cc6669f96a2d47479",
+      "size": 6826,
+      "normalized_sha256": "d6c292123e4404d331307d605eccb4dff96dfa8eebc82b6cc6669f96a2d47479"
+    },
+    "apps/windows/TypeLeast/LiveAsrTake.cs": {
+      "role": "index",
+      "sha256": "c266c87ef805da7ad7743d9daefc86840cd93b3e48e6f27cef3c3b9b053af089",
+      "size": 2374,
+      "normalized_sha256": "c266c87ef805da7ad7743d9daefc86840cd93b3e48e6f27cef3c3b9b053af089"
+    },
+    "apps/windows/TypeLeast/MeetingRecorder.cs": {
+      "role": "index",
+      "sha256": "7ad7afe3ed01cd73f922497cbe43eaba3c2029d98c65c467b44d3e5be1882fdb",
+      "size": 6975,
+      "normalized_sha256": "7ad7afe3ed01cd73f922497cbe43eaba3c2029d98c65c467b44d3e5be1882fdb"
+    },
+    "apps/windows/TypeLeast/ModelAdvisor.cs": {
+      "role": "index",
+      "sha256": "39be7a868821c32860dbbee3ff870fa5baf2e0d537521af243463f1dabecb2c0",
+      "size": 3931,
+      "normalized_sha256": "39be7a868821c32860dbbee3ff870fa5baf2e0d537521af243463f1dabecb2c0"
     },
     "apps/windows/TypeLeast/Native.cs": {
       "role": "index",
-      "sha256": "609b4a94e2459f9b6ff4b5fbe97d6a322d66b3f6acf08b185477b8b827a34094",
-      "size": 9202,
-      "normalized_sha256": "609b4a94e2459f9b6ff4b5fbe97d6a322d66b3f6acf08b185477b8b827a34094"
+      "sha256": "1f7ec7875ec81d6b34afa2589926c3de429dfd35d2656b2f4fd406d7040d2e39",
+      "size": 10204,
+      "normalized_sha256": "1f7ec7875ec81d6b34afa2589926c3de429dfd35d2656b2f4fd406d7040d2e39"
     },
     "apps/windows/TypeLeast/OnboardingPracticeController.cs": {
       "role": "index",
@@ -1425,9 +1497,9 @@
     },
     "apps/windows/TypeLeast/Paster.cs": {
       "role": "index",
-      "sha256": "00365a1e10e7d94c47ecbfb2a50716ca451f978e90dfd711661d67e0857d2899",
-      "size": 16169,
-      "normalized_sha256": "00365a1e10e7d94c47ecbfb2a50716ca451f978e90dfd711661d67e0857d2899"
+      "sha256": "fecf15e469125cddbd785f1d33154d332d669359b9c5fdc7c86a6a14648f2142",
+      "size": 17784,
+      "normalized_sha256": "fecf15e469125cddbd785f1d33154d332d669359b9c5fdc7c86a6a14648f2142"
     },
     "apps/windows/TypeLeast/Platform.cs": {
       "role": "index",
@@ -1437,21 +1509,21 @@
     },
     "apps/windows/TypeLeast/Program.cs": {
       "role": "index",
-      "sha256": "831f7817246d70429290a4829e84142b6c29255178a0e0cb9c6bc769e765b97c",
-      "size": 3723,
-      "normalized_sha256": "831f7817246d70429290a4829e84142b6c29255178a0e0cb9c6bc769e765b97c"
+      "sha256": "814bafc0d613fdd7d13bca6e920358317d564b2f4895e0232e8dcbbd286a5077",
+      "size": 4129,
+      "normalized_sha256": "814bafc0d613fdd7d13bca6e920358317d564b2f4895e0232e8dcbbd286a5077"
     },
     "apps/windows/TypeLeast/SelectionTranslator.cs": {
       "role": "index",
-      "sha256": "d4c70039d75a99777eec37ed267b0cee9d349319fe3bf94b89465ca154e0bd3d",
-      "size": 10308,
-      "normalized_sha256": "d4c70039d75a99777eec37ed267b0cee9d349319fe3bf94b89465ca154e0bd3d"
+      "sha256": "e516520553488a1cd7b01087d49f0c80d2b325bdbe6574a3328bdc5ca9ffa7ab",
+      "size": 11521,
+      "normalized_sha256": "e516520553488a1cd7b01087d49f0c80d2b325bdbe6574a3328bdc5ca9ffa7ab"
     },
     "apps/windows/TypeLeast/ServiceManager.cs": {
       "role": "index",
-      "sha256": "12e8ef2565a696190bcf2b155243ceaa38497c9902430bbd01fae7fde464c279",
-      "size": 8817,
-      "normalized_sha256": "12e8ef2565a696190bcf2b155243ceaa38497c9902430bbd01fae7fde464c279"
+      "sha256": "7217e3b15848dbd24c7fcb117f284364e6664c2e3621d01007550f1b2328de46",
+      "size": 9109,
+      "normalized_sha256": "7217e3b15848dbd24c7fcb117f284364e6664c2e3621d01007550f1b2328de46"
     },
     "apps/windows/TypeLeast/Sounds.cs": {
       "role": "index",
@@ -1467,15 +1539,21 @@
     },
     "apps/windows/TypeLeast/TypeLeast.csproj": {
       "role": "index",
-      "sha256": "6633c091094481b559057eb1c3cbcbf2ffd613d2dac08750ab8eeb9dc5b4ed0c",
-      "size": 1516,
-      "normalized_sha256": "6633c091094481b559057eb1c3cbcbf2ffd613d2dac08750ab8eeb9dc5b4ed0c"
+      "sha256": "f957bfdb6a002fbbbef26676eee6feae1d3b7b5bf80d7f302db66503e75dd556",
+      "size": 1791,
+      "normalized_sha256": "f957bfdb6a002fbbbef26676eee6feae1d3b7b5bf80d7f302db66503e75dd556"
     },
     "apps/windows/TypeLeast/Ui/ActivityView.cs": {
       "role": "index",
-      "sha256": "535ac3f3827cbf22d14dfa66d8b06171535de1c3336d19bb5439deed9d0a3238",
-      "size": 9990,
-      "normalized_sha256": "535ac3f3827cbf22d14dfa66d8b06171535de1c3336d19bb5439deed9d0a3238"
+      "sha256": "e2f2a8be766bbf53ceae3027d7850fe70f0ad2dd96474e0d01b7cf150cbb3d2a",
+      "size": 10073,
+      "normalized_sha256": "e2f2a8be766bbf53ceae3027d7850fe70f0ad2dd96474e0d01b7cf150cbb3d2a"
+    },
+    "apps/windows/TypeLeast/Ui/AgentToolLibraryPage.cs": {
+      "role": "index",
+      "sha256": "db35e563459f887cf832be0b5553db0e7518d9494ab3ffb5ab482bdc6a70a69b",
+      "size": 8791,
+      "normalized_sha256": "db35e563459f887cf832be0b5553db0e7518d9494ab3ffb5ab482bdc6a70a69b"
     },
     "apps/windows/TypeLeast/Ui/BetaPanel.cs": {
       "role": "index",
@@ -1491,9 +1569,9 @@
     },
     "apps/windows/TypeLeast/Ui/DataPages.cs": {
       "role": "index",
-      "sha256": "5ee59dd80d2a4841724c77a1be0998cc6a884fe05f3517dac3912211444ecfbb",
-      "size": 5309,
-      "normalized_sha256": "5ee59dd80d2a4841724c77a1be0998cc6a884fe05f3517dac3912211444ecfbb"
+      "sha256": "e1ff8f88ca91fc4d8d3de0c3af22fa6e22d86b2679bf29f2f240d1ecb4003279",
+      "size": 9533,
+      "normalized_sha256": "e1ff8f88ca91fc4d8d3de0c3af22fa6e22d86b2679bf29f2f240d1ecb4003279"
     },
     "apps/windows/TypeLeast/Ui/Guide.cs": {
       "role": "index",
@@ -1501,11 +1579,23 @@
       "size": 3375,
       "normalized_sha256": "e21919363656c72441b201f3c8757fad03cab14fa9e7a6743fe2751ff7584f17"
     },
+    "apps/windows/TypeLeast/Ui/HarnessWheel.cs": {
+      "role": "index",
+      "sha256": "ca85f78acdfffd2a48eb5d173d1de0c05184f8d84505d1d6a7ea661102277933",
+      "size": 6450,
+      "normalized_sha256": "ca85f78acdfffd2a48eb5d173d1de0c05184f8d84505d1d6a7ea661102277933"
+    },
+    "apps/windows/TypeLeast/Ui/HubMotion.cs": {
+      "role": "index",
+      "sha256": "8edd4fea4ef06328ebedf6e70b9367e695448ef4b52c3210bff9b8b40162a30a",
+      "size": 4078,
+      "normalized_sha256": "8edd4fea4ef06328ebedf6e70b9367e695448ef4b52c3210bff9b8b40162a30a"
+    },
     "apps/windows/TypeLeast/Ui/IdleBar.cs": {
       "role": "index",
-      "sha256": "f4557218742bdf3b927df9a0b0a7cd5b01433fabe73fd0e885beea4b7c333218",
-      "size": 5616,
-      "normalized_sha256": "f4557218742bdf3b927df9a0b0a7cd5b01433fabe73fd0e885beea4b7c333218"
+      "sha256": "ed491efd033a7b8380bb95e828539e8cd6f290153e32016703482ce834f050c3",
+      "size": 6698,
+      "normalized_sha256": "ed491efd033a7b8380bb95e828539e8cd6f290153e32016703482ce834f050c3"
     },
     "apps/windows/TypeLeast/Ui/LearnedToast.cs": {
       "role": "index",
@@ -1521,9 +1611,15 @@
     },
     "apps/windows/TypeLeast/Ui/MainWindow.cs": {
       "role": "index",
-      "sha256": "d3e407559f2b3479fceac6762d07587b31f407dd1eb06a7122e8ef385ba8831e",
-      "size": 14609,
-      "normalized_sha256": "d3e407559f2b3479fceac6762d07587b31f407dd1eb06a7122e8ef385ba8831e"
+      "sha256": "07d3f2bd530af83933560c9aed614d3500f9a86759d699691ced72ed278bc2d5",
+      "size": 19553,
+      "normalized_sha256": "07d3f2bd530af83933560c9aed614d3500f9a86759d699691ced72ed278bc2d5"
+    },
+    "apps/windows/TypeLeast/Ui/MeetingPage.cs": {
+      "role": "index",
+      "sha256": "8ccf45263543977147b9bc466a2ef2f3cce99d95605e71a7915d0f5296d0a07d",
+      "size": 11045,
+      "normalized_sha256": "8ccf45263543977147b9bc466a2ef2f3cce99d95605e71a7915d0f5296d0a07d"
     },
     "apps/windows/TypeLeast/Ui/MicrophoneTestPanel.cs": {
       "role": "index",
@@ -1537,35 +1633,65 @@
       "size": 626,
       "normalized_sha256": "00f05bc583c091aef872d7e20b5348be936fdbbb16b017a2d3acd8961299f570"
     },
+    "apps/windows/TypeLeast/Ui/NoiseReviewPanel.cs": {
+      "role": "index",
+      "sha256": "87540e5f271d94749310e709fbe3ab6a20f7e29948cab9371d2e551dbd14f85b",
+      "size": 3798,
+      "normalized_sha256": "87540e5f271d94749310e709fbe3ab6a20f7e29948cab9371d2e551dbd14f85b"
+    },
     "apps/windows/TypeLeast/Ui/Onboarding.cs": {
       "role": "index",
-      "sha256": "19dc865e986e7b40b1cc7aac3949e4a159b5e3717cb93a7fd323094a81bcad79",
-      "size": 8773,
-      "normalized_sha256": "19dc865e986e7b40b1cc7aac3949e4a159b5e3717cb93a7fd323094a81bcad79"
+      "sha256": "95e97dfef31c49dc3305ee0a32cfede9b2b4e85faf586da7c7050de392ef0041",
+      "size": 8879,
+      "normalized_sha256": "95e97dfef31c49dc3305ee0a32cfede9b2b4e85faf586da7c7050de392ef0041"
+    },
+    "apps/windows/TypeLeast/Ui/OnboardingDemoPanel.cs": {
+      "role": "index",
+      "sha256": "8d6dc034cdd6459b93bd38f93e52ac4739f45b1ebf54acbb04f65f24b2a0716a",
+      "size": 7069,
+      "normalized_sha256": "8d6dc034cdd6459b93bd38f93e52ac4739f45b1ebf54acbb04f65f24b2a0716a"
+    },
+    "apps/windows/TypeLeast/Ui/OnlineSpeechSettings.cs": {
+      "role": "index",
+      "sha256": "ba67e19a8b89f04b9663015bfdc63db9a003363ea3f2b5ae2fc5226726e5aa07",
+      "size": 7517,
+      "normalized_sha256": "ba67e19a8b89f04b9663015bfdc63db9a003363ea3f2b5ae2fc5226726e5aa07"
     },
     "apps/windows/TypeLeast/Ui/RecordingBar.cs": {
       "role": "index",
-      "sha256": "50e17637609a47e9c8c9a176a26adbce6f14e762433632f3fc82cc9cd51a4d46",
-      "size": 19739,
-      "normalized_sha256": "50e17637609a47e9c8c9a176a26adbce6f14e762433632f3fc82cc9cd51a4d46"
+      "sha256": "1df7ea9181d71d8626f89010acda193ab114ff996265b26d2f659bea9a7736dc",
+      "size": 18560,
+      "normalized_sha256": "1df7ea9181d71d8626f89010acda193ab114ff996265b26d2f659bea9a7736dc"
     },
     "apps/windows/TypeLeast/Ui/SettingsPage.cs": {
       "role": "index",
-      "sha256": "6cf4b3d2bd19fbccf90477998f3bac8ec51d7dc09f00b09e104ceacf667b25cd",
-      "size": 29165,
-      "normalized_sha256": "6cf4b3d2bd19fbccf90477998f3bac8ec51d7dc09f00b09e104ceacf667b25cd"
+      "sha256": "4851369cf9b6fae3d4c079792e22ec525282259470bb10b306f0e96bbe3b68db",
+      "size": 38079,
+      "normalized_sha256": "4851369cf9b6fae3d4c079792e22ec525282259470bb10b306f0e96bbe3b68db"
+    },
+    "apps/windows/TypeLeast/Ui/SkiaLabel.cs": {
+      "role": "index",
+      "sha256": "95b702d340ee5810fca5e0bc8a5ef6d8afa3577446bd55ca571b57db4bc5ce4c",
+      "size": 2163,
+      "normalized_sha256": "95b702d340ee5810fca5e0bc8a5ef6d8afa3577446bd55ca571b57db4bc5ce4c"
+    },
+    "apps/windows/TypeLeast/Ui/SkiaSurface.cs": {
+      "role": "index",
+      "sha256": "0126e89c3642e17f0f8c3b2078aac9aade3180d83983682952905b56a5879a66",
+      "size": 2321,
+      "normalized_sha256": "0126e89c3642e17f0f8c3b2078aac9aade3180d83983682952905b56a5879a66"
     },
     "apps/windows/TypeLeast/Ui/SpeechModelsPanel.cs": {
       "role": "index",
-      "sha256": "344f2d704dfc24ab29abe336f75b3c1a76da23ea9be5e81adb06b083e262c0bb",
-      "size": 7262,
-      "normalized_sha256": "344f2d704dfc24ab29abe336f75b3c1a76da23ea9be5e81adb06b083e262c0bb"
+      "sha256": "94ebf7dd4c960e0e53178099efcbe33035df7649b3d695c0fcf859aea50bfe47",
+      "size": 11771,
+      "normalized_sha256": "94ebf7dd4c960e0e53178099efcbe33035df7649b3d695c0fcf859aea50bfe47"
     },
     "apps/windows/TypeLeast/Ui/Theme.cs": {
       "role": "index",
-      "sha256": "296f0c349c14a310b0c1f97fb283580c3de29f107534c5db0eb3b1b9d3e1a47a",
-      "size": 29898,
-      "normalized_sha256": "296f0c349c14a310b0c1f97fb283580c3de29f107534c5db0eb3b1b9d3e1a47a"
+      "sha256": "524eb7c8b578f84810f74d8c14038c86cb144f0c54fb9c0e65ff0535d367e52e",
+      "size": 32342,
+      "normalized_sha256": "524eb7c8b578f84810f74d8c14038c86cb144f0c54fb9c0e65ff0535d367e52e"
     },
     "apps/windows/TypeLeast/Ui/TrayMenu.cs": {
       "role": "index",
@@ -1585,35 +1711,59 @@
       "size": 7760,
       "normalized_sha256": "f4e88ebe873b385eaa309d05ee607d5b522e599716ae255056f13a29c64e2a14"
     },
+    "apps/windows/TypeLeast/Ui/VocabularyPage.cs": {
+      "role": "index",
+      "sha256": "53a1704323c2573c7644f5e3e55800b50c7b1d9d27b745a0aed45fdbb5161f17",
+      "size": 4109,
+      "normalized_sha256": "53a1704323c2573c7644f5e3e55800b50c7b1d9d27b745a0aed45fdbb5161f17"
+    },
     "apps/windows/TypeLeast/UpdateController.cs": {
       "role": "index",
-      "sha256": "a7621f4c20d44a58da32de24c49a0430024c8a4650dac32638c6bbef6cf17c72",
-      "size": 6137,
-      "normalized_sha256": "a7621f4c20d44a58da32de24c49a0430024c8a4650dac32638c6bbef6cf17c72"
+      "sha256": "d7e51941a4f50a434aa3be5960c0cfd1ea396f3ee5f38d71ff92c5948aab8876",
+      "size": 6408,
+      "normalized_sha256": "d7e51941a4f50a434aa3be5960c0cfd1ea396f3ee5f38d71ff92c5948aab8876"
     },
     "apps/windows/TypeLeast/Updater.cs": {
       "role": "index",
-      "sha256": "eaba918f28aef88a45591f443dc53335cad29398ffc540530e705a0a433a4fe1",
-      "size": 6376,
-      "normalized_sha256": "eaba918f28aef88a45591f443dc53335cad29398ffc540530e705a0a433a4fe1"
+      "sha256": "e10351a82d0d353779a7e7f2f320e2bd013e59e26d3718eebf177ef20cf71980",
+      "size": 7148,
+      "normalized_sha256": "e10351a82d0d353779a7e7f2f320e2bd013e59e26d3718eebf177ef20cf71980"
+    },
+    "apps/windows/TypeLeast/WindowsHelloVault.cs": {
+      "role": "index",
+      "sha256": "2fd3a75aa4ba33d99aa9b3d8e649a56d2439834c93078d7142f197337b59f163",
+      "size": 2000,
+      "normalized_sha256": "2fd3a75aa4ba33d99aa9b3d8e649a56d2439834c93078d7142f197337b59f163"
     },
     "apps/windows/TypeLeast/app.manifest": {
       "role": "index",
-      "sha256": "49d892561275d7c539fded966231e4d7cf68b038ff829d329a60a7f39a1f8f91",
-      "size": 1202,
-      "normalized_sha256": "49d892561275d7c539fded966231e4d7cf68b038ff829d329a60a7f39a1f8f91"
+      "sha256": "70a6a25c446367c929e28c2f0795ab6415bf27ea8e8eef3c56fcb3b260b909f0",
+      "size": 1233,
+      "normalized_sha256": "70a6a25c446367c929e28c2f0795ab6415bf27ea8e8eef3c56fcb3b260b909f0"
     },
     "apps/windows/installer/TypeLeast.iss": {
       "role": "index",
-      "sha256": "68c9631efe8e1ace82c264498fbf0845ff485099af4dafa1139f14505fc8b76b",
-      "size": 4082,
-      "normalized_sha256": "68c9631efe8e1ace82c264498fbf0845ff485099af4dafa1139f14505fc8b76b"
+      "sha256": "e6ee506858f081a97631a702a6b91676f7dfc1066e6dd13de68fcc8b2523089a",
+      "size": 4030,
+      "normalized_sha256": "e6ee506858f081a97631a702a6b91676f7dfc1066e6dd13de68fcc8b2523089a"
+    },
+    "apps/windows/package-asr-runtimes.ps1": {
+      "role": "index",
+      "sha256": "57dd9602c490e6875b9ae586d658a4cc7352fe454fcfcd54c809449a69c54ad6",
+      "size": 15224,
+      "normalized_sha256": "57dd9602c490e6875b9ae586d658a4cc7352fe454fcfcd54c809449a69c54ad6"
     },
     "apps/windows/package.ps1": {
       "role": "index",
-      "sha256": "11ff43a65da3c946cc244e5b7e70486f8f4f7624cee6fa5bbb52c1b48ed593f5",
-      "size": 5541,
-      "normalized_sha256": "11ff43a65da3c946cc244e5b7e70486f8f4f7624cee6fa5bbb52c1b48ed593f5"
+      "sha256": "34728a8e5bba6772d3a29fd305f8d918c8c663f1f85c40f87a31fce5b9ac6dd5",
+      "size": 6499,
+      "normalized_sha256": "34728a8e5bba6772d3a29fd305f8d918c8c663f1f85c40f87a31fce5b9ac6dd5"
+    },
+    "apps/windows/test-windows-package.ps1": {
+      "role": "index",
+      "sha256": "b1095c81558167c415bdf04c0b40ed934f3558c99999217fdad5b7079f42b218",
+      "size": 4843,
+      "normalized_sha256": "b1095c81558167c415bdf04c0b40ed934f3558c99999217fdad5b7079f42b218"
     },
     "docs/APP_ICON.md": {
       "role": "index",
@@ -1905,9 +2055,9 @@
     },
     "docs/windows-parity.md": {
       "role": "index",
-      "sha256": "eaedeb858310b0c3f03527728af3005ea7db3b012d9861e9fbaba724de696cdb",
-      "size": 13669,
-      "normalized_sha256": "eaedeb858310b0c3f03527728af3005ea7db3b012d9861e9fbaba724de696cdb"
+      "sha256": "70d220797d52af40813a6bfef45aaad9683cff5c7f5a7d86bceb8d277c2d404c",
+      "size": 18630,
+      "normalized_sha256": "70d220797d52af40813a6bfef45aaad9683cff5c7f5a7d86bceb8d277c2d404c"
     },
     "docs/安全加固验证记录.md": {
       "role": "index",
@@ -1971,9 +2121,9 @@
     },
     "service/bin/typeleast-service.mjs": {
       "role": "index",
-      "sha256": "d45cb91c2f0056d6b026b7e082d3b8d98f7adcba011f1459fdd0e553a4bc30f7",
-      "size": 3272,
-      "normalized_sha256": "d45cb91c2f0056d6b026b7e082d3b8d98f7adcba011f1459fdd0e553a4bc30f7"
+      "sha256": "b6ea5ed2505c548af32be792e993bb7fe1e8f9a58752e52c9ae39a1073128197",
+      "size": 3370,
+      "normalized_sha256": "b6ea5ed2505c548af32be792e993bb7fe1e8f9a58752e52c9ae39a1073128197"
     },
     "service/lib/agent-config.js": {
       "role": "index",
@@ -1983,9 +2133,9 @@
     },
     "service/lib/agent-library.js": {
       "role": "index",
-      "sha256": "a2e4b40c0dce6347d778155ada81507e8ce9bde1bf2a0cb79fce84d6f5325f8e",
-      "size": 50181,
-      "normalized_sha256": "a2e4b40c0dce6347d778155ada81507e8ce9bde1bf2a0cb79fce84d6f5325f8e"
+      "sha256": "3db0006edfbd905da69f800c0e874e00ba07d5dd782235c1d844781af2fb0ba7",
+      "size": 50998,
+      "normalized_sha256": "3db0006edfbd905da69f800c0e874e00ba07d5dd782235c1d844781af2fb0ba7"
     },
     "service/lib/agent-mcp-check.js": {
       "role": "index",
@@ -2001,15 +2151,15 @@
     },
     "service/lib/asr-review.js": {
       "role": "index",
-      "sha256": "e41b888e697cd3dce8d8b2147341e8a9743c77426f93d8f95cd8b9e9f06de664",
-      "size": 671,
-      "normalized_sha256": "e41b888e697cd3dce8d8b2147341e8a9743c77426f93d8f95cd8b9e9f06de664"
+      "sha256": "44a2af077e2a0df23fe107c46c609cf692e9f4efab45df7f2aa2bf6ae1785c9b",
+      "size": 1059,
+      "normalized_sha256": "44a2af077e2a0df23fe107c46c609cf692e9f4efab45df7f2aa2bf6ae1785c9b"
     },
     "service/lib/asr.js": {
       "role": "index",
-      "sha256": "cf00031f957d7608a2e4ea3f4454d5657df9464ed9498bb2012e081ed5e2e6d7",
-      "size": 11939,
-      "normalized_sha256": "cf00031f957d7608a2e4ea3f4454d5657df9464ed9498bb2012e081ed5e2e6d7"
+      "sha256": "63bce3ef7fcf2a5eb5ea8e6f9f24e4cce031135665e66d800cec4f070206a7a8",
+      "size": 12101,
+      "normalized_sha256": "63bce3ef7fcf2a5eb5ea8e6f9f24e4cce031135665e66d800cec4f070206a7a8"
     },
     "service/lib/cleanup-task.js": {
       "role": "index",
@@ -2041,11 +2191,17 @@
       "size": 581,
       "normalized_sha256": "46c6222e5ac7fa973aab017d22f47d287373001a39d2a9d00932549df429bbf8"
     },
+    "service/lib/effort-hint.js": {
+      "role": "index",
+      "sha256": "5c290f33fc8a9a1e3ff43ebf502b5575bf35a41d64f8c2f08a611097c4e70699",
+      "size": 10641,
+      "normalized_sha256": "5c290f33fc8a9a1e3ff43ebf502b5575bf35a41d64f8c2f08a611097c4e70699"
+    },
     "service/lib/fact-review.js": {
       "role": "index",
-      "sha256": "fc90783bc799a2d31ba7a3c44ac6f15458fff74311af30ce5ebd0b05fcac4835",
-      "size": 5711,
-      "normalized_sha256": "fc90783bc799a2d31ba7a3c44ac6f15458fff74311af30ce5ebd0b05fcac4835"
+      "sha256": "ec0596b00435e96a1fdd06921f4c127f411b86588e0d30f968352d8d5d7a8a02",
+      "size": 5798,
+      "normalized_sha256": "ec0596b00435e96a1fdd06921f4c127f411b86588e0d30f968352d8d5d7a8a02"
     },
     "service/lib/github-library.js": {
       "role": "index",
@@ -2055,9 +2211,9 @@
     },
     "service/lib/http.js": {
       "role": "index",
-      "sha256": "0c6b118f213c866bfaf1fb2b98f05e1bdec980002fbe25b7cb67f266c5814b3c",
-      "size": 21832,
-      "normalized_sha256": "0c6b118f213c866bfaf1fb2b98f05e1bdec980002fbe25b7cb67f266c5814b3c"
+      "sha256": "7d9f29348b353e6fa1445cfdbd9d9ba623354ea8197f15de175f58890ae8553d",
+      "size": 25608,
+      "normalized_sha256": "7d9f29348b353e6fa1445cfdbd9d9ba623354ea8197f15de175f58890ae8553d"
     },
     "service/lib/llm.js": {
       "role": "index",
@@ -2073,9 +2229,9 @@
     },
     "service/lib/local-recognizer.js": {
       "role": "index",
-      "sha256": "3a40d656da4165e70f6f94c82e7d2155cfc1f6ecb68a7325e074d86d98e95051",
-      "size": 5090,
-      "normalized_sha256": "3a40d656da4165e70f6f94c82e7d2155cfc1f6ecb68a7325e074d86d98e95051"
+      "sha256": "086503128401bbe016797fa93255c2258805285ff788fa215910042b4e0ef6a8",
+      "size": 7911,
+      "normalized_sha256": "086503128401bbe016797fa93255c2258805285ff788fa215910042b4e0ef6a8"
     },
     "service/lib/mlx-models.js": {
       "role": "index",
@@ -2127,51 +2283,63 @@
     },
     "service/lib/parse-output.js": {
       "role": "index",
-      "sha256": "6beb7aa0e3c7377404e651c6de8314fda0bdcf2ac0a07c3a949b73b76087e568",
-      "size": 6358,
-      "normalized_sha256": "6beb7aa0e3c7377404e651c6de8314fda0bdcf2ac0a07c3a949b73b76087e568"
+      "sha256": "fa4e1969d633b2b5bf848897eeeab60fddefeb886cf86c35b84ebd66b623dcaa",
+      "size": 6475,
+      "normalized_sha256": "fa4e1969d633b2b5bf848897eeeab60fddefeb886cf86c35b84ebd66b623dcaa"
     },
     "service/lib/paths.js": {
       "role": "index",
-      "sha256": "ba2fbb9826bb9c467e57378bfb95ee8c7a80cab12a4eddda9c645dafcccbea3a",
-      "size": 2640,
-      "normalized_sha256": "ba2fbb9826bb9c467e57378bfb95ee8c7a80cab12a4eddda9c645dafcccbea3a"
+      "sha256": "4e7b8b6a4a7c104e00726102da1cef4cafcf5c11d71661f80b2dcffa2add2dce",
+      "size": 3004,
+      "normalized_sha256": "4e7b8b6a4a7c104e00726102da1cef4cafcf5c11d71661f80b2dcffa2add2dce"
     },
     "service/lib/prompt.js": {
       "role": "index",
-      "sha256": "e18d865e9a2296db740dd4e74f1d9e42bf0c6e078b7637fb75e6845b7557533d",
-      "size": 3241,
-      "normalized_sha256": "e18d865e9a2296db740dd4e74f1d9e42bf0c6e078b7637fb75e6845b7557533d"
+      "sha256": "f205bca818e50d5c7d5385e65b949717dc93726e7514b7f8abad9c5119e256c3",
+      "size": 3310,
+      "normalized_sha256": "f205bca818e50d5c7d5385e65b949717dc93726e7514b7f8abad9c5119e256c3"
     },
     "service/lib/prompts/brief-cleanup.md": {
       "role": "index",
-      "sha256": "203d50fb2b7f88c164debb8c70233944df6a70680eb6dbe7c18c7a2d1641bc46",
-      "size": 1242,
-      "normalized_sha256": "203d50fb2b7f88c164debb8c70233944df6a70680eb6dbe7c18c7a2d1641bc46"
+      "sha256": "7f8f0930274ff0a5786402de3ca43b80949644d4cd100288990a1353e109c5ff",
+      "size": 1473,
+      "normalized_sha256": "7f8f0930274ff0a5786402de3ca43b80949644d4cd100288990a1353e109c5ff"
+    },
+    "service/lib/prompts/cleanup-zh-compact.md": {
+      "role": "index",
+      "sha256": "7b8385331049910f69aa5758466d857211f55e42d4dd2bebc485be732acd71de",
+      "size": 1391,
+      "normalized_sha256": "7b8385331049910f69aa5758466d857211f55e42d4dd2bebc485be732acd71de"
+    },
+    "service/lib/prompts/cleanup-zh.md": {
+      "role": "index",
+      "sha256": "f5c394c581ad273725b80943774a662d48513c20c3ad146f4809be7ff4f98dcc",
+      "size": 3431,
+      "normalized_sha256": "f5c394c581ad273725b80943774a662d48513c20c3ad146f4809be7ff4f98dcc"
     },
     "service/lib/prompts/cleanup.js": {
       "role": "index",
-      "sha256": "a5a48dc1f112cfd65fedb7a8387fea739ef0ec513fde7a5684e5d64ad321adc9",
-      "size": 4974,
-      "normalized_sha256": "a5a48dc1f112cfd65fedb7a8387fea739ef0ec513fde7a5684e5d64ad321adc9"
+      "sha256": "3ef7a48400af013b43e4fbaad09ed5a7f5b39d6133e63b767645ad410b9d5565",
+      "size": 5505,
+      "normalized_sha256": "3ef7a48400af013b43e4fbaad09ed5a7f5b39d6133e63b767645ad410b9d5565"
     },
     "service/lib/prompts/cleanup.md": {
       "role": "index",
-      "sha256": "1cace1345ebafdc58b04da2323b457f6641b0cbcb92f2136ac827dc669eb32c6",
-      "size": 6576,
-      "normalized_sha256": "1cace1345ebafdc58b04da2323b457f6641b0cbcb92f2136ac827dc669eb32c6"
+      "sha256": "5b8fa6bdfd06b6d65a780d30700f6037fd60169247a6ea171a1334cc9cb68c36",
+      "size": 3889,
+      "normalized_sha256": "5b8fa6bdfd06b6d65a780d30700f6037fd60169247a6ea171a1334cc9cb68c36"
     },
     "service/lib/prompts/default-revisions.json": {
       "role": "index",
-      "sha256": "b791b5431af5dc417ac429e9021629289ee3813d2e833d24da96cfbc7680862c",
-      "size": 1819,
-      "normalized_sha256": "b791b5431af5dc417ac429e9021629289ee3813d2e833d24da96cfbc7680862c"
+      "sha256": "a7325d95e0ec2b9f563897ddcb5bef2a34034e866243da62a95e933ccf602e54",
+      "size": 2179,
+      "normalized_sha256": "a7325d95e0ec2b9f563897ddcb5bef2a34034e866243da62a95e933ccf602e54"
     },
     "service/lib/prompts/minimal-cleanup.md": {
       "role": "index",
-      "sha256": "5d7091433c806ed3270e1fccfe4e59f87a30d13783cd4f34601e819c5d2edcfd",
-      "size": 1063,
-      "normalized_sha256": "5d7091433c806ed3270e1fccfe4e59f87a30d13783cd4f34601e819c5d2edcfd"
+      "sha256": "64da5ad29d6978563935bb6616f89f18937a55f2ffff84a768c1795c9ea88a58",
+      "size": 1098,
+      "normalized_sha256": "64da5ad29d6978563935bb6616f89f18937a55f2ffff84a768c1795c9ea88a58"
     },
     "service/lib/prompts/profile.js": {
       "role": "index",
@@ -2241,27 +2409,27 @@
     },
     "service/lib/server.js": {
       "role": "index",
-      "sha256": "ade44d9f853fbf114214f1491f125a3027f51d7ac5c11add6c96867f7b7f703f",
-      "size": 4627,
-      "normalized_sha256": "ade44d9f853fbf114214f1491f125a3027f51d7ac5c11add6c96867f7b7f703f"
+      "sha256": "50cc7bca0dce495f9059021f3891db5ad8f42fcd54fad9a250300a3716d1fd74",
+      "size": 5373,
+      "normalized_sha256": "50cc7bca0dce495f9059021f3891db5ad8f42fcd54fad9a250300a3716d1fd74"
     },
     "service/lib/service.js": {
       "role": "index",
-      "sha256": "e40edc9fb89e90a27c15316e0874d6a5c9d95ed09e2f78b082ff6d6430e2141f",
-      "size": 28182,
-      "normalized_sha256": "e40edc9fb89e90a27c15316e0874d6a5c9d95ed09e2f78b082ff6d6430e2141f"
+      "sha256": "aa305507e5c95417b22610e200e07945e43a53439e4b516993bb67ab0a07eec8",
+      "size": 34436,
+      "normalized_sha256": "aa305507e5c95417b22610e200e07945e43a53439e4b516993bb67ab0a07eec8"
     },
     "service/lib/skill-archive.js": {
       "role": "index",
-      "sha256": "24fc429b62a2e8d0e78b87a89e24315da8f8827287c5483aef997a5d5eae5d98",
-      "size": 6173,
-      "normalized_sha256": "24fc429b62a2e8d0e78b87a89e24315da8f8827287c5483aef997a5d5eae5d98"
+      "sha256": "6dd893a4a634d8fadea26923f37c3761693c8d6bfc67276a1e079b440b2f9b27",
+      "size": 6606,
+      "normalized_sha256": "6dd893a4a634d8fadea26923f37c3761693c8d6bfc67276a1e079b440b2f9b27"
     },
     "service/lib/skill-discovery.js": {
       "role": "index",
-      "sha256": "1c6baf39a7632a8a0498c96e94c131d00a4aad961abda082186607d1733a69b9",
-      "size": 10392,
-      "normalized_sha256": "1c6baf39a7632a8a0498c96e94c131d00a4aad961abda082186607d1733a69b9"
+      "sha256": "a1bb564dbb93181c5112949bcc372a35ec14fc85afedbce89b77358b41a7ea0c",
+      "size": 11024,
+      "normalized_sha256": "a1bb564dbb93181c5112949bcc372a35ec14fc85afedbce89b77358b41a7ea0c"
     },
     "service/lib/skill-import.js": {
       "role": "index",
@@ -2283,9 +2451,9 @@
     },
     "service/lib/speech-models.js": {
       "role": "index",
-      "sha256": "f2e0ba01f03f77bcf167f9f24282c2c64ec0820647849dafb988b0a5d58551a9",
-      "size": 22232,
-      "normalized_sha256": "f2e0ba01f03f77bcf167f9f24282c2c64ec0820647849dafb988b0a5d58551a9"
+      "sha256": "135a970eb3704f964af9067812a3150f1ef11b5dd3966c20b0501acdbfd78dec",
+      "size": 23625,
+      "normalized_sha256": "135a970eb3704f964af9067812a3150f1ef11b5dd3966c20b0501acdbfd78dec"
     },
     "service/lib/spelling.js": {
       "role": "index",
@@ -2307,21 +2475,21 @@
     },
     "service/lib/tasks/dictation.js": {
       "role": "index",
-      "sha256": "bf263e60e6970ca52c1f11f8abe5801155e16c3a2f1cfd382472b962aa937313",
-      "size": 31505,
-      "normalized_sha256": "bf263e60e6970ca52c1f11f8abe5801155e16c3a2f1cfd382472b962aa937313"
+      "sha256": "e7720e9c284a1f8539cbc69a8b57d2e01c2da2502c39c28ece696ce6df2b5df1",
+      "size": 30929,
+      "normalized_sha256": "e7720e9c284a1f8539cbc69a8b57d2e01c2da2502c39c28ece696ce6df2b5df1"
     },
     "service/lib/tasks/meeting.js": {
       "role": "index",
-      "sha256": "58b48bf22a193e2ebba420d373472591ca2114536d42c2d54375d7e7e0c77a43",
-      "size": 6811,
-      "normalized_sha256": "58b48bf22a193e2ebba420d373472591ca2114536d42c2d54375d7e7e0c77a43"
+      "sha256": "6eb645b73c6c513563ea4eee03460e5366ee2d7e3df988f249f41e75e1436ba8",
+      "size": 8644,
+      "normalized_sha256": "6eb645b73c6c513563ea4eee03460e5366ee2d7e3df988f249f41e75e1436ba8"
     },
     "service/lib/tasks/model-recommend.js": {
       "role": "index",
-      "sha256": "723a5406145382b84554ba6096ece364b049f12c440e4dd4cc2c200815041fa0",
-      "size": 15468,
-      "normalized_sha256": "723a5406145382b84554ba6096ece364b049f12c440e4dd4cc2c200815041fa0"
+      "sha256": "7e4194e4002d5ace4454fb190afd406bf9ef1c46ff14a92f6111edd32f5239e7",
+      "size": 15927,
+      "normalized_sha256": "7e4194e4002d5ace4454fb190afd406bf9ef1c46ff14a92f6111edd32f5239e7"
     },
     "service/lib/tasks/profile.js": {
       "role": "index",
@@ -2377,17 +2545,35 @@
       "size": 4098,
       "normalized_sha256": "d432dc8d9cdf83a28e54062a8a3655a598e7dc32772ea2741b7aecdd103729f9"
     },
+    "service/lib/windows-agent-target.js": {
+      "role": "index",
+      "sha256": "e5cf8b51afb02f72456131377cc783919b9bdc12cd2cafbc9bb849ce3de1b0d2",
+      "size": 1265,
+      "normalized_sha256": "e5cf8b51afb02f72456131377cc783919b9bdc12cd2cafbc9bb849ce3de1b0d2"
+    },
+    "service/lib/windows-asr-runtimes.js": {
+      "role": "index",
+      "sha256": "54ac6fe679347f62d1ab83e18a742ca008295725ca9f8f91208bcc9e069c4831",
+      "size": 13140,
+      "normalized_sha256": "54ac6fe679347f62d1ab83e18a742ca008295725ca9f8f91208bcc9e069c4831"
+    },
+    "service/lib/windows-recognizer.js": {
+      "role": "index",
+      "sha256": "3877d31cdb17eb8343cd719c4e5c1e0ff7d7979f1b7937b02f5692376ff19fbf",
+      "size": 4176,
+      "normalized_sha256": "3877d31cdb17eb8343cd719c4e5c1e0ff7d7979f1b7937b02f5692376ff19fbf"
+    },
     "service/package-lock.json": {
       "role": "observe",
-      "sha256": "c044780d80f8f25f7eae5b4692aea8c111dc23bf7529d8010bbacb80111ca26d",
-      "size": 5229,
-      "normalized_sha256": "c044780d80f8f25f7eae5b4692aea8c111dc23bf7529d8010bbacb80111ca26d"
+      "sha256": "ed5ba9db118860e9fee04541f7ccd0769b117c0b3af0722ec42cffe9bbe218f9",
+      "size": 5909,
+      "normalized_sha256": "ed5ba9db118860e9fee04541f7ccd0769b117c0b3af0722ec42cffe9bbe218f9"
     },
     "service/package.json": {
       "role": "index",
-      "sha256": "57a833ece46723753cf4475673405de5720196218a9e208a9b9f66d3025043c8",
-      "size": 880,
-      "normalized_sha256": "57a833ece46723753cf4475673405de5720196218a9e208a9b9f66d3025043c8"
+      "sha256": "1fbcea6c5ee58d4f424dd7e19ea41356080aac8a5b71ef79a0ed9a3d2a975e3f",
+      "size": 902,
+      "normalized_sha256": "1fbcea6c5ee58d4f424dd7e19ea41356080aac8a5b71ef79a0ed9a3d2a975e3f"
     },
     "service/scripts/asr-test-policy.mjs": {
       "role": "index",
@@ -2451,9 +2637,9 @@
     },
     "service/test/agent-library.test.js": {
       "role": "observe",
-      "sha256": "42949c9c0a079c19fbd5b3993b6be65d781b4408de7793dfec0eac0995c60b6b",
-      "size": 67364,
-      "normalized_sha256": "42949c9c0a079c19fbd5b3993b6be65d781b4408de7793dfec0eac0995c60b6b"
+      "sha256": "7e85d456d37fe21525945ba8268569dbac458a02ae5ad34ed359478aee10955a",
+      "size": 66317,
+      "normalized_sha256": "7e85d456d37fe21525945ba8268569dbac458a02ae5ad34ed359478aee10955a"
     },
     "service/test/asr-review.test.js": {
       "role": "observe",
@@ -2535,9 +2721,9 @@
     },
     "service/test/model-recommend.test.js": {
       "role": "observe",
-      "sha256": "7c8c94ca296afa162d6e1cd9e316c233f48b54453872ad929f71c8ef3cc0dc17",
-      "size": 9419,
-      "normalized_sha256": "7c8c94ca296afa162d6e1cd9e316c233f48b54453872ad929f71c8ef3cc0dc17"
+      "sha256": "31bfa45d86d9a708707bb8c39c366c270036a22c907f1e0664dde2c77ffdfbe4",
+      "size": 10637,
+      "normalized_sha256": "31bfa45d86d9a708707bb8c39c366c270036a22c907f1e0664dde2c77ffdfbe4"
     },
     "service/test/models.test.js": {
       "role": "observe",
@@ -2601,15 +2787,15 @@
     },
     "service/test/service.test.js": {
       "role": "observe",
-      "sha256": "ba1257261abd12897067d18acb12d9281bdaa31d6d2fa07c460fdecebf89b9ef",
-      "size": 67602,
-      "normalized_sha256": "ba1257261abd12897067d18acb12d9281bdaa31d6d2fa07c460fdecebf89b9ef"
+      "sha256": "b2d0ba524bcfb9fdda1b6cb21a2f7c72c458c95422b0a0b38ebb59d4c222ff99",
+      "size": 70713,
+      "normalized_sha256": "b2d0ba524bcfb9fdda1b6cb21a2f7c72c458c95422b0a0b38ebb59d4c222ff99"
     },
     "service/test/speech-models-startup.test.js": {
       "role": "observe",
-      "sha256": "02275ec149f81994fc24ae1284dae2c085ac7c8830030e2500dcf1630b3d7343",
-      "size": 8445,
-      "normalized_sha256": "02275ec149f81994fc24ae1284dae2c085ac7c8830030e2500dcf1630b3d7343"
+      "sha256": "5308f0fdb78a2a1f0b0e0541285b15301945ab82aea85159bfccb2251fc3ffa0",
+      "size": 8572,
+      "normalized_sha256": "5308f0fdb78a2a1f0b0e0541285b15301945ab82aea85159bfccb2251fc3ffa0"
     },
     "service/test/speech-models.test.js": {
       "role": "observe",
@@ -2646,6 +2832,12 @@
       "sha256": "361849004643321cc6840820b52ee2bbef12f8541fd4d18c026746fe32338b20",
       "size": 3328,
       "normalized_sha256": "361849004643321cc6840820b52ee2bbef12f8541fd4d18c026746fe32338b20"
+    },
+    "service/test/windows-asr-runtimes.test.js": {
+      "role": "observe",
+      "sha256": "f26cc386538c7448ff10fcc08e3a6758922dd16d00e4af898896db825cae718a",
+      "size": 4817,
+      "normalized_sha256": "f26cc386538c7448ff10fcc08e3a6758922dd16d00e4af898896db825cae718a"
     },
     "service/test/windows-diagnostics.test.js": {
       "role": "observe",

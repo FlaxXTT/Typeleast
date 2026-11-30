@@ -26,6 +26,18 @@ internal static class FieldContextReader
         return Native.GetWindowTextW(window, title, title.Capacity) > 0 ? title.ToString() : null;
     }
 
+    /// <summary>Harness checks only focus metadata and never fetches the editor's content.</summary>
+    public static bool AllowsHarnessPaste(IntPtr window)
+    {
+        if (Native.GetForegroundWindow() != window || Blocked(window)) return false;
+        try
+        {
+            return AutomationElement.FocusedElement is { } field && field.Current.IsEnabled && !field.Current.IsPassword
+                && Native.GetForegroundWindow() == window;
+        }
+        catch (Exception) { return false; }
+    }
+
     /// <summary>The text selected in the foreground app (a field or a web page), read on this computer
     /// only; null when nothing is selected, for password fields, or when it cannot be read.</summary>
     public static string? Selection(IntPtr window)

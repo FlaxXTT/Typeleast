@@ -6,26 +6,26 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using SkiaSharp;
 using TypeLeast.Core;
+using static TypeLeast.Core.HarnessWheelSelection;
 
 namespace TypeLeast.Ui;
 
 /// <summary>A no-activate two-ring selector. The empty angular seams and center cancel selection.</summary>
 internal sealed class HarnessWheel : Window
 {
-    private const double Size = 420, Center = Size / 2, InnerMin = 36, InnerMax = 83, OuterMin = 85, OuterMax = 150;
+    private const double Size = 420, Center = Size / 2;
     private readonly SkiaSurface drawing;
     private readonly AgentLibraryItem[] skills;
     private readonly AgentLibraryItem[] servers;
     private readonly Point initialPointer;
-    private bool mcp;
-    private int? highlighted;
+    private readonly HarnessWheelSelection selection;
     private bool frameAttached;
 
     public HarnessWheel(IReadOnlyList<AgentLibraryItem> items)
     {
         skills = items.Where(item => item.Kind == "skill").Take(16).ToArray();
         servers = items.Where(item => item.Kind == "mcp").Take(16).ToArray();
-        mcp = skills.Length == 0 && servers.Length > 0;
+        selection = new HarnessWheelSelection(skills.Length, servers.Length);
         var mouse = System.Windows.Forms.Cursor.Position;
         initialPointer = new Point(mouse.X, mouse.Y);
         Width = Height = Size;
@@ -51,8 +51,8 @@ internal sealed class HarnessWheel : Window
         };
     }
 
-    private AgentLibraryItem[] Options => mcp ? servers : skills;
-    private AgentLibraryItem? Selected => highlighted is { } index && index < Options.Length ? Options[index] : null;
+    private AgentLibraryItem[] Options => selection.ShowsMcp ? servers : skills;
+    private AgentLibraryItem? Selected => selection.Item is { } index ? Options[index] : null;
 
     public void Open()
     {
@@ -87,29 +87,11 @@ internal sealed class HarnessWheel : Window
     private void UpdatePointer(object? sender, EventArgs args)
     {
         var screen = System.Windows.Forms.Cursor.Position;
-        var moved = new Point(screen.X, screen.Y) - initialPointer;
         var mouse = PointFromScreen(new Point(screen.X, screen.Y));
-        var x = mouse.X - Center;
-        var y = mouse.Y - Center;
-        var distance = Math.Sqrt(x * x + y * y);
-        var degrees = (Math.Atan2(y, x) * 180 / Math.PI + 360) % 360;
-        var wasMcp = mcp;
-        var old = highlighted;
-        highlighted = null;
-        if (moved.Length >= 12 && distance >= InnerMin && distance <= InnerMax &&
-            Math.Abs(y) > 5)
-        {
-            if (y < 0 && skills.Length > 0) mcp = false;
-            if (y > 0 && servers.Length > 0) mcp = true;
-        }
-        if (moved.Length >= 12 && distance >= OuterMin && distance <= OuterMax && Options.Length > 0)
-        {
-            var span = 360d / Options.Length;
-            var offset = (degrees + span / 2) % 360;
-            var within = offset % span;
-            if (Options.Length == 1 || within > 4 && within < span - 4) highlighted = (int)(offset / span);
-        }
-        if (old != highlighted || wasMcp != mcp) drawing.Redraw();
+        var moved = mouse - PointFromScreen(initialPointer);
+        var previous = (selection.ShowsMcp, selection.Item);
+        selection.Move(mouse.X - Center, mouse.Y - Center, moved.Length >= 12);
+        if (previous != (selection.ShowsMcp, selection.Item)) drawing.Redraw();
     }
 
     private void Paint(SKCanvas canvas, float width, float height)
@@ -123,8 +105,8 @@ internal sealed class HarnessWheel : Window
         for (var index = 0; index < 2; index++)
         {
             var isMcp = index == 1;
-            var start = isMcp ? 4 : 184;
-            Arc(InnerMin, InnerMax, start, 172, mcp == isMcp ? active : low);
+            var start = (isMcp ? 0 : 180) + CategoryGap;
+            Arc(InnerMin, InnerMax, start, 180 - 2 * CategoryGap, selection.ShowsMcp == isMcp ? active : low);
             SkiaLabel.Draw(canvas, isMcp ? "MCP" : "Skill", center.X, center.Y + (isMcp ? 61 : -61), 14, text);
         }
         var options = Options;
@@ -132,7 +114,7 @@ internal sealed class HarnessWheel : Window
         for (var index = 0; index < options.Length; index++)
         {
             var degrees = index * span;
-            Arc(OuterMin, OuterMax, degrees - span / 2 + 3, span - 6, highlighted == index ? active : low);
+            Arc(OuterMin, OuterMax, degrees - span / 2 + ItemGap, span - 2 * ItemGap, selection.Item == index ? active : low);
             var radians = degrees * Math.PI / 180;
             var x = center.X + (float)Math.Cos(radians) * 116;
             var y = center.Y + (float)Math.Sin(radians) * 116;

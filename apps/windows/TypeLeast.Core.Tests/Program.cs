@@ -60,6 +60,37 @@ AppSettings LoadSettings(string path) => AppSettings.Load(path, TestHistoryProte
     Eq("labels are Chinese", TapDetector.Label(DictationKey.RightCtrl), "右 Ctrl");
 }
 
+// ---- Harness EQ pointer transit and release selection
+
+{
+    var wheel = new HarnessWheelSelection(skillCount: 4, mcpCount: 3);
+    wheel.Move(116, 0, moved: false);
+    Eq("wheel ignores the opening pointer position even over an item", wheel.Item, (int?)null);
+    wheel.Move(55, -6, moved: true);
+    wheel.Move(78, 8, moved: true);
+    Check("wheel corridor keeps Skill while crossing the category seam outward", !wheel.ShowsMcp && wheel.Item is null);
+    wheel.Move(84, 9, moved: true);
+    Eq("releasing between the rings invokes nothing", wheel.Item, (int?)null);
+    wheel.Move(116, 0, moved: true);
+    Eq("wheel selects the visible Skill beyond the corridor", wheel.Item, (int?)0);
+    wheel.Move(82, 82, moved: true);
+    Eq("wheel disarms across outer item seams", wheel.Item, (int?)null);
+    wheel.Move(0, 60, moved: true);
+    Check("moving into the MCP wedge away from the corridor switches branch without invoking", wheel.ShowsMcp && wheel.Item is null);
+    wheel.Move(116, 0, moved: true);
+    Eq("wheel can invoke an MCP only from the visible outer ring", wheel.Item, (int?)0);
+    wheel.Move(0, 0, moved: true);
+    Eq("wheel disarms when returning to the center", wheel.Item, (int?)null);
+    wheel.Move(160, 0, moved: true);
+    Eq("wheel disarms outside the outer ring", wheel.Item, (int?)null);
+
+    var mcpOnly = new HarnessWheelSelection(skillCount: 0, mcpCount: 1);
+    mcpOnly.Move(0, -60, moved: true);
+    Check("wheel stays on MCP when Skill has no entries", mcpOnly.ShowsMcp && mcpOnly.Item is null);
+    mcpOnly.Move(116, 0, moved: true);
+    Eq("one MCP remains selectable", mcpOnly.Item, (int?)0);
+}
+
 // ---- 3. Node.js, the service folder, the ready line
 
 {

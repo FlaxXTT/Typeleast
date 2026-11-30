@@ -64,7 +64,10 @@ internal sealed class AppHost : IDictationHost
     private HarnessWheel? harnessWheel;
     private System.Collections.Generic.IReadOnlyList<AgentLibraryItem>? harnessItems;
     private IntPtr harnessTarget;
+    private uint harnessTargetProcess;
+    private int harnessGeneration;
     private bool harnessHeld;
+    private CancellationTokenSource? harnessDelivery;
     private bool started;
     public bool IsMicrophoneTesting => dictation.IsMicrophoneTesting;
     public bool? MicrophoneReady { get => dictation.MicrophoneReady; private set => dictation.MicrophoneReady = value; }
@@ -229,8 +232,7 @@ internal sealed class AppHost : IDictationHost
         Microsoft.Win32.SystemEvents.PowerModeChanged -= PowerModeChanged;
         Microsoft.Win32.SystemEvents.SessionSwitch -= SessionChanged;
         PruneAudio();
-        harnessWheel?.Close();
-        harnessWheel = null;
+        CancelHarness();
         idleBar?.Hide();
         advisor.Dispose();
         if (window is not null) await window.StopMeeting();
@@ -293,6 +295,7 @@ internal sealed class AppHost : IDictationHost
     {
         if (!Settings.WindowsHelloLock) return;
         vault.Lock();
+        CancelHarness();
         selection?.Hide();
         if (Phase != DictationPhase.Idle) Cancel();
         dictation.DropCancelled();
@@ -354,6 +357,7 @@ internal sealed class AppHost : IDictationHost
             SettingsReverted?.Invoke(); return false; }
         SettingsSaveError = null;
         vault.SetEnabled(Settings.WindowsHelloLock);
+        if (vault.Locked) CancelHarness();
         History.SetPrivacyLock(vault.Locked);
         ApplyAppearance();
         if (window is not null) window.ShowInTaskbar = Settings.ShowInTaskbar;
@@ -460,39 +464,69 @@ internal sealed class AppHost : IDictationHost
     private async Task OpenHarness()
     {
         if (onboarding?.DemoShortcut(OnboardingDemoPanel.Shortcut.Skill) == true) return;
-        if (quitting || Phase != DictationPhase.Idle || Settings.NeedsPractice || !ServiceUp || harnessHeld) return;
+        if (harnessHeld) return;
+        CancelHarness();
         harnessTarget = Native.GetForegroundWindow();
-        if (harnessTarget == IntPtr.Zero || FieldContextReader.Blocked(harnessTarget)) return;
+        Native.GetWindowThreadProcessId(harnessTarget, out harnessTargetProcess);
+        if (!HarnessTargetIsCurrent(harnessTarget, harnessTargetProcess) || FieldContextReader.Blocked(harnessTarget)) return;
         harnessHeld = true;
+        var generation = harnessGeneration;
         if (harnessItems is null) await RefreshHarnessItems();
-        if (!harnessHeld || quitting || Phase != DictationPhase.Idle || harnessItems is null) return;
+        if (generation != harnessGeneration || !harnessHeld || harnessItems is null
+            || !HarnessTargetIsCurrent(harnessTarget, harnessTargetProcess)) return;
         harnessWheel = new HarnessWheel(harnessItems);
         harnessWheel.Open();
     }
 
     private async Task FinishHarness(bool invoke)
     {
+        if (!invoke) { CancelHarness(); return; }
         harnessHeld = false;
         var wheel = harnessWheel;
         harnessWheel = null;
         if (wheel is null) return;
-        if (!invoke) { wheel.Close(); return; }
         var item = wheel.Finish();
         var target = harnessTarget;
-        if (item is null || quitting || Phase != DictationPhase.Idle) return;
-        if (!Paster.SameWindow(target, Native.GetForegroundWindow()) || FieldContextReader.Blocked(target)) return;
+        var process = harnessTargetProcess;
+        if (item is null || !HarnessTargetIsCurrent(target, process)) return;
+        using var delivery = new CancellationTokenSource();
+        harnessDelivery = delivery;
         try
         {
-            var reply = await Client.AgentLibraryAsync(new { action = "invoke", items = new[] { item.Id } });
-            if (quitting || Phase != DictationPhase.Idle || !Paster.SameWindow(target, Native.GetForegroundWindow())) return;
+            var reply = await Client.AgentLibraryAsync(new { action = "invoke", items = new[] { item.Id } }, delivery.Token);
+            if (!HarnessTargetIsCurrent(target, process)) return;
             if (reply.Text is { Length: > 0 } text)
             {
-                var appName = Shell.ProcessName(target);
-                await Paster.PasteAsync(TerminalGuard.SafeText(text, appName), target, restoreClipboard: true);
+                var safeFocus = await Task.Run(() => FieldContextReader.AllowsHarnessPaste(target), delivery.Token)
+                    .WaitAsync(TimeSpan.FromSeconds(1), delivery.Token);
+                if (!safeFocus || !HarnessTargetIsCurrent(target, process)) return;
+                var textToPaste = TerminalGuard.SafeText(text, Shell.ProcessName(target));
+                await Paster.PasteAsync(textToPaste, target, restoreClipboard: true, ct: delivery.Token, allowClipboardFallback: false);
             }
             else SetHint(L10n.T("无法调用所选条目。"));
         }
+        catch (OperationCanceledException) when (delivery.IsCancellationRequested) { }
+        catch (TimeoutException) { }
         catch (ServiceException) { SetHint(L10n.T("无法调用所选条目。")); }
+        finally { if (ReferenceEquals(harnessDelivery, delivery)) harnessDelivery = null; }
+    }
+
+    private bool HarnessTargetIsCurrent(IntPtr target, uint process)
+    {
+        if (quitting || vault.Locked || Phase != DictationPhase.Idle || Settings.NeedsPractice || !ServiceUp
+            || target == IntPtr.Zero || process == 0 || process == (uint)Environment.ProcessId
+            || Native.GetForegroundWindow() != target) return false;
+        Native.GetWindowThreadProcessId(target, out var current);
+        return current == process;
+    }
+
+    private void CancelHarness()
+    {
+        harnessGeneration++;
+        harnessHeld = false;
+        harnessDelivery?.Cancel();
+        harnessWheel?.Close();
+        harnessWheel = null;
     }
 
     public async Task ManageSpeechRuntime(string id, bool download = false, bool cancel = false, uint adapterIndex = 0)
