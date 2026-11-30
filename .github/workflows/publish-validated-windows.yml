@@ -1,0 +1,80 @@
+name: Publish validated Windows 2.1.31
+
+on:
+  push:
+    branches: [codex/windows-v2.1.31-publish]
+
+permissions:
+  actions: read
+  contents: write
+
+env:
+  RELEASE_TAG: windows-v2.1.31
+  VALIDATED_RUN: '46347724621'
+  VALIDATED_HEAD: 9b811121e6fd4b867b99c95933ea2bde8542991d
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Verify the successful Windows run and its release draft
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$VALIDATED_RUN" |
+            jq -e --arg repository "$GITHUB_REPOSITORY" --arg head "$VALIDATED_HEAD" '
+              .path == ".github/workflows/release-windows.yml" and
+              .event == "pull_request" and .status == "completed" and .conclusion == "success" and
+              .head_repository.full_name == $repository and .head_sha == $head'
+          gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,targetCommitish,tagName |
+            jq -e --arg head "$VALIDATED_HEAD" --arg tag "$RELEASE_TAG" '
+              .isDraft and .targetCommitish == $head and .tagName == $tag'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ env.VALIDATED_RUN }}
+          name: windows-x64-release
+          path: release-assets
+      - name: Verify and upload Windows assets
+        working-directory: release-assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          sha256sum --check --strict SHA256SUMS.txt
+          assets=(
+            TypeLeast-2.1.31-Windows-x64-Setup.exe
+            TypeLeast-2.1.31-Windows-x64-Portable.zip
+            TypeLeast-ASR-Runtime-win-x64-cuda.zip
+            TypeLeast-ASR-Runtime-win-x64-amd-directml.zip
+            TypeLeast-ASR-Runtime-win-x64-intel-openvino.zip
+            SHA256SUMS.txt
+          )
+          (printf '%s\n' "${assets[@]}" | sort) > "$RUNNER_TEMP/expected-release-assets"
+          find . -maxdepth 1 -type f -printf '%f\n' | sort | diff - "$RUNNER_TEMP/expected-release-assets"
+          gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json assets > "$RUNNER_TEMP/draft-assets.json"
+          missing=()
+          for asset in "${assets[@]}"; do
+            if jq -e --arg name "$asset" '.assets | any(.name == $name)' "$RUNNER_TEMP/draft-assets.json" >/dev/null; then
+              digest="$(sha256sum "$asset" | cut -d ' ' -f 1)"
+              jq -e --arg name "$asset" --arg digest "sha256:$digest" '
+                .assets | any(.name == $name and .state == "uploaded" and .digest == $digest)
+              ' "$RUNNER_TEMP/draft-assets.json" >/dev/null
+            else
+              missing+=("$asset")
+            fi
+          done
+          if (( ${#missing[@]} )); then
+            gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" "${missing[@]}"
+          fi
+          gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json assets,isDraft,targetCommitish > "$RUNNER_TEMP/uploaded-release.json"
+          jq -e --arg head "$VALIDATED_HEAD" '.isDraft and .targetCommitish == $head and (.assets | length == 6)' "$RUNNER_TEMP/uploaded-release.json"
+          for asset in "${assets[@]}"; do
+            digest="$(sha256sum "$asset" | cut -d ' ' -f 1)"
+            jq -e --arg name "$asset" --arg digest "sha256:$digest" '
+              .assets | any(.name == $name and .state == "uploaded" and .digest == $digest)
+            ' "$RUNNER_TEMP/uploaded-release.json" >/dev/null
+          done
+      - name: Publish the verified Windows release
+        run: gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest=false
