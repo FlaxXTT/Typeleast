@@ -41,17 +41,47 @@ func contextPreferencesTests() {
     }
 
     settings.translateTarget = "ja"
-    checkEq("selection translation follows the shortcut language by default", settings.preferredSelectionTranslateTarget, "ja")
+    checkEq("selection translation follows the shortcut language by default in Chinese UI",
+            settings.preferredSelectionTranslateTarget(uiLanguage: "zh-Hans"), "ja")
+    checkEq("selection translation defaults to English in English UI independently of shortcut target",
+            settings.preferredSelectionTranslateTarget(uiLanguage: "en"), "en")
     settings.selectionTranslateTarget = "fr"
     let reopened = Settings(defaults: defaults)
     checkEq("selection translation keeps its independent language across restarts", reopened.preferredSelectionTranslateTarget, "fr")
     checkEq("the selection language leaves the shortcut language intact", reopened.translateTarget, "ja")
     settings.selectionTranslate = false
     check("the selection button can stay disabled with a saved language", !reopened.selectionTranslate && reopened.selectionTranslateTarget == "fr")
+    settings.selectionTranslateTarget = "follow"
+    checkEq("explicit follow tracks the shortcut target in English UI too",
+            reopened.preferredSelectionTranslateTarget(uiLanguage: "en"), "ja")
     settings.selectionTranslateTarget = ""
-    checkEq("resetting selection language follows the shortcut again", reopened.preferredSelectionTranslateTarget, "ja")
+    checkEq("resetting selection language restores Chinese UI shortcut follow",
+            reopened.preferredSelectionTranslateTarget(uiLanguage: "zh-Hans"), "ja")
+    checkEq("resetting selection language restores English UI default English",
+            reopened.preferredSelectionTranslateTarget(uiLanguage: "en"), "en")
     defaults.set("invalid", forKey: "voice.selectionTranslateTarget")
-    checkEq("an unknown selection translation language follows the shortcut", reopened.preferredSelectionTranslateTarget, "ja")
+    checkEq("an unknown selection translation language falls back to locale default",
+            reopened.preferredSelectionTranslateTarget(uiLanguage: "zh-Hans"), "ja")
+
+    // English-native Quick Translate behavior
+    checkEq("English UI defaults same-language selection behavior to skip",
+            reopened.effectiveSelectionSameLanguageFallback(uiLanguage: "en"), "skip")
+    checkEq("Chinese UI defaults same-language selection behavior to auto",
+            reopened.effectiveSelectionSameLanguageFallback(uiLanguage: "zh-Hans"), "auto")
+    checkEq("Quick Translate with skip hides the floating button for English text",
+            SelectionTranslator.offerTarget(for: "Ship the release today.", preferred: "en", sameLanguageFallback: "skip"), nil)
+    checkEq("Quick Translate with skip translates French into English",
+            SelectionTranslator.offerTarget(for: "La réunion est demain à quinze heures.", preferred: "en", sameLanguageFallback: "skip"), "en")
+    checkEq("Quick Translate with skip translates Chinese into English",
+            SelectionTranslator.offerTarget(for: "明天下午三点开会。", preferred: "en", sameLanguageFallback: "skip"), "en")
+    checkEq("Quick Translate with explicit second language flips English to Spanish",
+            SelectionTranslator.offerTarget(for: "Ship the release today.", preferred: "en", sameLanguageFallback: "es"), "es")
+    checkEq("explicit translation shortcut on English text uses voice target Spanish when passive button is skip",
+            TranslationShortcutAction.resolve(selection: "Ship the release today.", speechTarget: "es",
+                                              selectionTarget: "en", sameLanguageFallback: "skip"),
+            .selectedText(target: "es"))
+    checkEq("English system locale resolves L10n to English automatically",
+            L10n.resolve("system", preferred: ["en-US"]), "en")
 
     let inputNames: [AudioDeviceID: String] = [
         10: "MacBook Pro麦克风", 20: "USB Mic", 30: "Studio Aggregate", 40: "CADefaultDeviceAggregate-100-0",

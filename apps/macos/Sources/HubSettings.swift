@@ -207,9 +207,18 @@ struct SettingsPage: View {
         SettingsSection(title: SelectionTranslator.featureName) {
             ToggleRow(title: L10n.text("显示翻译按钮"), detail: nil,
                       isOn: model.setting(\.selectionTranslate))
-            SettingRow(title: L10n.text("首选译文语言"), detail: L10n.text("原文已是首选语言时，译为中文或英文。")) {
-                Picker(L10n.text("首选译文语言"), selection: model.setting(\.selectionTranslateTarget)) {
-                    Text(L10n.text("跟随快捷键设置")).tag("")
+            SettingRow(title: L10n.text("首选译文语言"), detail: nil) {
+                Picker(L10n.text("首选译文语言"), selection: model.setting(\.selectionTranslateTargetPickerValue)) {
+                    Text(L10n.text("跟随快捷键设置")).tag("follow")
+                    ForEach(TranslateLanguage.allCases, id: \.self) { Text($0.label).tag($0.rawValue) }
+                }.labelsHidden().frame(width: 180).hoverFeedback(.fixed)
+                    .disabled(!model.settings.selectionTranslate)
+            }
+            SettingRow(title: L10n.text("原文已是目标语言时"),
+                       detail: L10n.text("不显示翻译按钮，避免日常划选本国语言时打扰；或指定第二目标语言实现双向互译。")) {
+                Picker(L10n.text("原文已是目标语言时"), selection: model.setting(\.effectiveSelectionSameLanguageFallback)) {
+                    Text(L10n.text("不显示按钮")).tag("skip")
+                    Text(L10n.text("自动切换（中 ⇄ 英）")).tag("auto")
                     ForEach(TranslateLanguage.allCases, id: \.self) { Text($0.label).tag($0.rawValue) }
                 }.labelsHidden().frame(width: 180).hoverFeedback(.fixed)
                     .disabled(!model.settings.selectionTranslate)

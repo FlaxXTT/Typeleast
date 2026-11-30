@@ -23,8 +23,10 @@ final class SelectionTranslator {
     /// Translate `text` into `target`; completes on the main queue.
     var translate: ((_ text: String, _ target: String, _ cancellation: ServiceRequestCancellation,
                      _ completion: @escaping (Result<String, Error>) -> Void) -> Void)?
-    /// The language translations go to (翻译's target in Settings).
+    /// The language translations go to (Quick Translate target in Settings).
     var preferredTarget: () -> String = { "en" }
+    /// Behavior when selected text is already in `preferredTarget`: "skip", "auto", or a language code.
+    var sameLanguageFallback: () -> String = { "auto" }
 
     private var monitors: [Any] = []
     private var activationObserver: NSObjectProtocol?
@@ -148,6 +150,10 @@ final class SelectionTranslator {
                 guard let self, self.offerActive, self.offerToken == token else { return }
                 guard self.enabled(), NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
                       let selection, let placement = selection.placement else { self.hideOffer(); return }
+                guard Self.offerTarget(for: selection.text, preferred: self.preferredTarget(),
+                                       sameLanguageFallback: self.sameLanguageFallback()) != nil else {
+                    self.hideOffer(); return
+                }
                 self.offer(placement, text: selection.text, pid: pid)
             }
         }
@@ -289,14 +295,33 @@ final class SelectionTranslator {
         return range
     }
 
-    /// Translations go to the target set for 翻译, except that text already in that language
-    /// goes the other way: Chinese ⇄ the target (English when the target is Chinese).
-    static func target(for text: String, preferred: String) -> String {
-        guard text.unicodeScalars.contains(where: { CharacterSet.letters.contains($0) }) else { return preferred }
+    /// Dominant ISO-639 language code detected in `text`, or nil when text has no letters.
+    static func detectedLanguage(for text: String) -> String? {
+        guard text.unicodeScalars.contains(where: { CharacterSet.letters.contains($0) }) else { return nil }
         let recognizer = NLLanguageRecognizer()
         recognizer.processString(String(text.prefix(1600)))
-        let source = recognizer.dominantLanguage?.rawValue.split(separator: "-").first.map(String.init)
-        return source == preferred ? (preferred == "zh" ? "en" : "zh") : preferred
+        return recognizer.dominantLanguage?.rawValue.split(separator: "-").first.map(String.init)
+    }
+
+    /// Resolve the passive Quick Translate target. Returns `nil` when `text` is already in
+    /// `preferred` and `sameLanguageFallback` is `"skip"` so native text stays distraction-free.
+    static func offerTarget(for text: String, preferred: String, sameLanguageFallback: String) -> String? {
+        guard let source = detectedLanguage(for: text) else { return preferred }
+        if source != preferred { return preferred }
+        if sameLanguageFallback == "skip" { return nil }
+        if TranslateLanguage(rawValue: sameLanguageFallback) != nil && sameLanguageFallback != preferred {
+            return sameLanguageFallback
+        }
+        return preferred == "zh" ? "en" : "zh"
+    }
+
+    /// Translations go to `preferred`, except that text already in `preferred` uses
+    /// `sameLanguageFallback` (or flips Chinese ⇄ English when set to `"auto"`).
+    static func target(for text: String, preferred: String, sameLanguageFallback: String = "auto") -> String {
+        if let resolved = offerTarget(for: text, preferred: preferred, sameLanguageFallback: sameLanguageFallback) {
+            return resolved
+        }
+        return preferred == "zh" ? "en" : "zh"
     }
 
     private func offer(_ placement: TranslationOfferPlacement, text: String, pid: pid_t) {
@@ -323,8 +348,9 @@ final class SelectionTranslator {
                 guard self.enabled(), NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
                       selection?.text == text else { return }
                 self.closeBubble()
-                let job = Job(text: text, target: Self.target(for: text, preferred: self.preferredTarget()),
-                              anchor: placement.resultAnchor)
+                let resolved = Self.target(for: text, preferred: self.preferredTarget(),
+                                           sameLanguageFallback: self.sameLanguageFallback())
+                let job = Job(text: text, target: resolved, anchor: placement.resultAnchor)
                 guard text.unicodeScalars.count <= Self.limit else {
                     self.showBubble(.failed(L10n.text("选区超过 {0} 字符，请分段翻译。", Self.limit), partial: nil),
                                     job: job, canRetry: false)

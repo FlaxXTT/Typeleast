@@ -537,12 +537,19 @@ final class Settings {
         set { d.set(newValue, forKey: "voice.selectionTranslate"); changed() }
     }
 
-    /// Empty follows the language used by the translation shortcut.
+    /// Empty uses locale default ("en" for English UI, follows shortcut for Chinese UI).
+    /// "follow" explicitly follows the translation shortcut target.
     var selectionTranslateTarget: String {
-        get { TranslateLanguage(rawValue: d.string(forKey: "voice.selectionTranslateTarget") ?? "")?.rawValue ?? "" }
+        get {
+            let raw = d.string(forKey: "voice.selectionTranslateTarget") ?? ""
+            if raw == "follow" { return "follow" }
+            return TranslateLanguage(rawValue: raw)?.rawValue ?? ""
+        }
         set {
             let key = "voice.selectionTranslateTarget"
-            if let language = TranslateLanguage(rawValue: newValue) {
+            if newValue == "follow" {
+                d.set("follow", forKey: key)
+            } else if let language = TranslateLanguage(rawValue: newValue) {
                 d.set(language.rawValue, forKey: key)
             } else {
                 d.removeObject(forKey: key)
@@ -551,9 +558,54 @@ final class Settings {
         }
     }
 
-    var preferredSelectionTranslateTarget: String {
+    var selectionTranslateTargetPickerValue: String {
+        get {
+            let raw = selectionTranslateTarget
+            if !raw.isEmpty { return raw }
+            return L10n.language == "en" ? TranslateLanguage.en.rawValue : "follow"
+        }
+        set { selectionTranslateTarget = newValue }
+    }
+
+    func preferredSelectionTranslateTarget(uiLanguage: String) -> String {
         let target = selectionTranslateTarget
-        return target.isEmpty ? translateTarget : target
+        if target == "follow" { return translateTarget }
+        if !target.isEmpty { return target }
+        return uiLanguage == "en" ? TranslateLanguage.en.rawValue : translateTarget
+    }
+
+    var preferredSelectionTranslateTarget: String {
+        preferredSelectionTranslateTarget(uiLanguage: L10n.language)
+    }
+
+    /// What Quick Translate does when highlighted text is already in the preferred language:
+    /// "skip" hides the floating button, "auto" flips Chinese ⇄ English, or any TranslateLanguage code.
+    var selectionSameLanguageFallback: String {
+        get {
+            let raw = d.string(forKey: "voice.selectionSameLanguageFallback") ?? ""
+            if raw == "skip" || raw == "auto" || TranslateLanguage(rawValue: raw) != nil { return raw }
+            return ""
+        }
+        set {
+            let key = "voice.selectionSameLanguageFallback"
+            if newValue == "skip" || newValue == "auto" || TranslateLanguage(rawValue: newValue) != nil {
+                d.set(newValue, forKey: key)
+            } else {
+                d.removeObject(forKey: key)
+            }
+            changed()
+        }
+    }
+
+    func effectiveSelectionSameLanguageFallback(uiLanguage: String) -> String {
+        let raw = selectionSameLanguageFallback
+        if !raw.isEmpty { return raw }
+        return uiLanguage == "en" ? "skip" : "auto"
+    }
+
+    var effectiveSelectionSameLanguageFallback: String {
+        get { effectiveSelectionSameLanguageFallback(uiLanguage: L10n.language) }
+        set { selectionSameLanguageFallback = newValue }
     }
 
     /// Read the text around the cursor at dictation start and send it as context.

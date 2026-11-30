@@ -4,9 +4,12 @@ enum TranslationShortcutAction: Equatable {
     case speech(target: String)
     case selectedText(target: String)
 
-    static func resolve(selection: String?, speechTarget: String, selectionTarget: String) -> Self {
+    static func resolve(selection: String?, speechTarget: String, selectionTarget: String,
+                        sameLanguageFallback: String = "auto") -> Self {
         guard let selection, DictationController.hasText(selection) else { return .speech(target: speechTarget) }
-        return .selectedText(target: SelectionTranslator.target(for: selection, preferred: selectionTarget))
+        let fallback = (sameLanguageFallback == "skip" && speechTarget != selectionTarget) ? speechTarget : sameLanguageFallback
+        return .selectedText(target: SelectionTranslator.target(for: selection, preferred: selectionTarget,
+                                                                sameLanguageFallback: fallback))
     }
 }
 

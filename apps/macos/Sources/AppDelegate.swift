@@ -666,7 +666,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, MenuActionTarget, AppA
 
     private func performTranslationShortcut(selection: FocusedField?) {
         switch TranslationShortcutAction.resolve(selection: selection?.selection, speechTarget: settings.translateTarget,
-                                                 selectionTarget: settings.preferredSelectionTranslateTarget) {
+                                                 selectionTarget: settings.preferredSelectionTranslateTarget,
+                                                 sameLanguageFallback: settings.effectiveSelectionSameLanguageFallback) {
         case .speech(let target):
             toggleDictation(translateTo: target)
         case .selectedText(let target):
@@ -685,6 +686,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, MenuActionTarget, AppA
             return self.settings.selectionTranslate && self.phase == .idle && !self.settings.needsPractice
         }
         selectionTranslator.preferredTarget = { [weak self] in self?.settings.preferredSelectionTranslateTarget ?? "en" }
+        selectionTranslator.sameLanguageFallback = { [weak self] in self?.settings.effectiveSelectionSameLanguageFallback ?? "auto" }
         selectionTranslator.translate = { [weak self] text, target, cancellation, done in
             guard let self else { return }
             self.afterCredentialUnlockIfNeeded(self.cloudCleanupNeedsCredentials, unavailable: {

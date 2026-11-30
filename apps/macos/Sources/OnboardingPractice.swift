@@ -60,7 +60,10 @@ enum OnboardingDemo: CaseIterable {
     var sample: String {
         switch self {
         case .dictation: return L10n.text("嗯，报告周三发，不对，改成周四。")
-        case .voiceTranslation, .selectionTranslation: return "明天下午三点开会。"
+        case .voiceTranslation:
+            return L10n.language == "en" ? "The meeting is at 3 p.m. tomorrow." : "明天下午三点开会。"
+        case .selectionTranslation:
+            return L10n.language == "en" ? "La réunion est demain à 15 h." : "明天下午三点开会。"
         case .skill: return L10n.text("提炼待办")
         }
     }
@@ -68,7 +71,10 @@ enum OnboardingDemo: CaseIterable {
     var result: String {
         switch self {
         case .dictation: return L10n.text("报告改为周四发送。")
-        case .voiceTranslation, .selectionTranslation: return "The meeting is at 3 p.m. tomorrow."
+        case .voiceTranslation:
+            return L10n.language == "en" ? "La reunión es mañana a las 3 p. m." : "The meeting is at 3 p.m. tomorrow."
+        case .selectionTranslation:
+            return "The meeting is at 3 p.m. tomorrow."
         case .skill: return L10n.text("请从这段文字中提炼待办，保留原文提到的负责人和截止时间。")
         }
     }

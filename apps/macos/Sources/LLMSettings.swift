@@ -22,7 +22,9 @@ struct LLMPreset: Identifiable, Equatable {
     /// Where to create a key.
     let keyPage: String
 
-    static let all: [LLMPreset] = [
+    static var defaultID: String { L10n.language == "en" ? "openai" : "deepseek" }
+
+    private static let chineseOrder: [LLMPreset] = [
         LLMPreset(id: "deepseek", name: L10n.text("DeepSeek 官方 API"), baseURL: "https://api.deepseek.com",
                   modelHint: "deepseek-flash", needsKey: true, keyPage: "https://platform.deepseek.com/api_keys"),
         LLMPreset(id: "zhipu", name: L10n.text("智谱 GLM"), baseURL: "https://open.bigmodel.cn/api/paas/v4",
@@ -42,6 +44,14 @@ struct LLMPreset: Identifiable, Equatable {
         LLMPreset(id: "custom", name: L10n.text("自定义（OpenAI 兼容）"), baseURL: "",
                   modelHint: L10n.text("模型 ID"), needsKey: true, keyPage: ""),
     ]
+
+    private static let englishOrderIDs = ["openai", "openrouter", AppleIntelligence.presetID, "deepseek", "ollama", "custom", "qwen", "zhipu", "moonshot"]
+
+    static var all: [LLMPreset] {
+        guard L10n.language == "en" else { return chineseOrder }
+        let byID = Dictionary(uniqueKeysWithValues: chineseOrder.map { ($0.id, $0) })
+        return englishOrderIDs.compactMap { byID[$0] }
+    }
 
     static func find(_ id: String) -> LLMPreset { all.first { $0.id == id } ?? all[0] }
 
@@ -378,7 +388,7 @@ extension Settings {
     }
 
     var llmPresetID: String {
-        get { UserDefaults.standard.string(forKey: "llm.preset") ?? "deepseek" }
+        get { UserDefaults.standard.string(forKey: "llm.preset") ?? LLMPreset.defaultID }
         set { UserDefaults.standard.set(newValue, forKey: "llm.preset"); notifyChanged() }
     }
 

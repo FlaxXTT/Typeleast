@@ -3,13 +3,15 @@ TypeLeast：按一下，说话。再按一下，文字写到光标处。
 ## 本次更新 / What is new
 
 <!-- typeleast-update:zh -->
-- 重构全套语音整理提示词为纯第一性原理版本：彻底删除字数/条数硬门槛、领域穷举与零散补丁，提炼为「无损反演 + 形态随意图生长 + 原生书面习惯」核心公理，体积精简约 39%，跨领域泛化与自然度显著提升。
-- 旧版默认提示词哈希已登记，升级后自动平滑启用新提示词，无需手动重置。
+- 全面完善英语母语者适配：补全 Prompts 页、Harness EQ 更新角标与 Apple Intelligence 等全部 22 条英文漏译，全应用英文覆盖率达 100%。
+- 优化英文模式下的新手引导演示（语音翻译与划词翻译采用英语母语自然示例）与模型预设排序（优先推荐 OpenAI / OpenRouter / Apple Intelligence）。
+- 升级 Quick Translate：英文模式下默认独立将任意外语译为 English，新增「原文已是目标语言时」策略（默认隐藏按钮避免划选英文打扰，或可指定第二语言双向互译）。
 <!-- /typeleast-update -->
 
 <!-- typeleast-update:en -->
-- Rebuilt all dictation cleanup prompts (`cleanup-zh.md`, `cleanup.md`, `brief-cleanup.md`, `minimal-cleanup.md`) from pure first principles: removed hard character/item thresholds, domain lists, and piecemeal formatting patches in favor of lossless inversion and form-follows-intent axioms (~39% leaner, higher generalization and naturalness).
-- Registered previous default prompt hashes so existing installs upgrade seamlessly without manual reset.
+- Full native-English polish across the entire app: completed all 22 missing English strings (Prompts library, Harness EQ "Update Available" badge, and Apple Intelligence messages) for 100% English coverage and set `CFBundleDevelopmentRegion` to `en`.
+- Tailored Onboarding demos for English speakers (English → Spanish voice translation and French → English selection translation) and prioritized OpenAI, OpenRouter, Apple Intelligence, and DeepSeek in the English provider picker.
+- Upgraded Quick Translate for native English speakers: defaults independently to English for any foreign language, and adds a "When text is already in target language" setting (defaults to hiding the floating button on English text so everyday copy-paste stays distraction-free, or pick a second language for two-way translation).
 <!-- /typeleast-update -->
 
 ## 安装 / Installation
