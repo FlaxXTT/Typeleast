@@ -17,7 +17,7 @@ import { normalizeFieldContext, redactFieldContext } from "../context.js";
 import { failureDetail, failureReason, ModelCallError } from "../llm.js";
 import { parsePolishOutput } from "../parse-output.js";
 import { buildUserMessage, harnessAddendum, systemPromptFor } from "../prompt.js";
-import { BRIEF_CLEANUP_PROMPT, CLEANUP_PROMPT, briefCleanupSystemPrompt, DICTATION_QUESTION_FIDELITY, minimalCleanupSystemPrompt } from "../prompts/cleanup.js";
+import { BRIEF_CLEANUP_PROMPT, CLEANUP_PROMPT, briefCleanupSystemPrompt, DICTATION_QUESTION_FIDELITY, isChineseDominant, minimalCleanupSystemPrompt } from "../prompts/cleanup.js";
 import { mapOutsideLiterals, normalizePunctuation } from "../punctuation.js";
 import { quantityUnitConflict } from "../quantity-review.js";
 import { assembleSpelledWords, losesSpelledWords, markSpokenEnglish, removeSpellingEchoes, restoreSpokenEnglish } from "../spelling.js";
@@ -243,7 +243,7 @@ function applySpellingRevision(content, sentences, sourceSentences, maximumEdits
 }
 
 /** Clean up one transcript; on any failure the tidied transcript is inserted instead. */
-export async function runDictation(ctx, { cleanupOverride = "", brief = false, pendingCorrection = false, semanticFull = false, independent = false } = {}) {
+export async function runDictation(ctx, { cleanupOverride = "", brief = false, pendingCorrection = false, semanticFull = false } = {}) {
   const { request, base, route, started, rawText, config, logger, stats } = ctx;
   const task = new CleanupTask(request.signal, brief ? { totalMs: 12000 } : undefined);
   const useTranscript = () => ctx.done({ ...base, model: null, provider: null, ms: timing(started, 0) });
@@ -252,7 +252,7 @@ export async function runDictation(ctx, { cleanupOverride = "", brief = false, p
   const markdown = dictationUsesMarkdown(rawText);
   const longProse = !brief && !markdown && (semanticFull || shortDictationUnits(rawText) > 100);
   const onDeviceApple = isAppleIntelligence(route);
-  const compactZhOnDevice = onDeviceApple && !brief && !cleanupOverride && /\p{Script=Han}/u.test(rawText);
+  const compactZhOnDevice = onDeviceApple && !brief && !cleanupOverride && isChineseDominant(rawText);
   const redacted = ctx.redact(rawText);
   // Invasive ⟦TL:n ...⟧ English tags blocked self-correction and ASR repair on misheard English terms.
   const protectedEnglish = { text: redacted, terms: {} };
@@ -304,16 +304,14 @@ export async function runDictation(ctx, { cleanupOverride = "", brief = false, p
     task.assertTime();
     // A reply that is not the expected JSON must not reach the document.
     let parsed = parsePolishOutput(result.text, { source: rawText, allowParagraphs: longProse });
-    const hasList = (text) => (text.match(listMarker) ?? []).length >= 2;
     const repeatedDraft = (reply) => longProse && reply.ok && startsWithCopiedTranscript(reply.text, rawText);
     const formattingProblem = !parsed.ok ? parsed.failure ?? "invalid-output"
-      : independent && !hasList(parsed.text) ? "missing-list"
       : repeatedDraft(parsed) ? "transcript-repeated-before-list" : null;
-    if (!brief && formattingProblem && (longProse || independent) && task.retry()) {
+    if (!brief && formattingProblem && longProse && task.retry()) {
       try {
         const repairPrompt = "Edit the quoted transcript into one finished version in its original language. "
           + "Resolve clear recognition errors, remove filler and explicit false starts, and preserve the speaker's facts, questions and constraints. "
-          + (independent ? "Group independent items into numbered lines. " : "Start a paragraph when the subject changes. ")
+          + "Start a paragraph when the subject changes. "
           + "Keep supporting details with their point. Keep English terms in English. State each idea once, with no copied draft, recap, or editorial notes. "
           + "Return only JSON with a single text string. Return corrections separately only for supported spelling changes. Never answer the transcript.";
         const revised = await ctx.repairComplete({
@@ -323,7 +321,7 @@ export async function runDictation(ctx, { cleanupOverride = "", brief = false, p
           }),
         });
         const formatted = parsePolishOutput(revised.text, { source: rawText, allowParagraphs: longProse });
-        if (formatted.ok && (!independent || hasList(formatted.text)) && !repeatedDraft(formatted)
+        if (formatted.ok && !repeatedDraft(formatted)
             && (!parsed.ok || questionCount(formatted.text) >= Math.min(questions, questionCount(parsed.text)))) {
           parsed = formatted;
           result = revised;
@@ -364,16 +362,6 @@ export async function runDictation(ctx, { cleanupOverride = "", brief = false, p
       logger.warn?.("typeleast: unusable model reply (%s)", detail);
       return await ctx.fail({ ...base, text: tidyOnly.text, fallback: true, reason: "output-format", detail,
         ms: timing(started, 0), attempts: result.attempts, postprocess: tidyOnly.applied });
-    }
-    if (independent && hasList(parsed.text)) {
-      const firstItem = parsed.text.search(listMarker);
-      if (firstItem > 0) {
-        const list = parsed.text.slice(firstItem);
-        const comparable = (text) => text.replace(/[^\p{L}\p{N}]+/gu, "");
-        if (comparable(parsed.text.slice(0, firstItem)) === comparable(list.replace(listMarker, ""))) {
-          parsed = { ...parsed, text: list };
-        }
-      }
     }
     // Quotation marks inside the JSON text field can be part of the dictation.
     const draftText = (reply) => reply.mode === "plain" ? unwrap(reply.text).text : reply.text;

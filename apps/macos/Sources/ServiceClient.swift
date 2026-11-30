@@ -509,6 +509,38 @@ struct DictateResponse: Codable, Equatable {
     }
 }
 
+struct PromptsChatItem: Codable, Equatable, Identifiable {
+    var id: String
+    var slug: String
+    var title: String
+    var description: String
+    var contentPreview: String
+    var category: String
+    var tags: [String]
+    var author: String
+    var votes: Int
+    var link: String
+}
+
+struct PromptsChatSearchResponse: Codable, Equatable {
+    var query: String
+    var effectiveQuery: String
+    var count: Int
+    var prompts: [PromptsChatItem]
+}
+
+struct PromptsChatDetail: Codable, Equatable, Identifiable {
+    var id: String
+    var slug: String
+    var title: String
+    var description: String
+    var content: String
+    var category: String
+    var tags: [String]
+    var author: String
+    var link: String
+}
+
 struct ApiErrorBody: Codable, Equatable {
     var error: String?
     var code: String?
@@ -1096,6 +1128,55 @@ final class ServiceClient {
             let (data, response) = try performSync(request, timeout: 60)
             guard response.statusCode == 200 || response.statusCode == 202 else { throw httpError(response, data) }
             return data
+        } }
+    }
+
+    func searchPromptsChatSync(query: String, limit: Int = 12) throws -> PromptsChatSearchResponse {
+        try withPortRetry { try withTokenRetry { token in
+            let payload = try JSONSerialization.data(withJSONObject: ["query": query, "limit": limit])
+            let request = try makeRequest(path: "/api/voice-polish/prompts-chat/search", method: "POST", token: token,
+                headers: ["content-type": "application/json"], body: payload, timeout: 12)
+            let (data, response) = try performSync(request, timeout: 12)
+            guard response.statusCode == 200 else { throw httpError(response, data) }
+            return try JSONDecoder().decode(PromptsChatSearchResponse.self, from: data)
+        } }
+    }
+
+    func getPromptChatSync(id: String) throws -> PromptsChatDetail {
+        try withPortRetry { try withTokenRetry { token in
+            let payload = try JSONSerialization.data(withJSONObject: ["id": id])
+            let request = try makeRequest(path: "/api/voice-polish/prompts-chat/get", method: "POST", token: token,
+                headers: ["content-type": "application/json"], body: payload, timeout: 12)
+            let (data, response) = try performSync(request, timeout: 12)
+            guard response.statusCode == 200 else { throw httpError(response, data) }
+            return try JSONDecoder().decode(PromptsChatDetail.self, from: data)
+        } }
+    }
+
+    func importPromptChatSkillSync(_ detail: PromptsChatDetail) throws {
+        try withPortRetry { try withTokenRetry { token in
+            let payload = try JSONSerialization.data(withJSONObject: [
+                "id": detail.id,
+                "slug": detail.slug,
+                "title": detail.title,
+                "description": detail.description,
+                "content": detail.content,
+                "link": detail.link,
+            ])
+            let request = try makeRequest(path: "/api/voice-polish/prompts-chat/import-skill", method: "POST", token: token,
+                headers: ["content-type": "application/json"], body: payload, timeout: 15)
+            let (data, response) = try performSync(request, timeout: 15)
+            guard response.statusCode == 200 else { throw httpError(response, data) }
+        } }
+    }
+
+    func registerPromptsChatMcpSync() throws {
+        try withPortRetry { try withTokenRetry { token in
+            let payload = Data("{}".utf8)
+            let request = try makeRequest(path: "/api/voice-polish/prompts-chat/register-mcp", method: "POST", token: token,
+                headers: ["content-type": "application/json"], body: payload, timeout: 15)
+            let (data, response) = try performSync(request, timeout: 15)
+            guard response.statusCode == 200 else { throw httpError(response, data) }
         } }
     }
 

@@ -3,22 +3,22 @@ TypeLeast：按一下，说话。再按一下，文字写到光标处。
 ## 本次更新 / What is new
 
 <!-- typeleast-update:zh -->
-- 语音胶囊末尾推荐强度改为按各家 AI 工具原生档位直接显示（去掉 `Effort` 前缀），如 ChatGPT/Codex（`Ultra Fast / Low / Medium / High / Extra High / Ultra`）、Claude Code（`Low / Default / High / Xhigh / Max`）、Antigravity/Gemini（`Minimal / Low / Medium / High / Extra High`）、OpenCode（`Minimal / Low / Medium / High / Xhigh / Max`）及 Cursor（`Low / Default / High / Extra High / Max`）。
-- 移除胶囊左侧闪电图标，改为纯文字居中排布，并将有衬线字体调小至 12pt，更克制耐看。
+- 升级 Harness EQ 嗅探与原地更新：再次扫描可自动发现已被用户修改的既有 Skill 与 MCP（列表标记「可更新」），确认后原地更新内容与配置、不产生重复条目，并保留原有分类与命名。
+- 扩展跨 Agent 嗅探范围：新增自动发现 **Antigravity**、**Cursor**、**Windsurf**、**Gemini CLI**、**Zed** 与 **DeepSeek Harness** 中的新 Skill 与 MCP 配置并一键纳入 Harness EQ。
 <!-- /typeleast-update -->
 
 <!-- typeleast-update:en -->
-- Mapped ending capsule effort recommendations directly to each AI tool's native tier names without the "Effort" prefix (e.g. `Default`, `Minimal`, `Low`, `Medium`, `High`, `Xhigh`, `Extra High`, `Max`, `Ultra`, `Ultra Fast`).
-- Removed the lightning icon in the ending effort capsule and refined the centered serif label to a slightly smaller 12pt size.
+- Upgraded Harness EQ discovery & in-place updates: re-scanning now detects modified Skills and MCPs at existing paths (badged as updatable) and refreshes them in-place without duplicates while preserving categories and names.
+- Expanded cross-agent discovery to automatically detect new Skills and MCPs from Antigravity, Cursor, Windsurf, Gemini CLI, Zed, and DeepSeek Harness.
 <!-- /typeleast-update -->
 
 ## 安装 / Installation
 
-仅支持 macOS 14 及以上的 Apple 芯片 Mac。语音模型单独下载，Windows 与 Intel 版不再更新。
+此版本支持 macOS 14 及以上的 Apple 芯片 Mac，语音模型单独下载。Windows 11 x64 独立发布。[Windows 下载](https://github.com/FlaxXTT/Typeleast/releases/tag/windows-v2.1.31)
 
 本版继续使用固定自签发布证书，尚无 Apple 公证。若仍在使用 2.1.6 或更早的签名身份，请直接下载安装，建立固定发布签名基线。
 
-Requires macOS 14 or later on Apple silicon. Speech models are downloaded separately. Windows and Intel releases remain at their previous versions.
+This release requires macOS 14 or later on Apple silicon. Speech models are downloaded separately. Windows 11 x64 has its own release. [Windows download](https://github.com/FlaxXTT/Typeleast/releases/tag/windows-v2.1.31)
 
 This release retains the persistent self-signed publisher certificate and is not notarized by Apple. If you still use the signing identity from 2.1.6 or earlier, install directly to establish the publisher-signed baseline.
 

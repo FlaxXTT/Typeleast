@@ -87,7 +87,12 @@ mkdir -p "$APP/Contents/Resources/service"
 cp -R "$SERVICE_SRC/bin" "$SERVICE_SRC/lib" "$SERVICE_SRC/package.json" "$SERVICE_SRC/node_modules" \
   "$APP/Contents/Resources/service/"
 rm -rf "$APP/Contents/Resources/service/node_modules/sherpa-onnx-node" \
-  "$APP/Contents/Resources/service/node_modules/"sherpa-onnx-darwin-*
+  "$APP/Contents/Resources/service/node_modules/"sherpa-onnx-darwin-* \
+  "$APP/Contents/Resources/service/node_modules/opencc-js/dist/umd" \
+  "$APP/Contents/Resources/service/node_modules/opencc-js/dist/esm-lib" \
+  "$APP/Contents/Resources/service/node_modules/opencc-js/dist/esm/full.js" \
+  "$APP/Contents/Resources/service/node_modules/opencc-js/dist/esm/t2cn.js" \
+  "$APP/Contents/Resources/service/node_modules/yaml/browser"
 # MLX is the Mac speech engine. Ship the worker and its matching shaders
 # together; a missing worker is a build failure rather than a silent fallback.
 MLX_OUT="$BUILD_DIR/mlx/mlx-asr"

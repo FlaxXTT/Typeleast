@@ -55,10 +55,6 @@ APP="$WORK/TypeLeast.app"
 ditto "$APP_SRC" "$APP"
 RES="$APP/Contents/Resources"
 
-# The shared service retains the Windows adapter in source, but Mac packages do
-# not ship its ONNX runtime. The Mac catalog must expose only MLX models.
-rm -rf "$RES/service/node_modules/sherpa-onnx-node" "$RES/service/node_modules/"sherpa-onnx-darwin-*
-
 # Node.js, verified against nodejs.org's published SHA-256 list.
 mkdir -p "$RES/node/bin"
 if [ -n "${TYPELEAST_NODE_BINARY:-}" ]; then

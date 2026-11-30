@@ -2,6 +2,20 @@
 
 每个版本的安装包都在 [Releases](https://github.com/FlaxXTT/Typeleast/releases) 页面。
 
+## 2.1.34（2026-11-29）
+
+- 升级 Harness EQ 嗅探与同步能力：再次扫描时可自动识别同路径下已被用户修改的 Skill 与 MCP（在扫描列表中标记「可更新」），确认后原地热更新内容与配置，不产生重复条目，并完整保留原有分类、命名和忽略状态。
+- 扩大跨 Agent 嗅探覆盖：新增对 **Antigravity**（`~/.gemini/antigravity/skills`、`plugins`、`mcp_config.json`）、**Cursor**（`~/.cursor/skills`）、**Windsurf**（`~/.codeium/windsurf/skills`、`mcp_config.json`）、**Gemini CLI**（`~/.gemini/skills`、`settings.json`）、**Zed**（`~/.config/zed/skills`、`settings.json`）及 **DeepSeek Harness** MCP 的自动嗅探与导入。
+
+## 2.1.33（2026-11-29）
+
+- 新增内生 `prompts.chat` MCP 提示词库（侧边栏 **Prompts** 页）：免 Key 直连 `https://prompts.chat/api/mcp`，支持中英文关键词实时搜索、完整内容预览、一键复制、一键导入为本地 Skill（离线进入 `Fn + 空格` Harness EQ 转盘），以及一键将 `prompts_chat` MCP 注册进 Harness EQ 库分配给各 Agent。
+- 安装包瘦身与性能精简：打包时裁减未使用的 `opencc-js` 与 `yaml` 多套发行文件（节省约 5.3 MiB），收口重复的 ONNX 剔除规则；移除失效的 `classifyCleanup()` 与 `independent` 整理分支；拆分服务健康检查与语音模型目录扫描，下载期间每秒仅轮询轻量 `/health`。
+
+## 2.1.32（2026-11-29）
+
+- 整理提示词 6 项泛化修复：移除与 AI Agent 场景冲突的 Markdown 例外条款；排除日语假名及英文主导混排误走中文提示词；解除结构化重组的办公/工程领域限定；增加情感与日常长聊天防过度公文化护栏；豁免版本号/型号/百分比/日期内部拆空格；将动态 `User background` 后置以完整保留云端前缀缓存命中。
+
 ## 2.1.31（2026-11-29）
 
 - 语音胶囊末尾 Effort 提示改为按各家 AI 工具原生档位精准映射并去掉 `Effort` 前缀（例如 ChatGPT/Codex 用 `Ultra Fast / Low / Medium / High / Extra High / Ultra`，Claude Code 用 `Low / Default / High / Xhigh / Max`，Antigravity/Gemini 用 `Minimal / Low / Medium / High / Extra High`，OpenCode 用 `Minimal / Low / Medium / High / Xhigh / Max`，Cursor 等编辑器用 `Low / Default / High / Extra High / Max`）。

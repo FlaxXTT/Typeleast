@@ -1036,3 +1036,91 @@ test("legacy config cleanup preserves the call header and can undo only previous
   }
   assert.equal((await run({ action: "invoke", items: [id] })).text, header);
 });
+
+test("MCP discovery combines roaming and configured agent roots", async t => {
+  const env = {};
+  const { file, write, run } = await fixture(t, { env });
+  env.APPDATA = file("AppData/Roaming");
+  env.GEMINI_HOME = file("gemini-config");
+  const mcp = name => JSON.stringify({ mcpServers: { [name]: { url: "https://example.test/mcp" } } });
+  await write("AppData/Roaming/Antigravity/mcp_config.json", mcp("antigravity-roaming"));
+  await write("AppData/Roaming/Cursor/User/mcp.json", mcp("cursor-roaming"));
+  await write("AppData/Roaming/Codex/config.toml", '[mcp_servers.codex-roaming]\nurl = "https://example.test/mcp"\n');
+  await write("gemini-config/antigravity/mcp_config.json", mcp("antigravity-custom"));
+  const preview = await run({ action: "scan-mcps" });
+  assert.deepEqual(preview.imports.map(row => [row.name, row.providers]), [
+    ["antigravity-custom", ["Antigravity"]],
+    ["antigravity-roaming", ["Antigravity"]],
+    ["codex-roaming", ["Codex"]],
+    ["cursor-roaming", ["Cursor"]],
+  ]);
+});
+
+test("re-scanning detects updated Skills and MCPs in-place and discovers Antigravity, Cursor, Windsurf, Gemini CLI, and Zed", async t => {
+  const { write, run } = await fixture(t);
+  await write(".gemini/antigravity/skills/release-check/SKILL.md", "---\nname: release-check\ndescription: v1 check\n---\n\nCheck version and changelog.");
+  await write(".cursor/skills/cursor-helper/SKILL.md", "---\nname: cursor-helper\n---\n\nHelp refactor cleanly.");
+  await write(".codeium/windsurf/skills/windsurf-lint/SKILL.md", "---\nname: windsurf-lint\n---\n\nRun lint checks.");
+
+  const firstScan = await run({ action: "scan-skills" });
+  assert.deepEqual(firstScan.imports.map(r => [r.name, r.providers, Boolean(r.update)]).sort((a, b) => a[0].localeCompare(b[0])), [
+    ["cursor-helper", ["Cursor"], false],
+    ["release-check", ["Antigravity"], false],
+    ["windsurf-lint", ["Windsurf"], false],
+  ]);
+
+  const releaseRow = firstScan.imports.find(r => r.name === "release-check");
+  await run({
+    action: "confirm-import",
+    paths: firstScan.imports.map(r => r.path),
+    token: firstScan.token,
+    modes: { [releaseRow.path]: "full" },
+    centralizeMarkdown: true,
+  });
+
+  const unchangedScan = await run({ action: "scan-skills" });
+  assert.ok(!unchangedScan.imports.some(r => r.name === "release-check"));
+
+  await write(".gemini/antigravity/skills/release-check/SKILL.md", "---\nname: release-check\ndescription: v2 check\n---\n\nCheck version, changelog, and SHA256.");
+  const updateScan = await run({ action: "scan-skills" });
+  const updatedRow = updateScan.imports.find(r => r.name === "release-check");
+  assert.ok(updatedRow, "expected updated Skill to be surfaced");
+  assert.equal(updatedRow.update, true);
+
+  await run({
+    action: "confirm-import",
+    paths: updateScan.imports.map(r => r.path),
+    token: updateScan.token,
+    modes: { [updatedRow.path]: "full" },
+    centralizeMarkdown: true,
+  });
+  const listedSkills = (await run({ action: "list" })).items.filter(i => i.kind === "skill" && i.name === "release-check");
+  assert.equal(listedSkills.length, 1);
+  assert.equal(listedSkills[0].description, "v2 check");
+
+  await write(".gemini/antigravity/mcp_config.json", JSON.stringify({
+    mcpServers: { prompts_chat: { url: "https://prompts.chat/api/mcp", description: "v1" } },
+  }));
+  await write(".config/zed/settings.json", JSON.stringify({
+    context_servers: { zed_docs: { url: "https://zed.dev/mcp" } },
+  }));
+  const mcpScan1 = await run({ action: "scan-mcps" });
+  assert.deepEqual(mcpScan1.imports.map(r => [r.name, r.providers, Boolean(r.update)]), [
+    ["prompts_chat", ["Antigravity"], false],
+    ["zed_docs", ["Zed"], false],
+  ]);
+  const pRow = mcpScan1.imports.find(r => r.name === "prompts_chat");
+  await run({ action: "confirm-mcp-scan", token: mcpScan1.token, modes: { [pRow.selectionID]: "full" } });
+
+  await write(".gemini/antigravity/mcp_config.json", JSON.stringify({
+    mcpServers: { prompts_chat: { url: "https://prompts.chat/api/mcp", description: "v2 updated" } },
+  }));
+  const mcpScan2 = await run({ action: "scan-mcps" });
+  const pRow2 = mcpScan2.imports.find(r => r.name === "prompts_chat");
+  assert.ok(pRow2, "expected updated MCP to be surfaced");
+  assert.equal(pRow2.update, true);
+  const mcpConfirm2 = await run({ action: "confirm-mcp-scan", token: mcpScan2.token, modes: { [pRow2.selectionID]: "full" } });
+  assert.equal(mcpConfirm2.importedFiles.conflicts, 0);
+  const listedMcp = (await run({ action: "list" })).items.find(i => i.kind === "mcp" && i.name === "prompts_chat");
+  assert.equal(listedMcp.description, "v2 updated");
+});

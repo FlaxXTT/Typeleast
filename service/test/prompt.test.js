@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { CLEANUP_PROMPT, briefCleanupSystemPrompt, cleanupSystemPrompt, minimalCleanupSystemPrompt, PROFILE_LIMIT } from "../lib/prompts/cleanup.js";
+import { CLEANUP_PROMPT, CLEANUP_ZH_PROMPT, briefCleanupSystemPrompt, cleanupSystemPrompt, isChineseDominant, minimalCleanupSystemPrompt, PROFILE_LIMIT } from "../lib/prompts/cleanup.js";
 import { directTranslatePrompt, TRANSLATE_PROMPT, translateBatches, translateUserMessage } from "../lib/prompts/translate.js";
 import { buildUserMessage, HARNESS_ADDENDUM_MARKER, PROMPT_SOURCES, PROMPT_VERSION, systemPromptFor } from "../lib/prompt.js";
 import { PROFILE_PROMPT, profileMessage, readProfile } from "../lib/prompts/profile.js";
@@ -18,13 +18,22 @@ test("the dictation prompt is the maintainer's cleanup.md, verbatim", () => {
   assert.equal(systemPromptFor({ fieldContext: null, profile: "" }), CLEANUP_PROMPT);
 });
 
-test("the learned description closes the # Mission paragraph and is capped", () => {
+test("the learned description is appended after static rules for prefix caching and is capped", () => {
   const prompt = cleanupSystemPrompt("做 CFD 仿真的工程师");
-  const mission = prompt.slice(prompt.indexOf("# Mission"), prompt.indexOf("# Core Strategies"));
-  assert.match(mission, /User background \(learned from earlier dictations\): 做 CFD 仿真的工程师\n\n$/);
-  assert.equal(prompt.replace("\nUser background (learned from earlier dictations): 做 CFD 仿真的工程师", ""), CLEANUP_PROMPT);
+  assert.ok(prompt.startsWith(CLEANUP_PROMPT));
+  assert.equal(prompt, CLEANUP_PROMPT + "\n\nUser background (learned from earlier dictations): 做 CFD 仿真的工程师");
   const long = cleanupSystemPrompt("字".repeat(PROFILE_LIMIT + 50));
-  assert.equal(long.length - CLEANUP_PROMPT.length, "\nUser background (learned from earlier dictations): ".length + PROFILE_LIMIT);
+  assert.equal(long.length - CLEANUP_PROMPT.length, "\n\nUser background (learned from earlier dictations): ".length + PROFILE_LIMIT);
+});
+
+test("isChineseDominant excludes Japanese kana and English-dominant mixed utterances", () => {
+  assert.equal(isChineseDominant("今天下午三点开会，把三个需求过一下。"), true);
+  assert.equal(isChineseDominant("帮我把 v2.1.31 的 API 接口文档补齐。"), true);
+  assert.equal(isChineseDominant("今日の会議は3時からです。よろしくお願いします。"), false);
+  assert.equal(isChineseDominant("We should ship the new API before Friday and test 微信 login flow."), false);
+  assert.equal(cleanupSystemPrompt("", "", { rawText: "今日の会議は3時からです。" }), CLEANUP_PROMPT);
+  assert.equal(cleanupSystemPrompt("", "", { rawText: "We should ship the new API before Friday and test 微信 login flow." }), CLEANUP_PROMPT);
+  assert.equal(cleanupSystemPrompt("", "", { rawText: "今天下午三点开会，把三个需求过一下。" }), CLEANUP_ZH_PROMPT);
 });
 
 test("custom dictation prompts also retain the question and rhetorical tone rules", () => {
@@ -42,7 +51,7 @@ test("only full cleanup asks for a complete task outline, including with a custo
     assert.match(prompt, /read the full utterance|read the whole utterance/iu);
     assert.match(prompt, /problem.*desired behavior.*constraints.*deliverables/iu);
     assert.match(prompt, /(?:omit|without) empty (?:headings|sections)/iu);
-    assert.match(prompt, /keep ordinary prose and single questions in natural paragraphs/iu);
+    assert.match(prompt, /keep ordinary prose.*in natural paragraphs/iu);
     assert.match(prompt, /analy[sz]e|analysis/iu);
     assert.match(prompt, /before acting|wait for a choice/iu);
   }
