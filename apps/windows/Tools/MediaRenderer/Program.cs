@@ -25,7 +25,8 @@ sealed class FakeKeys : ICredentialStore
 class P
 {
     static double Dpi = 192;
-    static void Save(FrameworkElement e, string path, double w, double h, bool skia = false)
+    static void Save(FrameworkElement e, string path, double w, double h, bool skia = false,
+        Action<FrameworkElement>? validate = null)
     {
         // SKElement paints only while connected to a presentation source.
         using var host = skia ? new HwndSource(new HwndSourceParameters("TypeLeast snapshot")
@@ -36,6 +37,7 @@ class P
         }) : null;
         if (host is not null) host.RootVisual = e;
         e.Measure(new Size(w, h)); e.Arrange(new Rect(new Size(w, h))); e.UpdateLayout();
+        validate?.Invoke(e);
         var bmp = new RenderTargetBitmap((int)(w * Dpi / 96), (int)(h * Dpi / 96), Dpi, Dpi, PixelFormats.Pbgra32);
         bmp.Render(e);
         if (skia)
@@ -49,6 +51,32 @@ class P
         }
         var enc = new PngBitmapEncoder(); enc.Frames.Add(BitmapFrame.Create(bmp));
         using var f = File.Create(path); enc.Save(f);
+    }
+
+    static void CheckHomeViewport(FrameworkElement layout)
+    {
+        static IEnumerable<DependencyObject> Visuals(DependencyObject root)
+        {
+            yield return root;
+            for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+                foreach (var visual in Visuals(VisualTreeHelper.GetChild(root, i))) yield return visual;
+        }
+
+        var texts = Visuals(layout).OfType<TextBlock>().ToArray();
+        foreach (var label in new[] { "Instinct", "Cadence", L10n.T("当前连续天数"), L10n.T("检查更新") })
+        {
+            var text = texts.SingleOrDefault(candidate => candidate.Text == label)
+                ?? throw new InvalidOperationException("Home did not render " + label);
+            var ancestor = VisualTreeHelper.GetParent(text);
+            while (ancestor is not null && ancestor is not ScrollContentPresenter)
+                ancestor = VisualTreeHelper.GetParent(ancestor);
+            if (ancestor is not ScrollContentPresenter viewport)
+                throw new InvalidOperationException("Home content has no scroll viewport.");
+
+            var bounds = text.TransformToAncestor(viewport).TransformBounds(new Rect(text.RenderSize));
+            if (bounds.Bottom > viewport.ActualHeight + 0.5 || bounds.Right > viewport.ActualWidth + 0.5)
+                throw new InvalidOperationException("Home clips " + label + " at the default size.");
+        }
     }
 
     static void Seed(AppHost host)
@@ -129,7 +157,8 @@ class P
             Theme.Apply(mode);
             var prefix = $"{language}-{mode}-{dpi}";
             foreach (var page in Enum.GetValues<MainWindow.Page>().Where(page => page != MainWindow.Page.Settings))
-                Save(Page(host, page), Path.Combine(dir, $"{prefix}-{page}.png"), 940, 640);
+                Save(Page(host, page), Path.Combine(dir, $"{prefix}-{page}.png"), 940, 640,
+                    validate: page == MainWindow.Page.Home ? CheckHomeViewport : null);
             foreach (var tab in Enum.GetValues<SettingsTab>())
                 Save(Page(host, MainWindow.Page.Settings, tab), Path.Combine(dir, $"{prefix}-settings-{tab}.png"), 940, 640);
 

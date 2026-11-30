@@ -312,17 +312,17 @@ internal sealed class HomePage : IPage
         var shortcutHeading = new DockPanel();
         DockPanel.SetDock(readiness, Dock.Right);
         shortcutHeading.Children.Add(readiness);
-        shortcutHeading.Children.Add(Theme.Text(L10n.T("口述"), 12, Theme.HomeLabel));
-        var shortcutCard = HomeCard(Theme.Stack(8,
+        shortcutHeading.Children.Add(Theme.Text(L10n.T("口述"), 12, Theme.HomeLabel, wrap: false));
+        var shortcutCard = HomeCard(Theme.Stack(6,
             shortcutHeading, dictationKey,
-            Theme.Text(L10n.T("翻译"), 12, Theme.HomeLabel), translationKey,
-            Theme.Text(L10n.T("调用"), 12, Theme.HomeLabel), harnessKey, tryButton, hint), Theme.HomeSidebar);
+            Theme.Text(L10n.T("翻译"), 12, Theme.HomeLabel, wrap: false), translationKey,
+            Theme.Text(L10n.T("调用"), 12, Theme.HomeLabel, wrap: false), harnessKey, tryButton, hint), Theme.HomeSidebar);
         var models = Theme.Secondary(L10n.T("管理模型"), () => window.Open(SettingsGuide.Entries[3]));
         models.Foreground = Theme.Accent;
-        var engines = HomeCard(Theme.Stack(7, Theme.Text(L10n.T("引擎"), 23, Theme.HomeInk, bold: true),
-            Theme.Text(L10n.T("语音识别"), 12, Theme.HomeLabel), speechEngine, speechState,
+        var engines = HomeCard(Theme.Stack(5, Theme.Text(L10n.T("引擎"), 23, Theme.HomeInk, bold: true),
+            Theme.Text(L10n.T("语音识别"), 12, Theme.HomeLabel, wrap: false), speechEngine, speechState,
             new Border { Height = 1, Background = Theme.Line, Margin = new Thickness(0, 2, 0, 2) },
-            Theme.Text(L10n.T("整理"), 12, Theme.HomeLabel), cleanupEngine, cleanupModel, models), Theme.HomeTileSurface());
+            Theme.Text(L10n.T("整理"), 12, Theme.HomeLabel, wrap: false), cleanupEngine, cleanupModel, models), Theme.HomeTileSurface());
         setupButton = Theme.Secondary(L10n.T("完成设置"), () => setupPopup.IsOpen = !setupPopup.IsOpen);
         setupButton.Foreground = Theme.Accent;
         setupPopup.PlacementTarget = setupButton;
@@ -334,7 +334,7 @@ internal sealed class HomePage : IPage
         var update = Theme.Secondary(L10n.T("检查更新"), async () => host.SetHint(await host.Updates.Check()));
         update.Foreground = Theme.Accent;
         var version = HomeCard(Theme.Row(6, Theme.Text(L10n.T("版本 {0}", "v" + Updater.CurrentVersion), 12, Theme.HomeLabel), update), Theme.HomeTileSurface());
-        var controls = Theme.Stack(9, share, shortcutCard, engines, setupButton, version);
+        var controls = Theme.Stack(8, share, shortcutCard, engines, setupButton, version);
         Grid.SetColumn(controls, 2);
         root.Children.Add(controls);
     }
@@ -413,7 +413,7 @@ internal sealed class HomePage : IPage
 
     private static Border HomeCard(UIElement child, Brush background)
     {
-        var card = Theme.Card(child, 14);
+        var card = Theme.Card(child, 12);
         card.CornerRadius = new CornerRadius(Theme.HomeCardRadius);
         card.Background = background;
         card.Margin = new Thickness(0);

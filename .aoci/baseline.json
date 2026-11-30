@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-11-18T17:19:15Z",
-  "updated_at": "2026-11-30T07:34:26Z",
+  "updated_at": "2026-11-30T07:44:03Z",
   "files": {
     ".gitattributes": {
       "role": "index",
@@ -83,9 +83,9 @@
     },
     "aoci.code.txt": {
       "role": "index",
-      "sha256": "bbcdbf58253587b540f92f44f9ec7a8e8a82a815878f423f21573aea978df419",
-      "size": 128446,
-      "normalized_sha256": "bbcdbf58253587b540f92f44f9ec7a8e8a82a815878f423f21573aea978df419"
+      "sha256": "17d7c7aba213876f491ef0ffcae3c7f4229c79e708f8de57beb1f88353cc62f3",
+      "size": 128492,
+      "normalized_sha256": "17d7c7aba213876f491ef0ffcae3c7f4229c79e708f8de57beb1f88353cc62f3"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -1046,9 +1046,9 @@
     },
     "apps/windows/Tools/MediaRenderer/Program.cs": {
       "role": "index",
-      "sha256": "579bbff8bffa14a69c1f76238a219653dfff3c73c62bded3e6632f93e102a2cf",
-      "size": 18280,
-      "normalized_sha256": "579bbff8bffa14a69c1f76238a219653dfff3c73c62bded3e6632f93e102a2cf"
+      "sha256": "0a935fff701369f2953ebaecd511386e0af1acb264a4810ca972b0b380459327",
+      "size": 19885,
+      "normalized_sha256": "0a935fff701369f2953ebaecd511386e0af1acb264a4810ca972b0b380459327"
     },
     "apps/windows/Tools/MediaRenderer/TypeLeast.MediaRenderer.csproj": {
       "role": "index",
@@ -1551,9 +1551,9 @@
     },
     "apps/windows/TypeLeast/Ui/ActivityView.cs": {
       "role": "index",
-      "sha256": "867c873faa72e0f3157e4925ada18fbd40bad152eae906d32b0e5e647c1ccc91",
-      "size": 10447,
-      "normalized_sha256": "867c873faa72e0f3157e4925ada18fbd40bad152eae906d32b0e5e647c1ccc91"
+      "sha256": "a27b5f719f63c53cc316a8236da19d2d9d139e9a1b68356588899593b17f992b",
+      "size": 10536,
+      "normalized_sha256": "a27b5f719f63c53cc316a8236da19d2d9d139e9a1b68356588899593b17f992b"
     },
     "apps/windows/TypeLeast/Ui/AgentToolLibraryPage.cs": {
       "role": "index",
@@ -1617,9 +1617,9 @@
     },
     "apps/windows/TypeLeast/Ui/MainWindow.cs": {
       "role": "index",
-      "sha256": "395d910fa66d60c8bb55fc694f1310d731797ecf5ec6741da675541e42c62938",
-      "size": 23588,
-      "normalized_sha256": "395d910fa66d60c8bb55fc694f1310d731797ecf5ec6741da675541e42c62938"
+      "sha256": "dc61c889a965258d3a7393e2aa17aa81728703a537cef3d06c1d74f2981af445",
+      "size": 23653,
+      "normalized_sha256": "dc61c889a965258d3a7393e2aa17aa81728703a537cef3d06c1d74f2981af445"
     },
     "apps/windows/TypeLeast/Ui/MeetingPage.cs": {
       "role": "index",

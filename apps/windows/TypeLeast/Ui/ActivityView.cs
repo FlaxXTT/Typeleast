@@ -15,7 +15,7 @@ namespace TypeLeast.Ui;
 /// </summary>
 internal static class ActivityView
 {
-    private const double Cell = 18;
+    private const double Cell = 16;
     private const double Gap = 6;
     private const double DayColumn = 22;
     public const string Site = "https://typeleast.promptking.workers.dev";
@@ -110,9 +110,9 @@ internal static class ActivityView
         var figures = new System.Windows.Controls.Primitives.UniformGrid { Columns = 3 };
         foreach (var (value, label) in new[] { (log.ActiveDays, L10n.T("活跃天数")), (current, L10n.T("当前连续天数")), (longest, L10n.T("最长连续天数")) })
         {
-            var line = Theme.Row(4, new TextBlock { Text = value.ToString(CultureInfo.InvariantCulture), FontSize = 30, FontWeight = FontWeights.Bold, Foreground = Theme.HomeInk, FontFamily = Theme.Font },
-                new TextBlock { Text = L10n.T("天"), FontSize = 13, FontWeight = FontWeights.SemiBold, Foreground = Theme.HomeInk, FontFamily = Theme.Font, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 6) });
-            figures.Children.Add(Theme.Stack(6, line, Theme.Text(label, 13, Theme.Grey)));
+            var line = Theme.Row(3, Theme.Text(value.ToString(CultureInfo.InvariantCulture), 18, Theme.HomeInk, bold: true, wrap: false),
+                new TextBlock { Text = L10n.T("天"), FontSize = 11, Foreground = Theme.HomeLabel, FontFamily = Theme.Font, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 2) });
+            figures.Children.Add(Theme.Stack(2, line, Theme.Text(label, 11, Theme.HomeLabel)));
         }
         var content = new ContentControl { HorizontalContentAlignment = HorizontalAlignment.Stretch };
         var weeks = 0;
@@ -123,12 +123,19 @@ internal static class ActivityView
         };
         content.Content = Grid(log, today, 20);
         var legend = Theme.Row(6, Theme.Text(L10n.T("更少"), 12, Theme.Grey, wrap: false));
-        for (var level = 1; level < 5; level++) legend.Children.Add(Square(level));
-        legend.Children.Add(Theme.Text(L10n.T("更多"), 12, Theme.Grey, wrap: false));
+        for (var level = 1; level < 5; level++)
+        {
+            var key = Square(level);
+            key.Margin = new Thickness(3, 0, 0, 0);
+            legend.Children.Add(key);
+        }
+        var more = Theme.Text(L10n.T("更多"), 12, Theme.Grey, wrap: false);
+        more.Margin = new Thickness(6, 0, 0, 0);
+        legend.Children.Add(more);
         var title = Theme.Text("Cadence", 25, Theme.HomeInk);
         title.FontFamily = Theme.SerifFont;
-        return new Border { Background = Theme.HomeTileSurface(), BorderThickness = new Thickness(1), BorderBrush = Theme.HomeMetricBorder, CornerRadius = new CornerRadius(Theme.HomeCardRadius), Padding = new Thickness(13),
-            Child = Theme.Stack(9, title, content, legend, figures) };
+        return new Border { Background = Theme.HomeTileSurface(), BorderThickness = new Thickness(1), BorderBrush = Theme.HomeMetricBorder, CornerRadius = new CornerRadius(Theme.HomeCardRadius), Padding = new Thickness(10),
+            Child = Theme.Stack(7, title, content, legend, figures) };
     }
 
     private static UIElement Grid(ActivityLog log, DateTime today, int weeks)

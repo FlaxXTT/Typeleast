@@ -203,7 +203,7 @@ package-asr-runtimes.ps1[OV8M]: F:打包CUDA、AMD DirectML和Intel OpenVINO的W
 test-windows-package.ps1[TQ6T]: F:在Windows CI检查便携内容、按用户安装启动、离线听写、双轨会议和卸载 | R:code:apps/windows/package.ps1,code:.github/workflows/release-windows.yml,code:service/lib/http.js | A:Artifacts、已校验WAV、CPU运行时目录 | S:通过已安装实例的回环服务验证规范样音；双轨使用固定夹具，未模拟真实双设备采集。
 
 ===/<repository>/apps/windows/Tools/MediaRenderer/===
-Program.cs[XU5M]: F:用虚构数据离屏渲染Windows Hub、设置和六阶段胶囊并检查原生浮层样式 | R:code:apps/windows/Tools/MediaRenderer/TypeLeast.MediaRenderer.csproj,code:apps/windows/TypeLeast/Ui/RecordingBar.cs,code:.github/workflows/release-windows.yml | A:parity、update-only、Win32扩展样式、96/144/192 DPI | S:假凭据和独立状态，不启动真实服务。Skia场景挂载隐藏窗口并检查扫描线非单色，输出DPI和模拟帧时钟不等同桌面表现。
+Program.cs[XU5M]: F:用隔离夹具渲染Windows Hub、设置及六阶段胶囊，校验视口和非激活样式 | R:code:apps/windows/Tools/MediaRenderer/TypeLeast.MediaRenderer.csproj,code:apps/windows/TypeLeast/Ui/MainWindow.cs,code:apps/windows/TypeLeast/Ui/RecordingBar.cs,code:.github/workflows/release-windows.yml | A:parity、update-only、Win32扩展样式、96/144/192 DPI | S:虚构凭据且不启动服务。默认首页视口包含Cadence及更新入口；隐藏宿主的Skia帧须检出实际绘制，合成时钟不代表桌面帧率。
 TypeLeast.MediaRenderer.csproj[FV3T]: F:配置引用真实应用的.NET 8 Windows 11 WPF和WinForms渲染工具 | R:code:apps/windows/Tools/MediaRenderer/Program.cs,code:apps/windows/TypeLeast/TypeLeast.csproj | A:net8.0-windows10.0.22000.0、EnableWindowsTargeting | S:-
 compose.py[XV3T]: F:为Windows截屏加圆角边框并合成声纹GIF | R:code:apps/windows/Tools/MediaRenderer/make-media.sh | A:渲染目录与输出目录参数 | S:-
 make-media.sh[XV3T]: F:编排Windows素材的渲染和合成 | R:code:apps/windows/Tools/MediaRenderer/Program.cs,code:apps/windows/Tools/MediaRenderer/compose.py | A:WINEPREFIX和文档媒体输出 | S:-
@@ -292,7 +292,7 @@ NotoSansSC-OFL.txt[SS2T]: F:随Windows Noto Sans SC字体保存开放字体许�
 LibreCaslonText-OFL.txt[SS2T]: F:保存Windows内置Libre Caslon Text字体的版权和SIL许可 | R:code:THIRD-PARTY-NOTICES.md | A:SIL OFL 1.1 | S:-
 
 ===/<repository>/apps/windows/TypeLeast/Ui/===
-ActivityView.cs[DU6S]: F:渲染Windows首页Instinct指标、Cadence热力图和分享入口 | R:code:apps/windows/TypeLeast.Core/ActivityLog.cs,code:apps/windows/TypeLeast/Ui/MainWindow.cs,code:apps/windows/TypeLeast/Ui/Theme.cs | A:ActivityView.Insights、ShareButton | S:统计值与单位用容器等比缩小，Cadence根据可用宽度重算周数并保留逐日悬停详情。
+ActivityView.cs[DU6S]: F:渲染Windows首页Instinct数据、Cadence日历与分享入口 | R:code:apps/windows/TypeLeast.Core/ActivityLog.cs,code:apps/windows/TypeLeast/Ui/MainWindow.cs,code:apps/windows/TypeLeast/Ui/Theme.cs | A:ActivityView.Insights、ShareButton | S:统计值和单位等比缩小，Cadence依据宽度重算周数，并在日期方格保留逐日悬停详情。
 BetaPanel.cs[DU5S]: F:在Windows置顶浮层显示澄清问题、跳过和继续入口 | R:code:apps/windows/TypeLeast/BetaController.cs | A:ShowQuestions、SetBusy、Resume | S:非激活窗口保留原听写焦点
 Controls.cs[CU3T]: F:共享历史保留周期的设置选择控件 | R:code:apps/windows/TypeLeast.Core/AppSettings.cs | A:Controls.Retention | S:-
 DataPages.cs[DU5S]: F:按本地历史修订呈现Windows历史列表、详情、重试及锁定反馈 | R:code:apps/windows/TypeLeast.Core/LocalHistory.cs,code:apps/windows/TypeLeast/Ui/MainWindow.cs,code:apps/windows/TypeLeast/AppHost.cs | A:HistoryPage.Refresh、View | S:重试按当前录音可用性门控；正文允许选择复制。
@@ -300,7 +300,7 @@ Guide.cs[DU3T]: F:呈现Windows设置导航和模型镜像指引 | R:code:apps/w
 IdleBar.cs[DU6S]: F:呈现非激活的Windows收起语音胶囊和悬停快捷键提示 | R:code:apps/windows/TypeLeast/AppHost.cs,code:apps/windows/TypeLeast/Ui/RecordingBar.cs,code:apps/windows/TypeLeast/Ui/SkiaSurface.cs | A:IdleBar、IdleVoiceView、Reset | S:只在需要更新时推进动画，隐藏或释放时停钟。
 LearnedToast.cs[DU4T]: F:呈现短暂取消与词典学习反馈及撤销 | R:code:apps/windows/TypeLeast/DictationController.cs | A:LearnedToast.Show、Finish | S:置顶但不激活
 LocalSpeechModelImport.cs[DU4T]: F:收集并提交Windows本地语音模型导入参数 | R:code:apps/windows/TypeLeast/Ui/SpeechModelsPanel.cs,code:service/lib/local-models.js | A:LocalSpeechModelImport | S:-
-MainWindow.cs[AU7L]: F:组装Windows主窗导航、主题、隐私及各功能页，并呈现双栏首页 | R:code:apps/windows/TypeLeast/AppHost.cs,code:apps/windows/TypeLeast/Ui/ActivityView.cs,code:apps/windows/TypeLeast/Ui/HubMotion.cs,code:apps/windows/TypeLeast/Ui/MeetingPage.cs,code:apps/windows/TypeLeast/Ui/SettingsPage.cs | A:MainWindow、ShowPage、ApplyAppearance、RefreshPrivacy、HomePage、MeetingBusy | S:首页统计与快捷键、引擎并列，未完成配置收在可关闭的浮层。关闭隐藏主窗，隐私变化重建相关页，会议忙碌状态供应用退出和更新检查。
+MainWindow.cs[AU7L]: F:组装Windows主窗导航、主题、隐私及各功能页，并呈现双栏首页 | R:code:apps/windows/TypeLeast/AppHost.cs,code:apps/windows/TypeLeast/Ui/ActivityView.cs,code:apps/windows/TypeLeast/Ui/HubMotion.cs,code:apps/windows/TypeLeast/Ui/MeetingPage.cs,code:apps/windows/TypeLeast/Ui/SettingsPage.cs | A:MainWindow、ShowPage、ApplyAppearance、RefreshPrivacy、HomePage、MeetingBusy | S:首页统计与快捷键、引擎并列，待办配置收在浮层，试用打开记事本。关闭隐藏主窗；隐私变化重建相关页，会议状态供退出和更新复核。
 MicrophoneTestPanel.cs[DU4T]: F:显示Windows设置的麦克风预览与测试交互 | R:code:apps/windows/TypeLeast/DictationController.cs | A:MicrophoneTestPanel.Show | S:-
 ModePicker.cs[DU3T]: F:在侧栏提供独立提示词助手入口 | R:code:apps/windows/TypeLeast/AppHost.cs | A:ModePicker.Sidebar | S:-
 Onboarding.cs[DU6S]: F:呈现Windows首次设置、四类演示与麦克风实测练习并转发快捷键 | R:code:apps/windows/TypeLeast/OnboardingPracticeController.cs,code:apps/windows/TypeLeast/Ui/OnboardingDemoPanel.cs,code:apps/windows/TypeLeast/Ui/SpeechModelsPanel.cs,code:apps/windows/TypeLeast/AppHost.cs | A:Onboarding、HandleShortcut、DemoShortcut、CancelPractice | S:只有当前引导步骤接收对应演示或练习快捷键；状态刷新不打断整理模型表单。
