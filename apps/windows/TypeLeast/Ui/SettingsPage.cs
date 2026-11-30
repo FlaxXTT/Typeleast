@@ -29,7 +29,7 @@ internal sealed class SettingsPage : IPage
     private readonly TextBox model = Theme.Input("", 200);
     private readonly ComboBox modelList = Theme.Choice(160);
     private readonly StackPanel thinkingControls = new();
-    private readonly TextBlock thinkingStatus = Theme.Text("", 12, Theme.Grey);
+    private readonly TextBlock thinkingStatus = Theme.Text(L10n.T("未验证"), 12, Theme.Grey);
     private string? catalogEndpoint;
     private readonly TextBlock keyboardStatus = Theme.Text("", 12, Theme.Grey);
     private readonly TextBlock microphoneStatus = Theme.Text("", 12, Theme.Grey);

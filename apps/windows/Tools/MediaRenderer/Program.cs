@@ -81,7 +81,10 @@ class P
 
     static void CheckThinkingSettings(FrameworkElement layout)
     {
-        var combos = Visuals(layout).OfType<ComboBox>().ToArray();
+        var visuals = Visuals(layout).ToArray();
+        if (!visuals.OfType<TextBlock>().Any(text => text.Text == L10n.T("思考可开关")))
+            throw new InvalidOperationException("The model settings did not render the current thinking capability status.");
+        var combos = visuals.OfType<ComboBox>().ToArray();
         var mode = combos.Single(box => box.Items.Contains(L10n.T("开启")) && box.Items.Contains(L10n.T("关")));
         var effort = combos.Single(box => box.Items.Contains("max"));
         if (!Equals(mode.SelectedItem, L10n.T("开启")) || !Equals(effort.SelectedItem, "max") ||
