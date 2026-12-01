@@ -230,36 +230,8 @@ struct SettingsPage: View {
         SettingsSection(title: L10n.text("整理选项")) {
             ToggleRow(title: L10n.text("听写后用 AI 整理"), detail: nil,
                       isOn: model.setting(\.dictationCleanupEnabled))
-            if model.settings.dictationCleanupEnabled { shortDictationSettings }
             ToggleRow(title: L10n.text("参考光标附近的文字"), detail: nil,
                       isOn: model.setting(\.readFieldContext))
-        }
-    }
-
-    @ViewBuilder private var shortDictationSettings: some View {
-        let settings = model.settings
-        SettingRow(title: L10n.text("简要整理模型"), detail: nil) {
-            Picker("", selection: model.setting(\.shortDictationMode)) {
-                ForEach(ShortDictationMode.allCases, id: \.self) { mode in
-                    Text(mode.label).tag(mode)
-                }
-            }
-            .labelsHidden().frame(width: 180).hoverFeedback(.fixed)
-        }
-        if settings.shortDictationMode == .smallModel {
-            SettingRow(title: L10n.text("小模型服务商"), detail: L10n.text("使用在「模型」中配置的接口和 Key。")) {
-                Picker("", selection: model.setting(\.shortDictationProvider)) {
-                    ForEach(LLMPreset.all) { Text($0.name).tag($0.id) }
-                }
-                .labelsHidden().frame(width: 180).hoverFeedback(.fixed)
-            }
-            if settings.shortDictationProvider != AppleIntelligence.presetID {
-            SettingRow(title: L10n.text("小模型 ID"), detail: nil) {
-                TextField(L10n.text("模型 ID"), text: model.setting(\.shortDictationModel))
-                    .textFieldStyle(.plain).capsuleInput()
-                    .frame(width: 180)
-            }
-            }
         }
     }
 
@@ -284,11 +256,7 @@ struct SettingsPage: View {
                 }
             }
             SettingsSection {
-                PromptFileRow(kind: .minimalCleanup, title: L10n.text("识别纠错提示词"), detail: nil)
-                Divider()
-                PromptFileRow(kind: .briefCleanup, title: L10n.text("简要整理提示词"), detail: nil)
-                Divider()
-                PromptFileRow(kind: .asrEngineering, title: L10n.text("ASR Engineering 提示词"), detail: nil)
+                PromptFileRow(kind: .asrEngineering, title: L10n.text("听写整理提示词"), detail: nil)
             }
             SettingsSection {
                 PromptFileRow(kind: .translation, title: L10n.text("翻译提示词"),
@@ -941,7 +909,7 @@ struct ModelSection: View {
                         }
                     }
                     if thinking?.mode == .toggle {
-                        ToggleRow(title: L10n.text("完整整理时开启思考"), detail: nil, isOn: model.setting(\.cleanupThinking))
+                        ToggleRow(title: L10n.text("听写整理时开启思考"), detail: nil, isOn: model.setting(\.cleanupThinking))
                     } else if !settings.llmModel.isEmpty {
                         SettingRow(title: L10n.text("思考"), detail: nil) {
                             Text(thinking?.mode.label ?? L10n.text("未验证")).foregroundColor(Theme.secondary)

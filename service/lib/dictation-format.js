@@ -26,6 +26,64 @@ export function dictationFormatInstruction(markdown) {
   return (markdown ? markdownInstruction : plainInstruction) + spokenSymbolInstruction;
 }
 
+export const numberedOutlineInstruction = "Group nonadjacent remarks by subject before writing. Keep every detail with the screen, person, topic, or task the speaker actually attached it to, even when it was mentioned late. For distinct viewpoints, requests, or steps, start each main line with 1., 2., 3. Start each separately useful supporting line with an indented (a), (b), or (c), restarting at (a) under each number. Use each label only at the start of its line. For a single continuous thought, use natural prose.";
+
+// Only require a numbered result when the speaker explicitly started an enumeration.
+const spokenOrdinal = /(?:^|[，,。.!？?！；;：:\n])[ \t]*(?:第([一二12])(?=[，,、：: \t]|点|點|项|項|条|條|个|個|件|步|方面|部分|是)|([12])[.、)）](?=[ \t]+\D)|(first|second)(?=[,:]|[ \t]+point\b))/gimu;
+const numberedLine = /^([ \t]*)([1-9]\d*)[.、)）][ \t]*(?=[^\d\s])/u;
+
+export function explicitlyEnumeratesPoints(source) {
+  let first = false;
+  let ordered = false;
+  mapOutsideLiterals(source, part => {
+    for (const [, chinese, number, english] of part.matchAll(spokenOrdinal)) {
+      const marker = (chinese || number || english).toLowerCase();
+      if (["一", "1", "first"].includes(marker)) first = true;
+      else if (first) ordered = true;
+    }
+    return part;
+  });
+  return ordered;
+}
+
+export function hasNumberedOutline(text) {
+  let first = false;
+  for (const line of text.split("\n")) {
+    const marker = line.match(numberedLine)?.[2];
+    if (marker === "1") first = true;
+    else if (marker === "2" && first) return true;
+  }
+  return false;
+}
+
+const childLine = /^([ \t]*)([•*-]|[（(][a-zA-Z][）)])[ \t]+(\S.*)$/u;
+
+export function normalizeDictationSubpoints(text, source) {
+  if (!hasNumberedOutline(text)) return text;
+  const sourceLines = new Set(source.split(/\r?\n/u).map(line => line.trim()));
+  let mainIndent;
+  let childIndent;
+  let index = 0;
+  return text.split("\n").map(line => {
+    const heading = line.match(numberedLine);
+    if (heading && (mainIndent === undefined || heading[1].length <= mainIndent)) {
+      mainIndent = heading[1].length;
+      childIndent = undefined;
+      index = 0;
+      return line.trimEnd();
+    }
+    const child = line.match(childLine);
+    if (!child || mainIndent === undefined) return line;
+    const [, indent, marker, content] = child;
+    const depth = indent.length;
+    if (depth <= mainIndent && !/^[（(]/u.test(marker)) return line;
+    childIndent ??= depth;
+    if (childIndent !== depth || index >= 26) return line;
+    const letter = String.fromCharCode(97 + index++);
+    return sourceLines.has(line.trim()) ? line : " ".repeat(mainIndent + 3) + "(" + letter + ") " + content.trimEnd();
+  }).join("\n");
+}
+
 const fenced = /^[ \t]*(?:\x60{3,}|~{3,})[^\r\n]*\r?\n([\s\S]*?)^[ \t]*(?:\x60{3,}|~{3,})[ \t]*(?=\r?$)/gmu;
 const inline = /(?<!\\)\x60+([^\x60\n]+?)\x60+|\[([^\]\n]+)\]\(((?:[^()\s]|\([^()\s]*\))+)\)|https?:\/\/[^\s<>]+/gu;
 const emphasis = /(?<![\\*])(\*{2,3})(?![\s*])([^\n*]*?\S)\1(?!\*)|(?<![A-Za-z0-9_\\*])\*(?![\s*])([^\n*]*?\S)\*(?![A-Za-z0-9_*])|(?<![A-Za-z0-9_\\])(_{1,2})(?![\s_])([^\n_]*?\S)\4(?![A-Za-z0-9_])|(?<![\\~])~~(?!\s)([^\n~]*?\S)~~(?!~)/gu;
@@ -107,6 +165,62 @@ const optionalSubject = /^(?:我们|你们|他们|她们|我|你|他|她)/u;
 const interruptedRestart = /(^|[ \t，,。])((?:我|你|他|她)?(?:想|觉得|认为|希望|需要|说)|这个|那个|就是)(?:[ \t]*[-—–]+[ \t]*\2)+/gu;
 const repeatedDiscourseWord = /(这个|那个|就是)\1+/gu;
 
+// A spoken instruction to repeat the immediately following or preceding words is
+// evidence of emphasis. Other restarts in the same dictation remain editable.
+const repetitionCue = /(?:[说說讲講念读讀写寫](?:上)?[两兩三23]遍|再[说說讲講]一次|(?:故意|刻意)重[复複]|\b(?:say|write|repeat)(?: it| that| this)? (?:twice|three times)|\b(?:on purpose|intentionally repeated)\b)/iu;
+const repeatKey = text => text.normalize("NFKC").toLowerCase().replace(/[\s\p{P}]/gu, "");
+
+function requestedRefrains(source) {
+  if (!repetitionCue.test(source)) return [];
+  const clauses = source.split(/[，,。.!！?？；;：:\n]+/u).map(text => text.trim()).filter(Boolean);
+  const refrains = [];
+  for (let start = 0; start < clauses.length;) {
+    const key = repeatKey(clauses[start]);
+    let end = start + 1;
+    while (end < clauses.length && repeatKey(clauses[end]) === key) end++;
+    if (key && end - start > 1 && (repetitionCue.test(clauses[start - 1] ?? "") || repetitionCue.test(clauses[end] ?? ""))) {
+      refrains.push({ key, count: end - start });
+    }
+    start = end;
+  }
+  return refrains;
+}
+
+const doubledWord = /(\p{Script=Han})\1|\b([a-z]+)[ \t]+\2\b/giu;
+const namesFollowingWords = /(?:歌名|[书書片剧劇]名|[标標][题題]|网名|原[话話文]|\b(?:title|lyrics?|exact (?:words?|wording|phrase)))\s*(?:就?是|叫(?:做|作)?|[为為]|is|was|reads|[：:])\s*$/iu;
+const namesPrecedingWords = /^\s*(?:[这這][两兩][个個]?字|(?:就?是|[为為])(?:我的|这首歌的|這首歌的)?(?:歌名|[书書片剧劇]名|[标標][题題]|原[话話文])|(?:is|are|was|were) (?:the |my |our )?(?:exact (?:words?|wording|phrase)|(?:chosen )?line|title|lyrics?)\b|[,，]\s*(?:请照录|請照錄|keep both\b))/iu;
+
+export function losesLiteralRepeat(source, candidate) {
+  if (source === candidate) return false;
+  const output = repeatKey(candidate);
+  // A title mentioned in the previous sentence does not turn a later stutter
+  // into its title. Bind unquoted doubles to direct naming on either side.
+  const outputQuotes = new Set();
+  mapOutsideLiterals(candidate, (part, literal = "") => {
+    if (/^[“「『"]/u.test(literal)) outputQuotes.add(repeatKey(literal));
+    return part;
+  });
+  let lost = false;
+  mapOutsideLiterals(source, (part, literal = "") => {
+    for (const match of part.matchAll(doubledWord)) {
+      if ((namesFollowingWords.test(part.slice(Math.max(0, match.index - 64), match.index))
+          || namesPrecedingWords.test(part.slice(match.index + match[0].length, match.index + match[0].length + 64)))
+          && !output.includes(repeatKey(match[0]))) lost = true;
+    }
+    if (/^[“「『"]/u.test(literal)) {
+      for (const match of literal.matchAll(doubledWord)) {
+        const word = repeatKey(match[0]);
+        if (!output.includes(word)) lost = true;
+        // A stutter outside the quotes cannot stand in for a changed quotation.
+        const shortened = literal.slice(0, match.index) + (match[1] || match[2]) + literal.slice(match.index + match[0].length);
+        if (outputQuotes.has(repeatKey(shortened)) && !outputQuotes.has(repeatKey(literal))) lost = true;
+      }
+    }
+    return part;
+  });
+  return lost || requestedRefrains(source).some(({ key, count }) => output.includes(key) && !output.includes(key.repeat(count)));
+}
+
 function repeatedClause(previous, current) {
   if (/[!?！？]/u.test(previous.end + current.end)) return false;
   const left = previous.text.trim();
@@ -116,7 +230,7 @@ function repeatedClause(previous, current) {
   return left === right || left === right + "对" || left.replace(optionalSubject, "") === right;
 }
 
-function removeNearbyRepeats(line) {
+function removeNearbyRepeats(line, refrains) {
   const speech = line.replace(interruptedRestart, "$1$2").replace(repeatedDiscourseWord, "$1");
   const parts = speech.split(clauseBreak);
   const out = [];
@@ -132,7 +246,7 @@ function removeNearbyRepeats(line) {
     // refrains. Adjacent fragments and stutters across filler remain eligible.
     const sentenceRepeat = prior === out.length - 1 && /[。.]$/u.test(out[prior]?.end ?? "")
       && out[prior]?.text.trim() === value;
-    if (prior >= 0 && !sentenceRepeat && repeatedClause(out[prior], clause)) {
+    if (prior >= 0 && !sentenceRepeat && repeatedClause(out[prior], clause) && !refrains.has(repeatKey(value))) {
       out.length = prior + 1;
       const first = out[prior];
       if (first.text.trim() === value + "对") first.text = first.text.trimEnd().slice(0, -1);
@@ -144,6 +258,7 @@ function removeNearbyRepeats(line) {
   return out.length ? out.map(({ text, end }) => text + end).join("") : line;
 }
 
-export function removeMechanicalRepeats(text) {
-  return mapOutsideLiterals(text, part => part.split("\n").map(removeNearbyRepeats).join("\n"));
+export function removeMechanicalRepeats(text, source = text) {
+  const refrains = new Set(requestedRefrains(source).map(({ key }) => key));
+  return mapOutsideLiterals(text, part => part.split("\n").map(line => removeNearbyRepeats(line, refrains)).join("\n"));
 }

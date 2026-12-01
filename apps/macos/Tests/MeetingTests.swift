@@ -186,18 +186,10 @@ private func onlineMeetingTest(importURL: URL) {
     let settings = Settings(defaults: defaults)
     checkEq("existing settings keep Doubao smoothing on", settings.doubaoSpeechSmoothing, true)
     checkEq("existing settings keep AI cleanup on", settings.dictationCleanupEnabled, true)
-    checkEq("dictation defaults to semantic routing with legacy tier compatibility", settings.shortDictationCleanup,
-            ShortDictationCleanup(maxUnits: 25, route: nil, fullAbove: 100, semanticRouting: true))
-    defaults.set("direct", forKey: "voice.shortDictationMode")
-    checkEq("legacy direct preference adopts the three tiers", settings.shortDictationMode, .mainModel)
-    settings.shortDictationMode = .smallModel
-    checkEq("optional small model uses the same tier boundaries", settings.shortDictationCleanup?.useSmallModel, true)
-    checkEq("the small model preference persists", Settings(defaults: defaults).shortDictationMode, .smallModel)
     settings.doubaoHotwords = "TypeLeast"
     checkEq("the user's Doubao hotwords persist", Settings(defaults: defaults).doubaoHotwords, "TypeLeast")
     settings.doubaoSpeechSmoothing = false
     settings.dictationCleanupEnabled = false
-    checkEq("the master cleanup switch takes priority over short routing", settings.shortDictationCleanup, nil)
     checkEq("Doubao smoothing choice persists", Settings(defaults: defaults).doubaoSpeechSmoothing, false)
     checkEq("AI cleanup choice persists", Settings(defaults: defaults).dictationCleanupEnabled, false)
     checkEq("existing installations keep on-device meeting recognition", settings.meetingASRProvider, .local)

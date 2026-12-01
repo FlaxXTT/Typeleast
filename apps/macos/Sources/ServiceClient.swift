@@ -934,7 +934,7 @@ final class ServiceClient {
     func dictateSync(wav: Data, language: String, appBundleId: String, strength: String,
                      fieldContext: Data? = nil, llm: LLMRoute? = nil, betaSession: String? = nil,
                      translateTo: String? = nil, variants: String? = nil, profile: String = "", baseline: String? = nil, translatePrompt: String? = nil, hasConfiguredBackups: Bool = false,
-                     skipCleanup: Bool = false, shortCleanup: ShortDictationCleanup? = nil,
+                     skipCleanup: Bool = false,
                      recognitionOnly: Bool = false, speechModelID: String? = nil, generationTicket: Int? = nil,
                      onProgress: ((TaskProgress) -> Void)? = nil, onCleanupStart: (() -> Void)? = nil) throws -> DictateResponse {
         let generation = generationTicket ?? epoch()
@@ -942,27 +942,25 @@ final class ServiceClient {
                                             strength: strength, fieldContext: fieldContext,
                                             llm: llm, betaSession: betaSession,
                                             translateTo: translateTo, variants: variants, profile: profile, baseline: baseline, translatePrompt: translatePrompt, hasConfiguredBackups: hasConfiguredBackups,
-                                            skipCleanup: skipCleanup, shortCleanup: shortCleanup, recognitionOnly: recognitionOnly, speechModelID: speechModelID, onProgress: onProgress,
+                                            skipCleanup: skipCleanup, recognitionOnly: recognitionOnly, speechModelID: speechModelID, onProgress: onProgress,
                                             onCleanupStart: onCleanupStart, generation: generation) }
     }
 
     /// The body of /dictate: a JSON object (its length in x-voice-meta-bytes), then the WAV.
     /// `baseline`: 提示词模式's draft, the text that was selected when it started.
     static func dictateBody(wav: Data, profile: String, baseline: String? = nil, translatePrompt: String? = nil,
-                            hasConfiguredBackups: Bool = false, skipCleanup: Bool = false,
-                            shortCleanup: ShortDictationCleanup? = nil) -> (body: Data, metaBytes: Int) {
+                            hasConfiguredBackups: Bool = false, skipCleanup: Bool = false) -> (body: Data, metaBytes: Int) {
         var meta: [String: Any] = [:]
         if !profile.isEmpty { meta["profile"] = profile }
         if let baseline, !baseline.isEmpty { meta["baseline"] = baseline }
         if let translatePrompt, !translatePrompt.isEmpty { meta["translatePrompt"] = translatePrompt }
         if hasConfiguredBackups { meta["hasConfiguredBackups"] = true }
         if skipCleanup { meta["skipCleanup"] = true }
-        if let shortCleanup { meta["shortCleanup"] = shortCleanup.requestObject }
         guard !meta.isEmpty, let json = try? JSONSerialization.data(withJSONObject: meta) else { return (wav, 0) }
         return (json + wav, json.count)
     }
 
-    func polishSync(text: String, language: String, strength: String, llm: LLMRoute?, translateTo: String?, variants: String?, profile: String = "", fieldContext: Data? = nil, betaSession: String? = nil, source: String? = nil, translatePrompt: String? = nil, baseline: String? = nil, appHint: String? = nil, generationTicket: Int? = nil, llmBackups: [LLMRoute] = [], hasConfiguredBackups: Bool = false, retryInitial: Bool = false, betaSkip: Bool = false, skipCleanup: Bool = false, shortCleanup: ShortDictationCleanup? = nil, protectedTerms: [String] = [], cancellation: ServiceRequestCancellation? = nil, onCleanupStart: (() -> Void)? = nil) throws -> DictateResponse {
+    func polishSync(text: String, language: String, strength: String, llm: LLMRoute?, translateTo: String?, variants: String?, profile: String = "", fieldContext: Data? = nil, betaSession: String? = nil, source: String? = nil, translatePrompt: String? = nil, baseline: String? = nil, appHint: String? = nil, generationTicket: Int? = nil, llmBackups: [LLMRoute] = [], hasConfiguredBackups: Bool = false, retryInitial: Bool = false, betaSkip: Bool = false, skipCleanup: Bool = false, protectedTerms: [String] = [], cancellation: ServiceRequestCancellation? = nil, onCleanupStart: (() -> Void)? = nil) throws -> DictateResponse {
         let generation = generationTicket ?? epoch()
         return try withPortRetry { try withTokenRetry { token in
             var body: [String: Any] = ["text": text, "language": language, "strength": strength, "task": translateTo == nil ? (strength == "promptbeta" ? "assistant" : "dictation") : "translation"]
@@ -974,7 +972,6 @@ final class ServiceClient {
             if retryInitial { body["retryInitial"] = true }
             if betaSkip { body["betaSkip"] = true }
             if skipCleanup { body["skipCleanup"] = true }
-            if let shortCleanup { body["shortCleanup"] = shortCleanup.requestObject }
             if !protectedTerms.isEmpty { body["protectedTerms"] = protectedTerms }
             if let fieldContext, let context = try? JSONSerialization.jsonObject(with: fieldContext) { body["fieldContext"] = context }
             if let translateTo { body["translateTo"] = translateTo }
@@ -1023,7 +1020,7 @@ final class ServiceClient {
 
     private func dictateOnce(wav: Data, language: String, appBundleId: String, strength: String,
                              fieldContext: Data?, llm: LLMRoute?, betaSession: String?,
-                             translateTo: String?, variants: String?, profile: String, baseline: String?, translatePrompt: String?, hasConfiguredBackups: Bool, skipCleanup: Bool, shortCleanup: ShortDictationCleanup?,
+                             translateTo: String?, variants: String?, profile: String, baseline: String?, translatePrompt: String?, hasConfiguredBackups: Bool, skipCleanup: Bool,
                              recognitionOnly: Bool, speechModelID: String?, onProgress: ((TaskProgress) -> Void)?, onCleanupStart: (() -> Void)?, generation: Int) throws -> DictateResponse {
         try withTokenRetry { token in
             let requestID = UUID().uuidString
@@ -1048,7 +1045,7 @@ final class ServiceClient {
             if let speechModelID, !speechModelID.isEmpty { headers["x-voice-speech-model"] = speechModelID }
             // Prompt Beta makes up to four model calls in one request.
             let timeout = strength == "promptbeta" ? max(dictateTimeout, 300) : dictateTimeout
-            let payload = ServiceClient.dictateBody(wav: wav, profile: profileFilter(profile), baseline: baseline, translatePrompt: translatePrompt, hasConfiguredBackups: hasConfiguredBackups, skipCleanup: skipCleanup, shortCleanup: shortCleanup)
+            let payload = ServiceClient.dictateBody(wav: wav, profile: profileFilter(profile), baseline: baseline, translatePrompt: translatePrompt, hasConfiguredBackups: hasConfiguredBackups, skipCleanup: skipCleanup)
             headers["x-voice-meta-bytes"] = String(payload.metaBytes)
             let req = try makeRequest(path: "/api/voice-polish/dictate", method: "POST",
                                       token: token, headers: headers, body: payload.body, timeout: timeout)
@@ -1316,31 +1313,6 @@ struct LLMRoute: Codable, Equatable {
     var reasoningEffort: String? = nil
     var thinkingMode: LLMThinkingMode? = nil
     var thinkingControl: LLMThinkingControl? = nil
-}
-
-/// A short transcript uses only this route, or goes straight to insertion when it is nil.
-struct ShortDictationCleanup: Equatable {
-    let maxUnits: Int
-    let route: LLMRoute?
-    var fullAbove: Int? = nil
-    var useSmallModel = false
-    var semanticRouting = false
-
-    var requestObject: [String: Any] {
-        var policy: [String: Any] = ["maxUnits": maxUnits]
-        if let fullAbove {
-            policy["fullAbove"] = fullAbove
-            policy["useSmallModel"] = useSmallModel
-            if semanticRouting { policy["semanticRouting"] = true }
-        }
-        if let route {
-            var fields = ["baseURL": route.baseURL, "model": route.model, "apiKey": route.apiKey]
-            fields["thinkingMode"] = route.thinkingMode?.rawValue
-            fields["thinkingControl"] = route.thinkingControl?.rawValue
-            policy["route"] = fields
-        }
-        return policy
-    }
 }
 
 /// Answer of `POST /test-llm`.

@@ -534,7 +534,6 @@ final class DictationController {
         registerEscape()
         let ordinaryDictation = translateTo == nil && strength != VoiceStrength.promptbeta.rawValue
         let skipCleanup = ordinaryDictation && !settings.dictationCleanupEnabled && recognizedText == nil
-        let shortCleanup = ordinaryDictation ? settings.shortDictationCleanup : nil
         // The field's text goes to the model's provider only when the user turned that on.
         let context = !skipCleanup && settings.readFieldContext ? field?.context.encoded() : nil
         // Read on the main thread, where Settings lives; the key comes from the Keychain.
@@ -566,7 +565,7 @@ final class DictationController {
         let selectedModel = model.speechCatalog?.activeModelId
         let speechModelID = usesOnlineASR ? nil : (selectedModel?.isEmpty == false ? selectedModel : model.speech?.modelId)
         let progressID = UUID(); self.progressID = progressID
-        let observesCleanup = ordinaryDictation && !skipCleanup && (llm != nil || shortCleanup?.route != nil)
+        let observesCleanup = ordinaryDictation && llm != nil
         let onCleanupStart = observesCleanup ? certificationObserver(generation: progressID) : nil
         let onProgress: ((TaskProgress) -> Void)? = ordinaryDictation ? nil : { [weak self] progress in
             DispatchQueue.main.async {
@@ -633,7 +632,7 @@ final class DictationController {
                         strength: strength, fieldContext: context, llm: llm, betaSession: betaSession,
                         translateTo: translateTo, variants: variants, profile: profile, baseline: baseline,
                         translatePrompt: ownPrompt, hasConfiguredBackups: canFailOver, skipCleanup: skipCleanup,
-                        shortCleanup: shortCleanup, generationTicket: ticket,
+                        generationTicket: ticket,
                         onProgress: onProgress, onCleanupStart: onCleanupStart)
                 }, effectiveLanguage)
             }
@@ -724,7 +723,7 @@ final class DictationController {
                         llm: llm, translateTo: translateTo, variants: variants, profile: profile,
                         fieldContext: context, betaSession: betaSession, translatePrompt: ownPrompt, baseline: baseline,
                         appHint: appBundleId, generationTicket: ticket, hasConfiguredBackups: canFailOver,
-                        skipCleanup: skipCleanup, shortCleanup: shortCleanup,
+                        skipCleanup: skipCleanup,
                         protectedTerms: DictationSpelling.anchors(spellingTerms, in: spoken), onCleanupStart: onCleanupStart)
                     if response.model == nil { response.model = recognized.model ?? origin }
                     if ordinaryDictation, response.qualityReview == nil, !response.noiseSuspected {

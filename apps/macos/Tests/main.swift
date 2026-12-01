@@ -609,14 +609,6 @@ do {
     checkEq("its length is in the header", state.lastRequest?.header("x-voice-meta-bytes"), String(some.metaBytes))
     let draft = ServiceClient.dictateBody(wav: wav, profile: "", baseline: "选中的提示词")
     checkEq("提示词模式's draft travels in the same JSON object", (try? JSONSerialization.jsonObject(with: draft.body.prefix(draft.metaBytes))) as? [String: String], ["baseline": "选中的提示词"])
-    let short = ShortDictationCleanup(maxUnits: 25, route: LLMRoute(baseURL: "https://example.com/v1", model: "small", apiKey: "fixture"),
-                                      fullAbove: 100, useSmallModel: true)
-    let routed = ServiceClient.dictateBody(wav: wav, profile: "", shortCleanup: short)
-    let metadata = (try? JSONSerialization.jsonObject(with: routed.body.prefix(routed.metaBytes))) as? [String: Any]
-    let routing = metadata?["shortCleanup"] as? [String: Any]
-    checkEq("audio dictation carries the short threshold in its metadata", routing?["maxUnits"] as? Int, 25)
-    checkEq("audio dictation carries the complete cleanup threshold", routing?["fullAbove"] as? Int, 100)
-    checkEq("audio dictation carries the small model's separate route", (routing?["route"] as? [String: String])?["model"], "small")
 } catch {
     check("description with dictation", false, String(describing: error))
 }
@@ -1488,6 +1480,62 @@ do {
 // MARK: 16. rich list pasting and pill sizing
 
 do {
+    // The named pasteboard requires a live macOS desktop session.
+    if ProcessInfo.processInfo.environment["TYPELEAST_TEST_PASTEBOARD"] == "1" {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let inserter = Inserter(pasteboard: board)
+        let richText = Data("{\\rtf1 previous}".utf8)
+        let saved = NSPasteboardItem()
+        saved.setString("previous copy", forType: .string)
+        saved.setData(richText, forType: .rtf)
+        board.clearContents()
+        check("fixture writes plain and rich text to an isolated pasteboard", board.writeObjects([saved]))
+
+        if let first = inserter.beginTemporaryPaste("听写\n第二行"),
+           let staged = board.pasteboardItems?.first {
+            checkEq("the regular paste action can read the staged multiline text", board.string(forType: .string), "听写\n第二行")
+            check("a second temporary paste cannot snapshot the first one", inserter.beginTemporaryPaste("second paste") == nil)
+            let republished = NSPasteboardItem()
+            for type in staged.types {
+                if let data = staged.data(forType: type) { republished.setData(data, forType: type) }
+            }
+            let originalCount = board.changeCount
+            board.clearContents()
+            check("republishing the same item changes the pasteboard count", board.writeObjects([republished]) && board.changeCount != originalCount)
+            inserter.finishTemporaryPaste(first)
+            checkEq("cleanup restores the old plain text after the counter changes", board.string(forType: .string), "previous copy")
+            checkEq("cleanup restores the original rich-text data", board.data(forType: .rtf), richText)
+        } else {
+            check("temporary multiline paste can be staged", false)
+        }
+
+        if let first = inserter.beginTemporaryPaste("same text") {
+            board.clearContents()
+            board.setString("same text", forType: .string)
+            inserter.finishTemporaryPaste(first)
+            checkEq("a fresh user copy survives cleanup even when its text matches", board.string(forType: .string), "same text")
+        } else {
+            check("temporary text can be staged before a user copy", false)
+        }
+
+        board.clearContents()
+        if let first = inserter.beginTemporaryPaste("first") {
+            inserter.finishTemporaryPaste(first)
+            check("cleanup returns an initially empty pasteboard to empty", board.pasteboardItems?.isEmpty ?? true)
+            if inserter.beginTemporaryPaste("second") != nil {
+                inserter.finishTemporaryPaste(first)
+                checkEq("a stale cleanup callback cannot clear a newer paste", board.string(forType: .string), "second")
+                inserter.finishTemporaryPaste()
+                check("quit cleanup clears the pending temporary item", board.pasteboardItems?.isEmpty ?? true)
+            } else {
+                check("a new paste can be staged after cleanup", false)
+            }
+        } else {
+            check("text can be staged with an empty pasteboard", false)
+        }
+    }
+
     checkEq("a list after text on the same line starts on a new line", Inserter.separatingList("1. 第一项\n2. 第二项", before: "他说的话"), "\n1. 第一项\n2. 第二项")
     checkEq("…and after text that could not be read", Inserter.separatingList("1、第一项", before: nil), "\n1、第一项")
     checkEq("a list at the start of a line is left alone", Inserter.separatingList("1. 第一项", before: "上一段\n"), "1. 第一项")
@@ -2336,6 +2384,10 @@ do {
         KeychainStore.stub = savedKeys
         HistorySeal.reset()
     }
+    // Existing installations may still have a separate short-dictation model saved.
+    defaults.set("smallModel", forKey: "voice.shortDictationMode")
+    defaults.set("legacy-small-model", forKey: "voice.shortDictationModel.custom")
+    defaults.set("custom", forKey: "voice.shortDictationProvider")
     let settings = Settings(defaults: defaults, promptDirectory: folder)
     settings.onlineASRProvider = .doubao
     settings.dictationCleanupEnabled = false
@@ -2448,6 +2500,9 @@ do {
         check("cleanup can be retried from the saved transcript", settled())
         checkEq("retrying cleanup updates the existing row", history.last?.id, id)
         checkEq("retrying cleanup requests only the polish endpoint", state.lastRequest?.path, "/api/voice-polish/polish")
+        let request = try JSONSerialization.jsonObject(with: state.lastRequest!.body) as! [String: Any]
+        check("short history text does not reactivate the saved small-model route", request["shortCleanup"] == nil)
+        checkEq("the saved text reaches ordinary cleanup", request["text"] as? String, "Original local transcript.")
         checkEq("retrying cleanup sends a single request", state.requestCount - before, 1)
         checkEq("cleanup retry produces the resulting text", history.last?.displayText, "Polish done.")
     }
@@ -3077,17 +3132,14 @@ do {
     let asr = PromptDocument(url: directory.appendingPathComponent(PromptKind.asrEngineering.filename))
     try asr.prepare { "Original ASR instructions\n" }
     try asr.write("保留原来的段落。\n\n保留术语。")
+    let brief = PromptDocument(url: directory.appendingPathComponent("brief-cleanup.md"))
+    let minimal = PromptDocument(url: directory.appendingPathComponent("minimal-cleanup.md"))
+    try brief.write("短段落保留语气。")
+    try minimal.write("保留短句。")
     let asrOpened = try settings.preparePrompt(.asrEngineering)
     checkEq("opening ASR preserves the path already used by the local service", asrOpened, asr.url)
     let asrText = try asr.read()
     checkEq("opening ASR keeps the existing multiline edit", asrText, "保留原来的段落。\n\n保留术语。")
-
-    let brief = PromptDocument(url: directory.appendingPathComponent("brief-cleanup.md"))
-    try brief.write("短段落保留语气。")
-    let briefOpened = try settings.preparePrompt(.briefCleanup)
-    checkEq("brief cleanup opens the document read by the local service", briefOpened, brief.url)
-    let briefText = try brief.read()
-    checkEq("reopening brief cleanup keeps the user's edit", briefText, "短段落保留语气。")
 
     try settings.restorePrompt(.translation)
     check("the restored translation document uses the built-in prompt", settings.customTranslatePrompt == nil)
@@ -3096,7 +3148,9 @@ do {
     let asrAfterRestore = try asr.read()
     checkEq("restoring translation leaves the ASR document independent", asrAfterRestore, asrText)
     let briefAfterRestore = try brief.read()
-    checkEq("restoring translation leaves the brief cleanup document independent", briefAfterRestore, briefText)
+    checkEq("the existing brief cleanup document keeps the user's edit", briefAfterRestore, "短段落保留语气。")
+    let minimalAfterRestore = try minimal.read()
+    checkEq("the existing minimal cleanup document keeps the user's edit", minimalAfterRestore, "保留短句。")
 } catch { check("external prompt documents", false, String(describing: error)) }
 
 do {

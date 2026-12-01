@@ -32,6 +32,11 @@ export function mapOutsideLiterals(text, transform) {
 
 export function normalizePunctuation(text) { return mapOutsideLiterals(text,clean); }
 
+/** Keep sentence boundaries outside code, quoted text, URLs, and other literals. */
+export function maskLiterals(text) {
+  return String(text ?? '').replace(literals, '\uFFFC');
+}
+
 export function protectLiterals(text, transform) {
  const source=String(text??'');let prefix='TYPELEAST_LITERAL_';while(source.includes(prefix))prefix+='_';
  const saved=[];const masked=source.replace(literals,value=>{const token=prefix+saved.length+'_END';saved.push([token,value]);return token;});

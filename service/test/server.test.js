@@ -97,12 +97,14 @@ test("the service listens on loopback, publishes its port, and serves the contra
         headers: { ...auth, "content-type": "audio/wav", "x-voice-meta-bytes": String(shortMeta.length) },
         body: Buffer.concat([shortMeta, wav(0.5)]) });
       assert.equal(localShort.status, 200);
-      assert.equal(localShort.json.fallback, false);
-      assert.equal(localShort.json.text, localShort.json.raw);
+      assert.equal(localShort.json.fallback, true);
+      assert.equal(localShort.json.fallbackReason, "no-api-key");
+      assert.equal(localShort.json.text, dictated.json.text);
       const cloudShort = await raw(handle.port, { method: "POST", path: "/api/voice-polish/polish",
         headers: { ...auth, "content-type": "application/json" }, body: Buffer.from(JSON.stringify({ text: "确认收到。", shortCleanup })) });
       assert.equal(cloudShort.status, 200);
-      assert.equal(cloudShort.json.fallback, false);
+      assert.equal(cloudShort.json.fallback, true);
+      assert.equal(cloudShort.json.fallbackReason, "no-api-key");
       assert.equal(cloudShort.json.text, "确认收到。");
       for (const bad of ["-1", "2"]) {
         const refused = await raw(handle.port, { method: "POST", path: "/api/voice-polish/dictate",

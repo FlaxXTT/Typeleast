@@ -4,12 +4,10 @@ import Foundation
 // Settings.swift - UserDefaults-backed configuration for TypeLeast.
 
 enum PromptKind {
-    case minimalCleanup, briefCleanup, asrEngineering, doubaoASRContext, translation, promptClarify, promptBreakdown, promptDraft
+    case asrEngineering, doubaoASRContext, translation, promptClarify, promptBreakdown, promptDraft
 
     var filename: String {
         switch self {
-        case .minimalCleanup: return "minimal-cleanup.md"
-        case .briefCleanup: return "brief-cleanup.md"
         case .asrEngineering: return "asr-engineering.md"
         case .doubaoASRContext: return "doubao-asr-context.md"
         case .translation: return "translation-prompt.md"
@@ -34,8 +32,6 @@ enum PromptKind {
         }
         return URL(fileURLWithPath: service, isDirectory: true).appendingPathComponent("lib/prompts/" + name)
     }
-
-    var isCleanup: Bool { [.minimalCleanup, .briefCleanup, .asrEngineering].contains(self) }
 
     func wasBundledDefault(_ text: String) -> Bool {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -162,17 +158,6 @@ enum VoiceStrength: String, CaseIterable {
         if value == "promptbrief" || value == "promptify" { return .concise }
         if value == "off" { return .prompt }
         return VoiceStrength(rawValue: value ?? "") ?? .prompt
-    }
-}
-
-enum ShortDictationMode: String, CaseIterable {
-    case mainModel, smallModel
-
-    var label: String {
-        switch self {
-        case .smallModel: return L10n.text("用小模型整理")
-        case .mainModel: return L10n.text("用常用模型整理")
-        }
     }
 }
 
@@ -398,29 +383,6 @@ final class Settings {
         set { d.set(newValue, forKey: "voice.dictationCleanupEnabled"); changed() }
     }
 
-    var shortDictationMode: ShortDictationMode {
-        get { ShortDictationMode(rawValue: d.string(forKey: "voice.shortDictationMode") ?? "") ?? .mainModel }
-        set { d.set(newValue.rawValue, forKey: "voice.shortDictationMode"); changed() }
-    }
-
-    var shortDictationProvider: String {
-        get { d.string(forKey: "voice.shortDictationProvider") ?? llmPresetID }
-        set { d.set(newValue, forKey: "voice.shortDictationProvider"); changed() }
-    }
-
-    var shortDictationModel: String {
-        get { d.string(forKey: "voice.shortDictationModel." + shortDictationProvider) ?? "" }
-        set { d.set(newValue, forKey: "voice.shortDictationModel." + shortDictationProvider); changed() }
-    }
-
-    var shortDictationCleanup: ShortDictationCleanup? {
-        guard dictationCleanupEnabled else { return nil }
-        let useSmallModel = shortDictationMode == .smallModel
-        let route = useSmallModel ? savedLLMRoute(presetID: shortDictationProvider, model: shortDictationModel)
-            .map { configuredCleanupRoute($0, full: false) } : nil
-        return ShortDictationCleanup(maxUnits: 25, route: route, fullAbove: 100, useSmallModel: useSmallModel, semanticRouting: true)
-    }
-
     var funASRWorkspaceID: String {
         get { d.string(forKey: "voice.funASRWorkspaceID") ?? "" }
         set { d.set(newValue, forKey: "voice.funASRWorkspaceID"); changed() }
@@ -488,7 +450,7 @@ final class Settings {
                !legacy.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return legacy }
             return try kind.defaultText()
         }
-        if kind.isCleanup, let text = try document.read(), kind.wasBundledDefault(text) {
+        if kind == .asrEngineering, let text = try document.read(), kind.wasBundledDefault(text) {
             try document.write(kind.defaultText())
         }
         if kind == .translation { d.removeObject(forKey: Self.legacyTranslatePromptKey) }

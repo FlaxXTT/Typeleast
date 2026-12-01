@@ -319,6 +319,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, MenuActionTarget, AppA
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
     func applicationWillTerminate(_ notification: Notification) {
+        Inserter.shared.finishTemporaryPaste()
         recordingHints.stop()
         HubFeedback.shared.dismissAll()
         model.meeting.cancel()

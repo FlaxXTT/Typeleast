@@ -1,10 +1,10 @@
 import AppKit
 import Carbon.HIToolbox
 
-// Direct insertion and explicit clipboard actions.
+// Temporary paste and explicit clipboard actions.
 
-struct ClipboardSnapshot {
-    var items: [[NSPasteboard.PasteboardType: Data]]
+private struct ClipboardSnapshot {
+    let items: [[(NSPasteboard.PasteboardType, Data)]]
 }
 
 enum PasteResult {
@@ -31,20 +31,21 @@ enum PasteResult {
 final class Inserter {
     static let shared = Inserter()
 
-    private var temporaryPasteChangeCount: Int?
+    private static let temporaryPasteType = NSPasteboard.PasteboardType("com.dsh.voice.temporary-paste")
+    private let pasteboard: NSPasteboard
+    private var temporaryPaste: (id: UUID, text: String, original: ClipboardSnapshot)?
+    private var selectionCopyInProgress = false
+
+    init(pasteboard: NSPasteboard = .general) {
+        self.pasteboard = pasteboard
+    }
 
     // MARK: clipboard
 
-    func snapshot() -> ClipboardSnapshot {
-        let pb = NSPasteboard.general
-        var items: [[NSPasteboard.PasteboardType: Data]] = []
-        if let pbItems = pb.pasteboardItems {
-            for it in pbItems {
-                var dict: [NSPasteboard.PasteboardType: Data] = [:]
-                for t in it.types {
-                    if let d = it.data(forType: t) { dict[t] = d }
-                }
-                items.append(dict)
+    private func snapshot() -> ClipboardSnapshot {
+        let items = (pasteboard.pasteboardItems ?? []).map { item in
+            item.types.compactMap { type in
+                item.data(forType: type).map { (type, $0) }
             }
         }
         return ClipboardSnapshot(items: items)
@@ -52,10 +53,9 @@ final class Inserter {
 
     @discardableResult
     func setString(_ text: String) -> Int {
-        let pb = NSPasteboard.general
-        pb.clearContents()
-        pb.setString(text, forType: .string)
-        return pb.changeCount
+        pasteboard.clearContents()
+        pasteboard.setString(text, forType: .string)
+        return pasteboard.changeCount
     }
 
     /// A numbered or bulleted list starts on its own line: when the cursor follows other text on
@@ -69,17 +69,16 @@ final class Inserter {
         return "\n" + text
     }
 
-    func restore(_ snap: ClipboardSnapshot) {
-        let pb = NSPasteboard.general
-        pb.clearContents()
+    private func restore(_ snap: ClipboardSnapshot) {
+        pasteboard.clearContents()
         guard !snap.items.isEmpty else { return }
         var restored: [NSPasteboardItem] = []
-        for dict in snap.items {
+        for data in snap.items {
             let item = NSPasteboardItem()
-            for (t, d) in dict { item.setData(d, forType: t) }
+            for (type, value) in data { item.setData(value, forType: type) }
             restored.append(item)
         }
-        pb.writeObjects(restored)
+        pasteboard.writeObjects(restored)
     }
 
     // MARK: paste
@@ -107,25 +106,37 @@ final class Inserter {
     func copySelection(whileFrontmost pid: pid_t? = nil, completion: @escaping (String?) -> Void) {
         let held: CGEventFlags = [.maskAlternate, .maskShift, .maskControl, .maskCommand]
         func waitForRelease(_ tries: Int) {
-            if CGEventSource.flagsState(.combinedSessionState).intersection(held).isEmpty || tries == 0 { copy() }
-            else { DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { waitForRelease(tries - 1) } }
+            let canUseClipboard = !ownsTemporaryPaste && !selectionCopyInProgress
+            if canUseClipboard && (CGEventSource.flagsState(.combinedSessionState).intersection(held).isEmpty || tries == 0) {
+                copy()
+            } else if tries > 0 {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { waitForRelease(tries - 1) }
+            } else {
+                completion(nil)
+            }
         }
         func copy() {
             if let pid, NSWorkspace.shared.frontmostApplication?.processIdentifier != pid {
                 completion(nil)
                 return
             }
-            let pb = NSPasteboard.general
             let snap = snapshot()
-            let before = pb.changeCount
+            let before = pasteboard.changeCount
             guard !Inserter.isSecureInputEnabled(), postCommand(0x08) else { completion(nil); return } // kVK_ANSI_C
+            selectionCopyInProgress = true
             func check(_ tries: Int) {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-                    if pb.changeCount != before {
-                        let text = pb.string(forType: .string)
+                    if self.pasteboard.changeCount != before {
+                        let text = self.pasteboard.string(forType: .string)
                         self.restore(snap)
+                        self.selectionCopyInProgress = false
                         completion(text)
-                    } else if tries > 0 { check(tries - 1) } else { completion(nil) }
+                    } else if tries > 0 {
+                        check(tries - 1)
+                    } else {
+                        self.selectionCopyInProgress = false
+                        completion(nil)
+                    }
                 }
             }
             check(8)
@@ -152,37 +163,48 @@ final class Inserter {
         guard Self.isAccessibilityTrusted(), CGPreflightPostEventAccess() else { return .accessibilityRequired }
         guard !text.isEmpty, canPost() else { return .eventFailed }
 
-        let pasteboard = NSPasteboard.general
-        // Let the previous target read its text before staging another payload.
-        guard temporaryPasteChangeCount != pasteboard.changeCount else { return .eventFailed }
-        let original = snapshot()
-        guard canPost(), !Self.isSecureInputEnabled() else { return .eventFailed }
-
-        pasteboard.clearContents()
-        guard pasteboard.setString(text, forType: .string) else {
-            restore(original)
-            return .eventFailed
-        }
-        let stagedChangeCount = pasteboard.changeCount
-        temporaryPasteChangeCount = stagedChangeCount
+        guard let id = beginTemporaryPaste(text) else { return .eventFailed }
         guard canPost(), NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier,
               !Self.isSecureInputEnabled(), postCommand(CGKeyCode(kVK_ANSI_V)) else {
-            finishTemporaryPaste(stagedChangeCount, original: original)
+            finishTemporaryPaste(id)
             return .eventFailed
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
-            self.finishTemporaryPaste(stagedChangeCount, original: original)
+            self.finishTemporaryPaste(id)
         }
         return .unverified
     }
 
-    private func finishTemporaryPaste(_ changeCount: Int, original: ClipboardSnapshot) {
-        if NSPasteboard.general.changeCount == changeCount {
-            restore(original)
+    func beginTemporaryPaste(_ text: String) -> UUID? {
+        // Neither synthetic copy nor another paste may snapshot a staged item.
+        guard !selectionCopyInProgress, !ownsTemporaryPaste else { return nil }
+        let before = pasteboard.changeCount
+        let original = snapshot()
+        let id = UUID()
+        let item = NSPasteboardItem()
+        guard item.setString(text, forType: .string),
+              item.setString(id.uuidString, forType: Self.temporaryPasteType),
+              pasteboard.changeCount == before else { return nil }
+        let cleared = pasteboard.clearContents()
+        guard pasteboard.writeObjects([item]) else {
+            if pasteboard.changeCount == cleared { restore(original) }
+            return nil
         }
-        if temporaryPasteChangeCount == changeCount {
-            temporaryPasteChangeCount = nil
-        }
+        temporaryPaste = (id, text, original)
+        return id
+    }
+
+    private var ownsTemporaryPaste: Bool {
+        guard let temporaryPaste, let items = pasteboard.pasteboardItems,
+              items.count == 1, let item = items.first else { return false }
+        return item.string(forType: Self.temporaryPasteType) == temporaryPaste.id.uuidString
+            && item.string(forType: .string) == temporaryPaste.text
+    }
+
+    func finishTemporaryPaste(_ id: UUID? = nil) {
+        guard let pending = temporaryPaste, id == nil || pending.id == id else { return }
+        if ownsTemporaryPaste { restore(pending.original) }
+        temporaryPaste = nil
     }
 
     /// Ask macOS to prompt for the Accessibility grant.

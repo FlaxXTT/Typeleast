@@ -449,7 +449,7 @@ extension Settings {
         activeLLMRoute.map { configuredCleanupRoute($0, full: true) }
     }
 
-    /// Brief cleanup keeps the lightweight behavior, independent of the full cleanup control.
+    /// Dictation honors the thinking preference. Tool-library organization uses its own lightweight behavior.
     func configuredCleanupRoute(_ original: LLMRoute, full: Bool) -> LLMRoute {
         var route = original
         let capability = LLMThinkingCache().capabilities(for: route.baseURL)[route.model.lowercased()]

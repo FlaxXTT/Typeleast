@@ -1,4 +1,4 @@
-import { mapOutsideLiterals } from "./punctuation.js";
+import { mapOutsideLiterals, protectLiterals } from "./punctuation.js";
 
 const cues = /(?:(?:啊|呃|不对|不對)[，,、 \t]*)?(?:(?:我?[ \t]*(?:刚才|剛才|刚|剛)?[ \t]*)?(?:说错了|說錯了|讲错了|講錯了|口误了|口誤了)[，,、。！!：:\s]*)+(?:应该是|應該是|应当是|應當是|应该说|應該說|正确的是|正確的是|更正为|更正為|改成|我说的是|我說的是)|\b(?:sorry[,.!; \t]+)?I\s+(?:meant|misspoke[, \t]+(?:it\s+)?should\s+be)\b/giu;
 const boundary = /[,，、.。；;！？!?\n]/u;
@@ -11,10 +11,34 @@ const calendarTime = /(?:星期|礼拜|禮拜|周|週)[一二三四五六日天]
 const sameEnding = (a, b) => a.length === b.length && b.length > 2 && /\p{Script=Han}{2}$/u.test(b) && a.endsWith(b.slice(-2));
 const anotherSpeaker = /(?:他们|她们|你们|他們|她們|你們|你|他|她)(?:刚才|剛才|刚|剛|昨天|自己)?$/u;
 
+// Restrict recipient replacement to unambiguous terms of address. An arbitrary
+// Han span can include another action, as in “给小陈签字，改给小周”.
+const recipient = String.raw`(?:[小老阿]\p{Script=Han}|\p{Script=Han}{1,2}(?:老师|老師|同学|同學|先生|女士)|[我你您他她][们們]?|[A-Z][a-z]+)`;
+const redirects = new RegExp(String.raw`([给給])\s*${recipient}((?:\s*[,，]\s*改[给給]\s*${recipient})+)(?=\s*[,，。；;.!?！？]|$)`, "gu");
+const reportedTransfer = /[：“”:「」『』说說称稱]|[问問](?![题題])|[转轉](?:述|告)|告[诉訴]|要求|提到|表示|原[话話文]|照[录錄]|[写寫]着/u;
+const qualifiedTransfer = /[?？不没沒未别別吗嗎]|可能|也[许許]|或[许許]|大概|好像|待定|如果|假如|要是|除非|是否/u;
+const pastTransfer = /[以原]先|以前|最初|昨天|已[经經]/u;
+
+function resolveRecipientCorrection(source) {
+  if (!/[,，]\s*改[给給]/u.test(source) || /‘[^’]*’|(?<!\p{L})'[^']+'(?!\p{L})/u.test(source)) return source;
+  return protectLiterals(source, masked => masked.replace(/[^。；;.!?！？\n]+[。；;.!?！？]?/gu, sentence => {
+    // Without an explicit self-correction, reported or tentative choices and
+    // historical handoffs have to remain in the source.
+    if (reportedTransfer.test(sentence) || qualifiedTransfer.test(sentence) || pastTransfer.test(sentence)) return sentence;
+    return sentence.replace(redirects, (original, give, corrections, offset) => {
+      const prefix = sentence.slice(0, offset).trim();
+      if (!prefix || /[,，先再才曾]|[后後][来來]|[当當][时時]|原[来來]/u.test(prefix)) return original;
+      if (/^\s*[,，]\s*改[给給]/u.test(sentence.slice(offset + original.length))) return original;
+      const last = corrections.split(/[,，]\s*改[给給]\s*/u).at(-1);
+      return give + last;
+    });
+  }));
+}
+
 /** Remove only explicit, directly adjacent corrections with an identifiable withdrawn span. */
 export function resolveSelfCorrections(source) {
   let pending = false;
-  const text = mapOutsideLiterals(source, part => {
+  const text = mapOutsideLiterals(resolveRecipientCorrection(source), part => {
     let output = part;
     let offset = 0;
     const pattern = new RegExp(cues);

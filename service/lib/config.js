@@ -40,6 +40,7 @@ const FIELDS = {
   maxAudioBytes: { kind: "integer", default: 24 * 1024 * 1024, help: "Largest accepted WAV body." },
   maxDurationSeconds: { kind: "integer", default: 600, help: "Longest accepted recording." },
   dictionary: { kind: "stringArray", default: [], help: "Unused since the dictionary was removed; kept so an older config.json still loads." },
+  deepSeekIntentReview: { kind: "boolean", default: false, help: "Have the selected DeepSeek model review the full dictation draft against the speaker’s intent before insertion." },
   redactSecrets: { kind: "boolean", default: true, help: "Strip key-shaped strings from model context." },
 };
 

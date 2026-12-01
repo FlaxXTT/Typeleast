@@ -3,15 +3,15 @@ TypeLeast：按一下，说话。再按一下，文字写到光标处。
 ## 本次更新 / What is new
 
 <!-- typeleast-update:zh -->
-- 全面完善英语母语者适配：补全 Prompts 页、Harness EQ 更新角标与 Apple Intelligence 等全部 22 条英文漏译，全应用英文覆盖率达 100%。
-- 优化英文模式下的新手引导演示（语音翻译与划词翻译采用英语母语自然示例）与模型预设排序（优先推荐 OpenAI / OpenRouter / Apple Intelligence）。
-- 升级 Quick Translate：英文模式下默认独立将任意外语译为 English，新增「原文已是目标语言时」策略（默认隐藏按钮避免划选英文打扰，或可指定第二语言双向互译）。
+- 普通听写和历史重整统一使用你选定的主模型。一句话也会先判断你想表达什么，再按原话里的细节成稿；分段和列项取决于内容。
+- 定稿前从读者角度核对请求、疑问、改口和条件归属，保留明确要求照录的重复。macOS 设置中的「听写整理提示词」适用于所有长度。
+- 修复临时粘贴与复制选区相遇时的剪贴板恢复问题，保留你在粘贴期间新复制的内容。
 <!-- /typeleast-update -->
 
 <!-- typeleast-update:en -->
-- Full native-English polish across the entire app: completed all 22 missing English strings (Prompts library, Harness EQ "Update Available" badge, and Apple Intelligence messages) for 100% English coverage and set `CFBundleDevelopmentRegion` to `en`.
-- Tailored Onboarding demos for English speakers (English → Spanish voice translation and French → English selection translation) and prioritized OpenAI, OpenRouter, Apple Intelligence, and DeepSeek in the English provider picker.
-- Upgraded Quick Translate for native English speakers: defaults independently to English for any foreign language, and adds a "When text is already in target language" setting (defaults to hiding the floating button on English text so everyday copy-paste stays distraction-free, or pick a second language for two-way translation).
+- New dictations and history retries use your selected cleanup model at every length. The editor works from your intended message and its supporting details, using paragraphs or lists when the content calls for them.
+- Before delivery, the editor checks who is being asked to act, which conditions apply, and which questions are still open. It preserves intentional repetition. One dictation prompt in macOS Settings now applies to all lengths.
+- Fixed clipboard restoration when temporary paste overlaps with copying a selection. Content you copy during a paste is preserved.
 <!-- /typeleast-update -->
 
 ## 安装 / Installation

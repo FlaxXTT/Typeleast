@@ -1,11 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { canLocalTidyDirect, deterministicCleanupTier, VoicePolishService } from "../lib/service.js";
+import { TEXT_LIMIT, VoicePolishService } from "../lib/service.js";
+import { resolveSelfCorrections } from "../lib/self-correction.js";
+import { loadConfig } from "../lib/config.js";
 import { detectAgentTarget, recommendEffortHint } from "../lib/effort-hint.js";
-import { BRIEF_CLEANUP_PROMPT, CLEANUP_PROMPT, MINIMAL_CLEANUP_PROMPT } from "../lib/prompts/cleanup.js";
-import { dictationFormatInstruction, removeMechanicalRepeats } from "../lib/dictation-format.js";
+import { CLEANUP_PROMPT, CLEANUP_ZH_COMPACT_PROMPT, CLEANUP_ZH_PROMPT } from "../lib/prompts/cleanup.js";
+import { removeMechanicalRepeats } from "../lib/dictation-format.js";
 import { readdirSync } from "node:fs";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -139,6 +141,44 @@ test("corrections keep surrounding instructions, and quoted corrections are stil
   assert.equal(interpreted.text, "请把文件交给王芳。");
 });
 
+test("a direct recipient correction reaches both models with the final addressee and the unrelated instructions intact", async t => {
+  const rawText = "红盒给小陈，改给小周，他签字后再开；蓝盒留这儿。";
+  const corrected = "红盒给小周，他签字后再开；蓝盒留这儿。";
+  const reversed = "红盒给小周，改给小陈，他签字后再开；蓝盒留这儿。";
+  const apple = { baseURL: "http://127.0.0.1/typeleast-apple-intelligence", model: "apple-intelligence" };
+  for (const llm of [apple, ROUTE]) {
+    const service = makeService();
+    const calls = t.mock.method(service, "complete", async ({ user }) => {
+      const source = llm === apple ? user : JSON.parse(user).raw_asr_transcript;
+      return { text: source === rawText ? reversed : source, attempts: 1 };
+    });
+    const result = await service.polish({ rawText, llm });
+    assert.equal(calls.mock.callCount(), 1);
+    assert.equal(result.raw, rawText);
+    assert.equal(result.text, corrected);
+    assert.equal(result.fallback, false);
+    assert.equal((await service.polish({ rawText, llm, skipCleanup: true })).text, rawText);
+  }
+});
+
+test("ambiguous handoffs, quotations and separately ordered actions keep both recipients", () => {
+  for (const source of [
+    "小吴问：红盒给小陈，改给小周吗？",
+    "她说红盒给小陈，改给小周。",
+    "红盒给小陈，改给小周，还没定。",
+    "红盒给小陈，可能改给小周。",
+    "如果红盒给小陈，改给小周。",
+    "不要把红盒给小陈，改给小周。",
+    "红盒先给小陈，改给小周。",
+    "过去已经把红盒给小陈，改给小周。",
+    "红盒给小陈签字，改给小周。",
+    "红盒给小陈，蓝盒改给小周。",
+    "请照录「红盒给小陈，改给小周」。",
+    "他引用的是‘红盒给小陈，改给小周’这句话。",
+  ]) assert.equal(resolveSelfCorrections(source).text, source);
+  assert.equal(resolveSelfCorrections("把文件交给李老师，改给王老师，改给周老师。").text, "把文件交给周老师。");
+});
+
 test('language conversion uses the recognizer\'s effective language, not an unsupported saved hint', async () => {
   const recognizer = { transcribe: async () => ({ text: '会社の設定', language: 'auto', detectedLanguage: null }) };
   const service = makeService({ recognizer });
@@ -185,7 +225,7 @@ test("the model gets the cleanup prompt, the learned description and the transcr
   await service.polish({ rawText: RAW, strength: "prompt", appHint: "com.apple.mail", llm: ROUTE, profile: "写周报的产品经理" });
   const [system, user] = model.calls[0].body.messages;
   assert.equal(system.role, "system");
-  assert.ok(system.content.startsWith("You are a speech ghost-editor."));
+  assert.ok(system.content.startsWith(CLEANUP_PROMPT));
   assert.match(system.content, /User background \(learned from earlier dictations\): 写周报的产品经理/);
   assert.match(system.content, /Application identifier: "com\.apple\.mail"/);
   assert.doesNotMatch(system.content, /Window title:|Text before the cursor:/);
@@ -212,7 +252,7 @@ test("saving the ASR Engineering prompt changes the next dictation on both recog
   assert.match(currentPrompt(), /User background .*研究者/);
   assert.match(currentPrompt(), /Return a JSON object with a string "text"/);
   assert.match(currentPrompt(), /Text before the cursor: "项目邮件"/);
-  assert.doesNotMatch(currentPrompt(), /# Core Strategies/);
+  assert.ok(!currentPrompt().includes(CLEANUP_PROMPT));
 
   await writeFile(file, "Keep each sentence short.");
   const result = await service.transcribeAndPolish({ audio: wavOfSilence(), llm: ROUTE });
@@ -227,39 +267,33 @@ test("saving the ASR Engineering prompt changes the next dictation on both recog
   assert.equal(currentPrompt(), CLEANUP_PROMPT);
 });
 
-test("the brief prompt reloads from its own file for both recognition paths", async (t) => {
-  const stateDir = await mkdtemp(join(tmpdir(), "typeleast-brief-prompt-"));
+test("legacy short prompt files remain intact while the full prompt controls both dictation entries at every length", async t => {
+  const stateDir = await mkdtemp(join(tmpdir(), "typeleast-legacy-prompts-"));
   t.after(() => rm(stateDir, { recursive: true, force: true }));
-  const file = join(stateDir, "brief-cleanup.md");
-  const rawText = "请把测试结果和原始截图一起发给项目组，保留图表的标题和说明，等大家看完之后再约时间讨论，今天不用先下结论。";
-  const shortCleanup = { maxUnits: 25, fullAbove: 100 };
-  const model = fakeModel(JSON.stringify({ text: rawText }));
-  const service = makeService({ model, stateDir, recognizer: fakeRecognizer(rawText) });
-  const currentPrompt = () => model.calls.at(-1).body.messages[0].content;
-  const input = { rawText, llm: ROUTE, shortCleanup };
+  const legacyFiles = [
+    ["brief-cleanup.md", "Use my retired brief wording.\n"],
+    ["minimal-cleanup.md", "Use my retired minimal wording.\n"],
+  ];
+  for (const [name, value] of legacyFiles) await writeFile(join(stateDir, name), value);
 
-  await service.polish(input);
-  assert.equal(currentPrompt(), BRIEF_CLEANUP_PROMPT);
-
-  await writeFile(file, "Keep the speaker's pauses as short sentences.");
-  await service.polish({ ...input, profile: "Private profile", fieldContext: { before: "Private cursor context" } });
-  assert.match(currentPrompt(), /^Keep the speaker's pauses as short sentences\./);
-  assert.match(currentPrompt(), /Return one JSON object with a string "text"/);
-  assert.doesNotMatch(currentPrompt(), /Private profile|Private cursor context/);
-
-  await writeFile(file, "Keep only paragraph breaks at topic changes.");
-  await service.transcribeAndPolish({ audio: wavOfSilence(), llm: ROUTE, shortCleanup });
-  assert.match(currentPrompt(), /^Keep only paragraph breaks at topic changes\./);
-
-  await writeFile(join(stateDir, "asr-engineering.md"), "Use the separate full cleanup prompt.");
-  await service.polish({ ...input, rawText: rawText + rawText + rawText });
-  assert.match(currentPrompt(), /^Use the separate full cleanup prompt\./);
-
-  for (const restored of [BRIEF_CLEANUP_PROMPT, "  \n "]) {
-    await writeFile(file, restored);
-    await service.polish(input);
-    assert.equal(currentPrompt(), BRIEF_CLEANUP_PROMPT);
+  const policy = { maxUnits: 25, fullAbove: 100, useSmallModel: true, route: { ...ROUTE, model: "retired-small" } };
+  const note = "发给研发组之前，请先把原始记录核对一遍，再和项目组讨论。";
+  for (const custom of ["", "Keep the author's terms as spoken."]) {
+    await writeFile(join(stateDir, "asr-engineering.md"), custom);
+    for (const rawText of ["收到。", note, note.repeat(5)]) {
+      const model = fakeModel(JSON.stringify({ text: rawText }));
+      const service = makeService({ model, stateDir, recognizer: fakeRecognizer(rawText) });
+      await service.polish({ rawText, llm: ROUTE, shortCleanup: policy });
+      await service.transcribeAndPolish({ audio: wavOfSilence(), llm: ROUTE, shortCleanup: policy });
+      assert.equal(model.calls.length, 2);
+      for (const { body } of model.calls) {
+        assert.equal(body.model, ROUTE.model);
+        assert.ok(body.messages[0].content.startsWith(custom || CLEANUP_ZH_PROMPT));
+        assert.doesNotMatch(body.messages[0].content, /retired brief wording|retired minimal wording/);
+      }
+    }
   }
+  for (const [name, value] of legacyFiles) assert.equal(await readFile(join(stateDir, name), "utf8"), value);
 });
 
 test("a success reply inserts its text; corrections and intention come back for the history", async () => {
@@ -331,7 +365,7 @@ test("ordinary dictation strips generated Markdown from the Harness eq requireme
   const service = makeService({ model });
   const result = await service.polish({ rawText, llm: ROUTE });
   assert.equal(result.fallback, false);
-  assert.match(model.calls[0].body.messages[0].content, /plain text ready to paste|paste-ready plain text/i);
+  assert.ok(model.calls[0].body.messages[0].content.startsWith(CLEANUP_ZH_PROMPT));
   assert.equal(result.text, [
     "扫描界面的展示与交互", "",
     "1. 来源标识：用图标展示来源。",
@@ -370,7 +404,7 @@ test("a long plain dictation separates explicit topic changes after discarding m
   const result = await service.polish({ rawText, llm: ROUTE, shortCleanup: { maxUnits: 25, fullAbove: 100 } });
   assert.equal(result.text, background + "\n\n" + method);
   assert.equal(result.fallback, false);
-  assert.match(model.calls[0].body.messages[0].content, /Return ONLY one valid JSON object/u);
+  assert.equal(model.calls[0].body.messages[0].content, CLEANUP_ZH_PROMPT);
 });
 
 test("a long dictation retries invalid formatting from the source before falling back", async () => {
@@ -405,6 +439,36 @@ test("a transcript repeated before its numbered rewrite is retried as one finish
   assert.equal(result.fallback, false);
   assert.equal(model.calls.length, 2);
   assert.equal(JSON.parse(model.calls[1].body.messages[1].content).formatting_problem, "transcript-repeated-before-list");
+});
+
+test("a flattened spoken outline is retried with late conditions under their own points", async () => {
+  const rawText = "有两件事。第一，发布先在测试环境做，正式上线等我确认。第二，客服准备回复。发布那部分还要先跑回滚，客服这边只说还在核查。";
+  const expected = [
+    "1. 发布",
+    "   (a) 先在测试环境验证回滚。",
+    "   (b) 正式上线等我确认。",
+    "2. 客服",
+    "   (a) 准备回复，只说还在核查。",
+  ].join("\n");
+  const model = fakeModel(({ messages }) => {
+    const payload = JSON.parse(messages[1].content);
+    if (payload.formatting_problem) return JSON.stringify({
+      text: expected.replace(/^   \(a\)/gmu, "(a)").replace(/^   \(b\)/gmu, "(b)"),
+    });
+    return JSON.stringify({ text: "发布先在测试环境做，正式上线等我确认。客服准备回复。发布先跑回滚，客服只说还在核查。" });
+  });
+  const result = await makeService({ model }).polish({
+    rawText, llm: ROUTE,
+    shortCleanup: { maxUnits: 25, fullAbove: 120, semanticRouting: true },
+  });
+  assert.equal(result.text, expected);
+  assert.equal(result.fallback, false);
+  assert.equal(model.calls.length, 2);
+  assert.deepEqual(JSON.parse(model.calls[1].body.messages[1].content), {
+    raw_asr_transcript: rawText,
+    formatting_problem: "missing-numbered-points",
+  });
+  assert.match(model.calls[1].body.messages[0].content, /Group nonadjacent remarks by subject/);
 });
 
 test("plain dictation removes interrupted restarts without erasing emphatic or quoted repetition", () => {
@@ -580,51 +644,47 @@ test("a dictation-only cleanup switch preserves the transcript without contactin
   assert.ok(model.calls.length > 0);
 });
 
-test("short dictation uses the recognized length, ignoring punctuation and counting mixed scripts", async () => {
-  const model = fakeModel('{"text":"我用 TypeLeast。"}');
-  const spoken = "我用 TypeLeast！";
-  const service = makeService({ model, recognizer: fakeRecognizer(spoken) });
-  const request = { audio: wavOfSilence(), llm: ROUTE, shortCleanup: { maxUnits: 3 } };
-  const short = await service.transcribeAndPolish(request);
-  assert.equal(short.text, spoken);
-  assert.equal(short.fallback, false);
-  assert.equal(model.calls.length, 0);
-  const long = await service.transcribeAndPolish({ ...request, shortCleanup: { maxUnits: 2 } });
-  assert.equal(long.model, ROUTE.model);
-  assert.equal(model.calls.length, 1);
-});
-
-test("the small model gets only the short transcript and can lightly format it", async () => {
-  const model = fakeModel('{"text":"Meet at 14:30."}');
-  const service = makeService({ model });
-  const small = { baseURL: "https://small.example.com/v1", model: "small-model", apiKey: "test-key" };
-  const result = await service.polish({ rawText: "meet at 14:30", llm: ROUTE,
-    shortCleanup: { maxUnits: 4, route: small }, profile: "profile stays private", fieldContext: { before: "private" } });
-  assert.equal(result.text, "Meet at 14:30.");
-  assert.equal(result.model, small.model);
-  assert.equal(model.calls.length, 1);
-  assert.equal(model.calls[0].url, `${small.baseURL}/chat/completions`);
-  assert.equal(model.calls[0].body.model, small.model);
-  assert.deepEqual(JSON.parse(model.calls[0].body.messages[1].content), { transcript: "meet at 14:30" });
-  assert.ok(!JSON.stringify(model.calls[0].body).includes("private"));
-});
-
-test("small model failures, expansion, and changed numbers return the transcript with no model failover", async () => {
-  const rawText = "明天14:30开会";
-  const small = { ...ROUTE, model: "small-model" };
-  const request = { rawText, llm: ROUTE, shortCleanup: { maxUnits: 12, route: small },
-    llmBackups: [{ ...ROUTE, model: "backup" }], hasConfiguredBackups: true };
-  for (const model of [fakeModel("", { status: 503 }), fakeModel('{"text":"明天下午14:30开会，请提前准备好所有的资料。"}'),
-    fakeModel('{"text":"明天1430开会。"}')]) {
-    const result = await makeService({ model }).polish(request);
-    assert.equal(result.text, rawText);
-    assert.equal(result.fallback, false);
-    assert.equal(result.offerFailover, undefined);
-    assert.deepEqual(model.calls.map(call => call.body.model), [small.model]);
+test("legacy length and auxiliary-model settings never bypass the configured dictation route", async () => {
+  const rawText = "把通知关掉。";
+  const draft = "关闭通知。";
+  const small = { ...ROUTE, model: "retired-small-model" };
+  const model = fakeModel(JSON.stringify({ text: draft }));
+  const service = makeService({ model, recognizer: fakeRecognizer(rawText) });
+  for (const shortCleanup of [undefined, { maxUnits: 40 }, { maxUnits: 25, fullAbove: 100, semanticRouting: true, useSmallModel: true, route: small }]) {
+    for (const entry of ["polish", "transcribeAndPolish"]) {
+      const input = entry === "polish" ? { rawText } : { audio: wavOfSilence() };
+      const result = await service[entry]({ ...input, shortCleanup, llm: ROUTE });
+      assert.equal(result.text, draft);
+      assert.equal(result.model, ROUTE.model);
+      assert.equal(result.fallback, false);
+      const body = model.calls.at(-1).body;
+      assert.equal(body.model, ROUTE.model);
+      assert.ok(body.messages[0].content.startsWith(CLEANUP_ZH_PROMPT));
+      assert.deepEqual(JSON.parse(body.messages[1].content), { raw_asr_transcript: rawText });
+    }
   }
-  const model = fakeModel("unexpected call");
-  const result = await makeService({ model }).polish({ ...request, shortCleanup: { maxUnits: 12, route: ROUTE } });
+  assert.equal(model.calls.length, 6);
+});
+
+test("a retired short-model configuration cannot mask primary-route failures", async () => {
+  const rawText = "Confirm tomorrow.";
+  const small = { ...ROUTE, model: "short" };
+  const model = fakeModel("", { status: 401 });
+  const result = await makeService({ model }).polish({ rawText, llm: ROUTE,
+    shortCleanup: { maxUnits: 25, route: small } });
   assert.equal(result.text, rawText);
+  assert.equal(result.fallback, true);
+  assert.equal(result.reason, "model-error:HTTP_401");
+  assert.deepEqual(model.calls.map(call => call.body.model), [ROUTE.model]);
+});
+
+test("over-limit dictation retains the input cap before generation", async () => {
+  const model = fakeModel("unexpected model invocation");
+  const rawText = "a".repeat(TEXT_LIMIT + 1);
+  const result = await makeService({ model }).polish({ rawText, llm: ROUTE });
+  assert.equal(result.raw, rawText);
+  assert.equal(result.fallback, true);
+  assert.equal(result.reason, "text-too-long");
   assert.equal(model.calls.length, 0);
 });
 
@@ -639,82 +699,102 @@ test("short dictation routing leaves explicit translation and assistant on the c
   }
 });
 
-test("three-tier dictation uses a separate prompt at 25, 26–100, and 101", async () => {
-  const shortCleanup = { maxUnits: 25, fullAbove: 100 };
+test("the primary model receives full reasoning and prompt context across former length thresholds", async () => {
   const llm = { baseURL: "https://api.deepseek.com", model: "deepseek-flash", apiKey: "test-key", reasoningEffort: "low" };
-  for (const units of [25, 26, 100, 101]) {
-    const rawText = "字".repeat(units) + "。";
+  const shortCleanup = { maxUnits: 25, fullAbove: 100, useSmallModel: true, semanticRouting: true, route: { ...llm, model: "retired" } };
+  const passage = "开会之前请整理好昨天大家交来的会议记录并把它们放进指定文件夹以备查阅";
+  for (const units of [24, 25, 26, 99, 100, 101, 120, 121]) {
+    const rawText = passage.repeat(Math.ceil(units / passage.length)).slice(0, units) + "。";
     const model = fakeModel(JSON.stringify({ text: rawText }));
-    const result = await makeService({ model }).polish({ rawText, llm, shortCleanup, profile: "test profile" });
+    const result = await makeService({ model, config: { maxOutputTokens: 2048 } }).polish({
+      rawText, llm, shortCleanup, appHint: "com.example.editor", profile: "test profile",
+      fieldContext: { before: "cursor evidence" },
+    });
+    assert.equal(result.fallback, false);
     assert.equal(result.text, rawText);
     assert.equal(model.calls.length, 1);
     const body = model.calls[0].body;
-    assert.equal(body.thinking.type, units <= 100 ? "disabled" : "enabled");
-    assert.equal(body.reasoning_effort, units <= 100 ? undefined : "low");
-    if (units === 25) assert.equal(body.messages[0].content, MINIMAL_CLEANUP_PROMPT + dictationFormatInstruction(false));
-    else {
-      assert.match(body.messages[0].content, units <= 100 ? /Perform a light lossless inversion/ : /First principle: raw transcript/);
-    }
-    assert.match(body.messages[0].content, /repair (?:clear )?(?:context-supported )?ASR/i);
-    assert.match(body.messages[0].content, /spoken-stream noise/i);
-    assert.equal(body.messages[0].content.includes("test profile"), units > 100);
-    assert.equal(body.messages[0].content.includes("Read the entire utterance first"), units > 100);
+    assert.equal(body.model, llm.model);
+    assert.equal(body.thinking.type, "enabled");
+    assert.equal(body.reasoning_effort, "low");
+    assert.equal(body.max_tokens, 2048);
+    const prompt = body.messages[0].content;
+    assert.ok(prompt.startsWith(CLEANUP_ZH_PROMPT));
+    assert.match(prompt, /test profile/);
+    assert.match(prompt, /cursor evidence/);
+    assert.match(prompt, /com\.example\.editor/);
   }
 });
 
-test("minimal cleanup smooths local wording without rewriting the dictation", async () => {
-  const llm = ROUTE;
+test("enabling DeepSeek review in config.json delivers only the revised dictation and discards first-draft metadata", async t => {
+  const stateDir = await mkdtemp(join(tmpdir(), "typeleast-intent-config-"));
+  t.after(() => rm(stateDir, { recursive: true, force: true }));
+  assert.equal((await loadConfig(stateDir)).value.deepSeekIntentReview, false);
+  await writeFile(join(stateDir, "config.json"), JSON.stringify({ deepSeekIntentReview: true }));
+  const { value: config, issues } = await loadConfig(stateDir);
+  assert.deepEqual(issues, []);
+  assert.equal(config.deepSeekIntentReview, true);
+  const rawText = "We need someone to collect the figures for the report. We have not chosen an owner yet.";
+  const wrong = "Maya will collect the figures for the report.";
+  const revised = "We need someone to collect the figures for the report. The owner has yet to be chosen.";
+  const model = fakeModel(body => {
+    const data = JSON.parse(body.messages[1].content);
+    return JSON.stringify(Object.hasOwn(data, "draft")
+      ? { decision: "revise", text: revised }
+      : { text: wrong, reason: "first draft note", intention: "Maya was chosen" });
+  });
+  const llm = { baseURL: "https://api.deepseek.com", model: "deepseek-flash", apiKey: "test-key" };
+  const result = await makeService({ model, stateDir, config }).polish({ rawText, llm });
+  assert.ok(model.calls[0].body.messages[0].content.startsWith(CLEANUP_PROMPT));
+  assert.equal(model.calls.length, 2);
+  assert.equal(model.calls[1].url, model.calls[0].url);
+  assert.equal(model.calls[1].body.model, llm.model);
+  assert.deepEqual(JSON.parse(model.calls[1].body.messages[1].content), { draft: wrong, source: rawText });
+  assert.equal(result.text, revised);
+  assert.equal(result.intention, undefined);
+  assert.equal(result.modelNote, undefined);
+  assert.equal(result.fallback, false);
+});
+
+test("DeepSeek honors the saved full cleanup prompt without a built-in intent revision", async t => {
+  const rawText = "The receipt is ready. The address still needs to be confirmed.";
+  const custom = "Preserve my sentence order and retain line breaks.";
+  const stateDir = await mkdtemp(join(tmpdir(), "typeleast-intent-override-"));
+  t.after(() => rm(stateDir, { recursive: true, force: true }));
+  await writeFile(join(stateDir, "asr-engineering.md"), custom);
+  const model = fakeModel(JSON.stringify({ text: rawText }));
+  const llm = { baseURL: "https://api.deepseek.com", model: "deepseek-flash", apiKey: "test-key" };
+  const result = await makeService({ model, stateDir, config: { deepSeekIntentReview: true } }).polish({ rawText, llm });
+  assert.equal(result.text, rawText);
+  assert.equal(result.fallback, false);
+  assert.equal(model.calls.length, 1);
+  assert.ok(model.calls[0].body.messages[0].content.startsWith(custom));
+  assert.deepEqual(JSON.parse(model.calls[0].body.messages[1].content), { raw_asr_transcript: rawText });
+});
+
+test("short drafts receive the same ASR repair and corrections metadata as extended dictation", async () => {
   const shortCleanup = { maxUnits: 25, fullAbove: 100, useSmallModel: true, route: { ...ROUTE, model: "small" } };
-  const fix = (asr_error, corrected_term) => ({ asr_error, corrected_term });
   const cases = [
-    ["呃，快递的乌流有点怪。", "呃，快递的物流有点怪。", [fix("乌流", "物流")], true],
-    ["呃，想把文见，早尽移过来。", "想把文件尽早移过来。", [fix("文见", "文件"), fix("早尽", "尽早")], true],
-    ["呃，今天见", "今天见。", [], true],
-    ["这个方案有点野。", "这个方案有点野。", [], true],
-    ["请用 Cloud Code 查看项目代码。", "请用 Claude Code 查看项目代码。", [fix("Cloud", "Claude")], true],
-    ["天上那片 Claude 把太阳挡住了。", "天上那片 cloud 把太阳挡住了。", [fix("Claude", "cloud")], true],
-    ["把备份放到 cloud 存储里。", "把备份放到 cloud 存储里。", [], true],
-    ["继续检查这个 cloud code 的结果。", "继续检查这个 cloude code 和 K8s 的结果。", [fix("cloud code", "cloude code 和 K8s")], false],
-    ["请查快递的乌流！", "请查询快递的物流。", [fix("乌流", "物流")], "请查快递的物流！"],
-    ["明天不开会。", "明天要开会。", [fix("不", "要")], false],
-    ["明天有 3 场会。", "明天有 4 场会。", [fix("3", "4")], false],
-    ["明天可能开会。", "明天一定开会。", [fix("可能", "一定")], false],
-    ["请把项目交给服务台。", "项目已经交给服务台。", [fix("请把项目交给", "项目已经交给")], false],
-    ['原话是「快递的乌流」。', '原话是「快递的物流」。', [fix("乌流", "物流")], false],
+    ["呃，快递的乌流有点怪。", "快递的物流有点怪。", "乌流", "物流"],
+    ["我想把文见尽早移过来。", "我想尽早把文件移过来。", "文见", "文件"],
+    ["请用 Cloud Code 查看项目代码。", "请用 Claude Code 查看项目代码。", "Cloud Code", "Claude Code"],
+    ["天上那片 Claude 把太阳挡住了。", "天上那片 cloud 把太阳挡住了。", "Claude", "cloud"],
   ];
-  for (const [rawText, text, corrections, accepted] of cases) {
-    const model = fakeModel(JSON.stringify({ text, corrections }));
-    const service = makeService({ model });
-    const result = await service.polish({ rawText, llm, shortCleanup, fieldContext: { before: "Private cursor context" } });
-    assert.equal(result.text, typeof accepted === "string" ? accepted : accepted ? text : rawText);
-    assert.equal(model.calls.length, 1);
-    assert.equal(model.calls[0].body.model, llm.model);
-    assert.deepEqual(JSON.parse(model.calls[0].body.messages[1].content), { raw_asr_transcript: rawText });
-    assert.equal(result.corrections, undefined);
+  for (const [source, draft, from, to] of cases) {
+    for (const suffix of ["", "另外，交接的时候请附上记录和说明。".repeat(8)]) {
+      const rawText = source + suffix;
+      const text = draft + suffix;
+      const model = fakeModel(JSON.stringify({ text, corrections: [{ asr_error: from, corrected_term: to }] }));
+      const result = await makeService({ model }).polish({ rawText, llm: ROUTE, shortCleanup });
+      assert.equal(result.text, text);
+      assert.deepEqual(result.corrections, [{ from, to }]);
+      assert.equal(model.calls[0].body.model, ROUTE.model);
+      assert.deepEqual(JSON.parse(model.calls[0].body.messages[1].content), { raw_asr_transcript: rawText });
+    }
   }
 });
 
-test("the short tier and full tier use supplied nearby text, and all tiers get the current app", async () => {
-  const shortCleanup = { maxUnits: 25, fullAbove: 100 };
-  for (const units of [25, 26, 101]) {
-    const rawText = "字".repeat(units);
-    const model = fakeModel(JSON.stringify({ text: rawText }));
-    const result = await makeService({ model }).polish({
-      rawText, llm: ROUTE, shortCleanup, appHint: "com.example.editor",
-      profile: "Context from past sessions",
-      fieldContext: { before: "Text beside the cursor" },
-    });
-    assert.equal(result.text, rawText);
-    const system = model.calls[0].body.messages[0].content;
-    assert.match(system, /context-supported ASR|whole-utterance and scene context/i);
-    if (units !== 26) assert.match(system, /Honor explicit spelling and self-corrections/);
-    assert.match(system, /Application identifier: "com\.example\.editor"/);
-    assert.equal(system.includes("Text beside the cursor"), units !== 26);
-    assert.equal(system.includes("Context from past sessions"), units > 100);
-  }
-});
-
-test("short mixed-language ASR repairs retain exact replacements if the model also paraphrases", async () => {
+test("the full prompt uses nearby terminology even in a short mixed-language rewrite", async () => {
   const shortCleanup = { maxUnits: 25, fullAbove: 100 };
   for (const fixture of [
     {
@@ -734,15 +814,16 @@ test("short mixed-language ASR repairs retain exact replacements if the model al
       corrections: [{ asr_error: fixture.from, corrected_term: fixture.to }] }));
     const result = await makeService({ model }).polish({ rawText: fixture.raw, llm: ROUTE, shortCleanup,
       appHint: "com.example.editor",
-      fieldContext: { before: "Omitted distant text. " + "Earlier notes. ".repeat(40) + "API key: " + ROUTE.apiKey + " " + fixture.scene,
-        selected: "Selected text stays out of the short prompt", windowTitle: "Project notes" },
+      fieldContext: { before: "Omitted distant text. " + "Earlier notes. ".repeat(80) + "API key: " + ROUTE.apiKey + " " + fixture.scene,
+        selected: "Local terminology for this edit", windowTitle: "Project notes" },
     });
-    assert.equal(result.text, fixture.raw.replace(fixture.from, fixture.to));
+    assert.equal(result.text, fixture.text);
     const system = model.calls[0].body.messages[0].content;
-    assert.match(system, /repair clear context-supported ASR errors/i);
+    assert.ok(system.startsWith(CLEANUP_ZH_PROMPT));
     assert.ok(system.includes(fixture.scene));
     assert.match(system, /Window title: "Project notes"/);
-    assert.doesNotMatch(system, /Omitted distant text|Selected text stays out|sk-test-123456789012/);
+    assert.match(system, /Local terminology for this edit/);
+    assert.doesNotMatch(system, /Omitted distant text|sk-test-123456789012/);
     assert.equal(model.calls.length, 1);
   }
 });
@@ -787,43 +868,15 @@ test("cleanup keeps a corrected word once and discards dictated spelling echoes"
   }
 });
 
-test("the minimal prompt reloads from its own file", async (t) => {
-  const stateDir = await mkdtemp(join(tmpdir(), "typeleast-minimal-prompt-"));
-  t.after(() => rm(stateDir, { recursive: true, force: true }));
-  await writeFile(join(stateDir, "minimal-cleanup.md"), "Use related terminology to read a short transcript.");
-  const rawText = "这是原话。";
-  const model = fakeModel(JSON.stringify({ text: rawText, corrections: [] }));
-  const service = makeService({ model, stateDir, recognizer: fakeRecognizer(rawText) });
-  await service.transcribeAndPolish({ audio: wavOfSilence(), llm: ROUTE, shortCleanup: { maxUnits: 25, fullAbove: 100 } });
-  const prompt = model.calls[0].body.messages[0].content;
-  assert.match(prompt, /^Use related terminology/);
-  assert.match(prompt, /Fix clear ASR errors and local grammar while preserving meaning/);
-});
-
-test("a verified thinking toggle applies to full cleanup and keeps brief cleanup lightweight", async () => {
+test("an explicit provider thinking toggle applies at every dictation length", async () => {
   const llm = { ...ROUTE, baseURL: "https://dashscope.aliyuncs.com/compatible-mode/v1",
     thinkingMode: "enabled", thinkingControl: "enableThinking" };
-  for (const units of [26, 101]) {
+  for (const units of [5, 26, 101]) {
     const rawText = "字".repeat(units) + "。";
     const model = fakeModel(JSON.stringify({ text: rawText }));
-    const service = makeService({ model });
-    await service.polish({ rawText, llm, shortCleanup: { maxUnits: 25, fullAbove: 100 } });
-    assert.equal(model.calls[0].body.enable_thinking, units > 100);
+    await makeService({ model }).polish({ rawText, llm, shortCleanup: { maxUnits: 25, fullAbove: 100 } });
+    assert.equal(model.calls[0].body.enable_thinking, true);
   }
-});
-
-test("a brief tier configured for a small model never forwards failures to the main model", async () => {
-  const rawText = "字".repeat(26);
-  const model = fakeModel("", { status: 503 });
-  const briefModel = { ...ROUTE, model: "small-model" };
-  const shortCleanup = { maxUnits: 25, fullAbove: 100, useSmallModel: true, route: briefModel };
-  const service = makeService({ model });
-  const request = { rawText, llm: ROUTE, shortCleanup, hasConfiguredBackups: true };
-  const result = await service.polish(request);
-  assert.equal(result.text, rawText);
-  assert.equal(result.fallback, false);
-  await service.polish({ ...request, shortCleanup: { ...shortCleanup, route: null } });
-  assert.deepEqual(model.calls.map(call => call.body.model), [briefModel.model]);
 });
 
 test("an empty transcript is reported without calling the model", async () => {
@@ -975,65 +1028,6 @@ test("the recommendation comes only from the app's official page, read from the 
   assert.equal(titled.app, "ChatGPT");
 });
 
-test("deterministic cleanup routing selects localDirect, minimal, brief, and full in 0ms without an extra LLM call", async () => {
-  const route = { ...ROUTE, model: "fast-small" };
-  const shortCleanup = { maxUnits: 25, fullAbove: 120, semanticRouting: true, useSmallModel: true, route };
-  // Clean short sentence bypasses cloud model at 0ms / ¥0
-  const localModel = fakeModel(JSON.stringify({ text: "should not be called" }));
-  const localRes = await makeService({ model: localModel }).polish({
-    rawText: "把通知关掉。", llm: ROUTE, shortCleanup,
-  });
-  assert.equal(localModel.calls.length, 0);
-  assert.equal(localRes.localDirect, true);
-  assert.equal(localRes.text, "把通知关掉。");
-
-  for (const [rawText, cleanupModel, prompt] of [
-    ["那个，把通知关掉。", ROUTE.model, /Strip obvious spoken-stream noise/],
-    ["周三核对草稿，确认后周四发给编辑。另外请把最新数据附在后面，方便大家一起核对后再定稿。", route.model, /Perform a light lossless inversion/],
-    ["先说今天这个事，不对，改一下顺序：第一先核对名单，第二确认预算，第三发给财务。", ROUTE.model, /核心公理：口述转写|First principle: raw transcript/],
-  ]) {
-    const model = fakeModel(JSON.stringify({ text: rawText }));
-    await makeService({ model }).polish({ rawText, llm: ROUTE, shortCleanup, profile: "private profile",
-      fieldContext: { before: "private cursor context" } });
-    assert.equal(model.calls.length, 1);
-    assert.equal(model.calls[0].body.model, cleanupModel);
-    assert.match(model.calls[0].body.messages[0].content, prompt);
-  }
-
-  // Route A: cloud primary model without a small model promotes brief -> full (unified adaptive prompt)
-  const routeAModel = fakeModel(JSON.stringify({ text: "周三核对草稿，确认后周四发给编辑。" }));
-  await makeService({ model: routeAModel }).polish({
-    rawText: "周三核对草稿，确认后周四发给编辑。另外请把最新数据附在后面，方便大家一起核对后再定稿。",
-    llm: ROUTE,
-    shortCleanup: { maxUnits: 25, fullAbove: 120, semanticRouting: true, useSmallModel: false },
-  });
-  assert.equal(routeAModel.calls.length, 1);
-  assert.match(routeAModel.calls[0].body.messages[0].content, /核心公理：口述转写|First principle: raw transcript/);
-});
-
-test("canLocalTidyDirect allows clean 15-25 unit sentences and blocks filler, stutter, mixed-script, and missing punctuation", () => {
-  for (const clean of [
-    "好的，收到。",
-    "收到，我一会儿看完就回复你。",
-    "麻烦帮我把昨天的会议纪要发一下。",
-    "明天上午十点我们开个短会。",
-    "你看看这个方案怎么样？",
-  ]) {
-    assert.equal(canLocalTidyDirect(clean), true, `expected local direct for: ${clean}`);
-  }
-  for (const needsLLM of [
-    "那个，明天下午就是三点开会吧。",
-    "帮我查一下 api 的文档",
-    "你明天有空吗",
-    "我我我想问下怎么改",
-    "帮我把文件发发给我",
-    "今天天气很好，我们去吃火锅，顺便买杯咖啡。",
-    "今天下午三点在三楼会议室开项目复盘会记得带电脑",
-  ]) {
-    assert.equal(canLocalTidyDirect(needsLLM), false, `expected LLM cleanup for: ${needsLLM}`);
-  }
-});
-
 test("recommendEffortHint maps LLM first-principles effort to native vendor labels without regex guessing", () => {
   assert.equal(detectAgentTarget("com.google.antigravity", "")?.id, "antigravity");
   assert.equal(detectAgentTarget("com.googlecode.iterm2", "OpenCode — workspace")?.id, "opencode");
@@ -1062,7 +1056,7 @@ test("recommendEffortHint maps LLM first-principles effort to native vendor labe
   assert.equal(recommendEffortHint("全面审计", { appHint: "com.googlecode.iterm2", windowTitle: "Claude Code", modelEffort: "ultra" }), "Max");
 });
 
-test("short and full-tier dictation in an agent tool use first-principles LLM effort while trivial acks stay localDirect", async () => {
+test("dictation in agent tools receives the effort hint at every length and ordinary apps omit it", async () => {
   // 1) Short clean prompt in an Agent tool routes to LLM for first-principles effort judgment
   const shortPrompt = "我想做一个更有创意的新交互方案。";
   const shortAgentModel = fakeModel(JSON.stringify({
@@ -1081,7 +1075,7 @@ test("short and full-tier dictation in an agent tool use first-principles LLM ef
   assert.match(shortAgentModel.calls[0].body.messages[0].content, /first-principles question/);
   assert.equal(shortAgentRes.effortHint, "High");
 
-  // 2) Trivial ack in an Agent tool stays 0ms localDirect with 0 model calls and no effortHint
+  // A short acknowledgment still invokes the primary model.
   const ackModel = fakeModel(JSON.stringify({ text: "好的" }));
   const ackRes = await makeService({ model: ackModel }).polish({
     rawText: "好的",
@@ -1089,11 +1083,11 @@ test("short and full-tier dictation in an agent tool use first-principles LLM ef
     appHint: "com.google.antigravity",
     shortCleanup: { maxUnits: 25, fullAbove: 120, semanticRouting: true, useSmallModel: false },
   });
-  assert.equal(ackModel.calls.length, 0);
-  assert.equal(ackRes.localDirect, true);
+  assert.equal(ackModel.calls.length, 1);
+  assert.equal(ackRes.model, ROUTE.model);
   assert.equal(ackRes.effortHint, undefined);
 
-  // 3) Short clean sentence in a non-Agent app stays 0ms localDirect
+  // Normal apps also send short, already punctuated dictation through the model.
   const nonAgentModel = fakeModel(JSON.stringify({ text: "把通知关掉。" }));
   const nonAgentRes = await makeService({ model: nonAgentModel }).polish({
     rawText: "把通知关掉。",
@@ -1101,8 +1095,8 @@ test("short and full-tier dictation in an agent tool use first-principles LLM ef
     appHint: "com.tencent.xinWeChat",
     shortCleanup: { maxUnits: 25, fullAbove: 120, semanticRouting: true, useSmallModel: false },
   });
-  assert.equal(nonAgentModel.calls.length, 0);
-  assert.equal(nonAgentRes.localDirect, true);
+  assert.equal(nonAgentModel.calls.length, 1);
+  assert.equal(nonAgentRes.model, ROUTE.model);
   assert.equal(nonAgentRes.effortHint, undefined);
 
   // 4) Full-tier dictation in an Agent tool requests and uses LLM effort
@@ -1132,54 +1126,21 @@ test("short and full-tier dictation in an agent tool use first-principles LLM ef
   assert.equal(chatRes.effortHint, undefined);
 });
 
-test("deterministicCleanupTier catches spoken self-corrections, avoids false positives, and escalates compact lists", () => {
-  // Spoken / implicit self-corrections must escalate to full
-  for (const text of [
-    "明天下午三点开会，呃不是，四点半",
-    "在二楼，哦三楼会议室",
-    "发邮件，算了，直接发微信吧",
-    "周三开会，等一下，周四开会",
-    "把颜色换成深蓝色",
-    "不对不对，应该是五点",
-    "我是说下周二发布",
-    "Send it on Tuesday, wait no, Wednesday",
-    "Book for 3pm, make that 4pm",
-  ]) {
-    assert.equal(deterministicCleanupTier(text), "full", `expected full for self-correction: ${text}`);
+test("Apple Chinese dictation uses the on-device full template and direct transcript at every length", async t => {
+  const llm = { baseURL: "http://127.0.0.1/typeleast-apple-intelligence", model: "apple-intelligence" };
+  const policy = { maxUnits: 25, fullAbove: 100, semanticRouting: true, useSmallModel: true, route: ROUTE };
+  for (const rawText of ["好", "收到", "核对稿件，确认后发布。", "核对稿件，确认后把记录交给编辑部。".repeat(9)]) {
+    const service = makeService({ model: { fetchImpl: () => assert.fail("local cleanup attempted an HTTP request") } });
+    const calls = t.mock.method(service, "complete", async () => ({ text: rawText, attempts: 1 }));
+    const result = await service.polish({ rawText, llm, llmBackups: [ROUTE], hasConfiguredBackups: true, shortCleanup: policy });
+    assert.equal(result.model, llm.model);
+    assert.equal(calls.mock.callCount(), 1);
+    const request = calls.mock.calls[0].arguments[0];
+    assert.equal(request.route.model, llm.model);
+    assert.ok(request.system.startsWith(CLEANUP_ZH_COMPACT_PROMPT));
+    assert.equal(request.user, rawText);
+    assert.equal(result.fallback, false);
   }
-  // Idiomatic / evaluative phrases must NOT falsely escalate to full
-  for (const text of [
-    "这事儿就算了吧，别管了。",
-    "我们第一次合作，最后结果还不错。",
-    "我觉得这个方案不对，最好再确认一下。",
-    "你说对了，这个确实没问题。",
-    "This is our first time trying this, actually pretty good.",
-  ]) {
-    assert.equal(deterministicCleanupTier(text), "minimal", `expected minimal (no false positive): ${text}`);
-  }
-  // Compact multi-item lists must not be trapped in minimal (2-item -> brief, 3+ clause lists -> full)
-  assert.equal(deterministicCleanupTier("帮我改两个地方：按钮变蓝、字号调大"), "brief");
-  assert.equal(deterministicCleanupTier("帮我改三个东西：按钮变蓝、字号调大、加个导出"), "full");
-  assert.equal(
-    deterministicCleanupTier("这个页面要改几个地方，顶部导航简化，中间卡片加同比，底部按钮悬浮，导出支持 CSV 和 Excel"),
-    "full",
-  );
-});
-
-test("Apple Intelligence cleanup never sends text to a cloud small model or backup", async () => {
-  const local = { baseURL: "http://127.0.0.1/typeleast-apple-intelligence", model: "apple-intelligence", apiKey: "" };
-  const service = makeService({ model: { fetchImpl: () => assert.fail("local cleanup attempted an HTTP request") } });
-  const checkedRoutes = [];
-  service.complete = async ({ route }) => {
-    checkedRoutes.push(route.model);
-    return { text: '{"text":"核对稿件，确认后发布。"}', attempts: 1 };
-  };
-  const result = await service.polish({
-    rawText: "核对稿件，确认后发布。", llm: local, llmBackups: [ROUTE], hasConfiguredBackups: true,
-    shortCleanup: { maxUnits: 25, fullAbove: 100, semanticRouting: true, useSmallModel: true, route: ROUTE },
-  });
-  assert.equal(result.model, local.model);
-  assert.deepEqual(checkedRoutes, [local.model]);
 });
 
 test("explicit schedule correction removes the old time without removing a separate same-day task", async () => {

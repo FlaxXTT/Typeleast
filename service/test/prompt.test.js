@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { CLEANUP_PROMPT, CLEANUP_ZH_PROMPT, briefCleanupSystemPrompt, cleanupSystemPrompt, isChineseDominant, minimalCleanupSystemPrompt, PROFILE_LIMIT } from "../lib/prompts/cleanup.js";
+import { CLEANUP_PROMPT, CLEANUP_ZH_PROMPT, cleanupSystemPrompt, isChineseDominant, PROFILE_LIMIT } from "../lib/prompts/cleanup.js";
 import { directTranslatePrompt, TRANSLATE_PROMPT, translateBatches, translateUserMessage } from "../lib/prompts/translate.js";
 import { buildUserMessage, HARNESS_ADDENDUM_MARKER, PROMPT_SOURCES, PROMPT_VERSION, systemPromptFor } from "../lib/prompt.js";
 import { PROFILE_PROMPT, profileMessage, readProfile } from "../lib/prompts/profile.js";
@@ -12,10 +12,15 @@ test("the dictation prompt is the maintainer's cleanup.md, verbatim", () => {
   assert.match(PROMPT_VERSION, /-dictation\+assistant\+translate$/);
   const file = readFileSync(new URL("../lib/prompts/cleanup.md", import.meta.url), "utf8").trim();
   assert.equal(CLEANUP_PROMPT, file);
-  assert.ok(CLEANUP_PROMPT.startsWith("You are a speech ghost-editor."));
-  assert.match(CLEANUP_PROMPT, /First principle:/);
   assert.equal(systemPromptFor(), CLEANUP_PROMPT);
   assert.equal(systemPromptFor({ fieldContext: null, profile: "" }), CLEANUP_PROMPT);
+});
+
+test("the cloud cleanup templates use the same JSON output contract", () => {
+  for (const prompt of [CLEANUP_PROMPT, CLEANUP_ZH_PROMPT]) {
+    assert.match(prompt, /\{"text":\s*"\.\.\."\}/u);
+    assert.ok(prompt.includes('\\n'));
+  }
 });
 
 test("the learned description is appended after static rules for prefix caching and is capped", () => {
@@ -36,25 +41,15 @@ test("isChineseDominant excludes Japanese kana and English-dominant mixed uttera
   assert.equal(cleanupSystemPrompt("", "", { rawText: "今天下午三点开会，把三个需求过一下。" }), CLEANUP_ZH_PROMPT);
 });
 
-test("custom dictation prompts also retain the question and rhetorical tone rules", () => {
+test("the custom dictation prompt retains question, uncertainty, and nested-outline guidance", () => {
   const custom = "Tidy this transcript.";
-  const prompts = [minimalCleanupSystemPrompt(custom), briefCleanupSystemPrompt(custom), cleanupSystemPrompt("", custom)];
-  for (const prompt of prompts) {
-    assert.ok(prompt.startsWith(custom));
-    assert.match(prompt, /keep each direct or rhetorical question as a question/iu);
-    assert.match(prompt, /keep statements of uncertainty as statements/iu);
-  }
-});
-
-test("only full cleanup asks for multi-point logical restructuring, including with a customized prompt", () => {
-  for (const prompt of [cleanupSystemPrompt(), cleanupSystemPrompt("", "Keep my wording concise.")]) {
-    assert.match(prompt, /read the entire utterance|read the whole utterance/iu);
-    assert.match(prompt, /group by logical theme|desired behavior.*constraints.*deliverables/iu);
-    assert.match(prompt, /natural paragraphs/iu);
-    assert.match(prompt, /action boundaries|before acting|wait for a choice/iu);
-  }
-  for (const prompt of [minimalCleanupSystemPrompt(), briefCleanupSystemPrompt()]) {
-    assert.doesNotMatch(prompt, /group by logical theme|desired behavior.*deliverables/iu);
+  const prompt = cleanupSystemPrompt("", custom);
+  assert.ok(prompt.startsWith(custom));
+  assert.match(prompt, /keep each direct or rhetorical question as a question/iu);
+  assert.match(prompt, /keep statements of uncertainty as statements/iu);
+  for (const system of [cleanupSystemPrompt(), prompt]) {
+    assert.match(system, /1\., 2\., 3\.|\x601\.\x60, \x602\.\x60, \x603\.\x60/u);
+    assert.match(system, /\(a\).*\(b\)/u);
   }
 });
 

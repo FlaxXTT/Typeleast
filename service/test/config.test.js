@@ -9,12 +9,13 @@ test("an empty configuration is valid and returns the documented key set", () =>
   const result = validateConfig({});
   assert.deepEqual(result.issues, []);
   assert.deepEqual(Object.keys(result.value).sort(), [
-    "dictionary", "language", "maxAudioBytes", "maxDurationSeconds",
+    "deepSeekIntentReview", "dictionary", "language", "maxAudioBytes", "maxDurationSeconds",
     "maxOutputTokens", "numThreads", "redactSecrets", "strength", "temperature", "timeoutMs",
   ]);
   assert.equal(result.value.temperature, 0.3, "matches the actual cleanup default");
   assert.equal(result.value.strength, "prompt");
   assert.equal(result.value.redactSecrets, true);
+  assert.equal(result.value.deepSeekIntentReview, false);
   assert.equal(result.value.numThreads, 2);
 });
 
