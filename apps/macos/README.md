@@ -55,7 +55,7 @@ without clicks and without touching the installed app.
 - Node.js: a release package carries its own at `Contents/Resources/node/bin/node`.
   Otherwise the app looks for Homebrew, the nodejs.org installer, Volta, nvm, fnm,
   mise, asdf and finally the login shell's `PATH`, and uses the first Node.js 22+.
-  "设置 → 本地服务 → 选择 Node.js…" picks one by hand.
+  Use **Settings → General → Advanced → Select Node.js…** to pick a Node.js executable.
 - The service is started with `--parent-pid`, so it exits when the app does. Its
   first stdout line carries the port; `~/Library/Application Support/TypeLeast/runtime.json`
   has it too. It is restarted with a back-off if it stops.

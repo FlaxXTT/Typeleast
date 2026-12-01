@@ -9,7 +9,7 @@ which the app starts, watches and stops by itself.
 |---|---|
 | `TypeLeast.Core` | Logic without WPF (the default history protector uses Windows DPAPI): the service client, settings, presets, the single-key tap detector, Node.js discovery. |
 | `TypeLeast.Core.Tests` | A console test runner for Core (no test framework to download). |
-| `TypeLeast` | The WPF app: tray icon, main window (首页 / 历史 / 设置), recording bar, keyboard hook, microphone (NAudio), paste, Credential Manager. |
+| `TypeLeast` | The WPF app: tray icon, main window (Home, History, and Settings), recording bar, keyboard hook, microphone (NAudio), paste, Credential Manager. |
 | `installer/TypeLeast.iss` | Inno Setup script: per-user install, no administrator rights. |
 | `package.ps1` | Builds the release: self-contained `TypeLeast.exe` + service + Node.js → `Setup.exe` and a portable `.zip`. |
 

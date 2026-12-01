@@ -1,6 +1,6 @@
 # TypeLeast 使用指南
 
-[返回首页](../README.md) · [English](user-guide.en.md)
+[返回中文 README](../README.zh-CN.md) · [English](user-guide.en.md)
 
 ## 安装和首次听写
 
