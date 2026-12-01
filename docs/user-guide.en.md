@@ -1,6 +1,6 @@
 # TypeLeast user guide
 
-[Back to the README](../README.en.md) · [简体中文](user-guide.md)
+[Back to the README](../README.md) · [Chinese guide](user-guide.md) · [Windows guide](../apps/windows/README.md)
 
 ## Install and try dictation
 
@@ -12,9 +12,11 @@ The current release requires macOS 14 or later on an Apple silicon Mac. [Downloa
 
 The app uses a persistent publisher certificate and has yet to be notarized by Apple. Use the SHA-256 file on the release page and the signing documentation to verify the download. [Code signing and Keychain migration](CODE_SIGNING_POLICY.md)
 
+The interface follows your system language on first launch. You can choose English or Simplified Chinese in **Settings → General → Interface language**. Restart TypeLeast to apply the change.
+
 ## Choose a speech recognizer and a text model
 
-Open **Settings → Models**. Speech recognition and text cleanup are configured separately.
+Open **Settings → Model**. Speech recognition and text cleanup are configured separately.
 
 | Purpose | Option | Setup |
 | --- | --- | --- |
@@ -24,7 +26,11 @@ Open **Settings → Models**. Speech recognition and text cleanup are configured
 
 Presets include DeepSeek, Zhipu GLM, Kimi, Qwen, OpenRouter, OpenAI, and Ollama. You can also configure a custom endpoint. Enter the provider’s base URL. Use the model picker or connection test in Settings to check what is available. Cloud providers may bill you separately.
 
-Basic dictation needs speech recognition and system permissions. You can turn text cleanup off in Dictation settings. With a selection, the translation shortcut opens a separate panel. With no selection, the same shortcut starts or stops recording and inserts the translation at the cursor.
+Basic dictation needs speech recognition and system permissions. You can turn text cleanup off in Dictation settings.
+
+### Quick Translate
+
+Select text in another app, then click the **Translate** button beside the selection or press **Fn + Left Shift**. The translation opens in a separate panel, where you can copy it. The default output is English. To change the language for selected text, use **Settings → Translation → Quick Translate**. With no text selected, press the same shortcut to start or stop recording and insert the spoken translation at the cursor.
 
 ### Vocabulary and conferences
 

@@ -1,16 +1,16 @@
-# TypeLeast 本地服务
+# TypeLeast local service
 
-macOS 和 Windows 两个 App 共用的后台服务（Node.js，没有界面）：
+The macOS and Windows apps share a headless Node.js service.
 
-- **本地识别**：SenseVoice int8，用 [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) 在本机运行；超过 20 秒的录音先用 Silero VAD 按停顿切分。
-- **整理**：用 App 随请求带来的模型和 API Key（任何 OpenAI 兼容接口）调用大模型，提示词见 `lib/prompts/cleanup.md`；没有 Key 时返回去掉口水词的原文。
-- **使用场景描述**：App 发来历史里的术语纠正和意图，生成一段不超过 1000 字的描述；之后每次整理附在提示词里。服务不保存。
+- **Local recognition** runs SenseVoice INT8 on the device with [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx). For recordings over 20 seconds, Silero VAD first splits the audio at pauses.
+- **Text cleanup** uses the model and any API key the app supplies per request. The service accepts OpenAI-compatible endpoints and uses the prompts in `lib/prompts/cleanup.md`. When no model route is configured, it returns the transcript with filler words removed.
+- **Work profile** uses terminology corrections and intent from the app's history to generate a description of up to 1,000 characters. The app can include it in subsequent cleanup requests. The service keeps it in memory only for the request.
 
-App 会自己启动和停止这个服务，普通用户不需要单独运行它。
+The desktop app starts and stops the service automatically.
 
-## 运行
+## Run locally
 
-需要 Node.js 22 或更新版本。
+Use Node.js 22 or later.
 
 ```bash
 npm ci
@@ -18,63 +18,62 @@ npm run setup-models
 npm start
 ```
 
-- `npm run setup-models`：下载语音模型（约 241 MB，从 Hugging Face，逐个校验 SHA-256）。已经有这些文件时用 `npm run setup-models -- --from <文件夹>` 导入（会在六层子目录内按文件名查找并校验）。设置环境变量 `HF_ENDPOINT` 可以换成镜像。
-- `npm start`：启动服务。成功后标准输出第一行是 `{"event":"ready","port":…,"pid":…,"version":…}`，日志写到标准错误。
-- 命令行参数：`--state-dir <目录>`、`--models-dir <目录>`、`--port <端口>`（默认 0，即由系统分配）、`--parent-pid <进程号>`（该进程退出时服务也退出）。
+- `npm run setup-models` downloads about 241 MB of model files from Hugging Face and verifies each file's SHA-256 digest. To import existing files, run `npm run setup-models -- --from <directory>`. It searches up to six directory levels and verifies the files it finds. Set `HF_ENDPOINT` to use a different mirror.
+- `npm start` starts the service. The first stdout line is a JSON object with `event: "ready"`, `port`, `pid`, and `version`. Logs go to stderr.
+- Command-line options include `--state-dir <directory>`, `--models-dir <directory>`, `--port <number>`, and `--parent-pid <pid>`. The default port is `0`, which lets the OS assign one. With `--parent-pid`, the service exits when that process exits.
 
-## 文件位置
+## File locations
 
 | | macOS | Windows | Linux |
 |---|---|---|---|
-| 状态目录 | `~/Library/Application Support/TypeLeast` | `%APPDATA%\TypeLeast` | `~/.config/typeleast` |
-| 模型目录 | `~/Library/Application Support/TypeLeast/models` | `%LOCALAPPDATA%\TypeLeast\models` | `~/.local/share/typeleast/models` |
+| State directory | `~/Library/Application Support/TypeLeast` | `%APPDATA%\TypeLeast` | `~/.config/typeleast` |
+| Model directory | `~/Library/Application Support/TypeLeast/models` | `%LOCALAPPDATA%\TypeLeast\models` | `~/.local/share/typeleast/models` |
 
-环境变量 `TYPELEAST_HOME` 覆盖状态目录（模型放在它下面的 `models`），`TYPELEAST_MODELS` 单独覆盖模型目录。
+`TYPELEAST_HOME` overrides the state directory and puts models in its `models` subdirectory. `TYPELEAST_MODELS` overrides the model directory independently.
 
-状态目录里有：`api-token`（访问令牌）、`runtime.json`（当前端口），以及可选的 `config.json`。服务不保存听写历史和词典：历史在 App 里加密保存，词典随每次请求发送。旧版本留下的 `history.jsonl`、`dictionary.json` 会在启动时删除。
+The state directory contains the access token in `api-token`, the active port in `runtime.json`, and an optional `config.json`. The app stores dictation history encrypted and sends vocabulary with each request. The service removes obsolete `history.jsonl` and `dictionary.json` files at startup.
 
-## config.json（可选）
+## Optional configuration
 
-一般不需要。例如：
+Most installations can use the defaults. An example `config.json` follows.
 
 ```json
 { "timeoutMs": 15000, "numThreads": 4 }
 ```
 
-| 键 | 默认 | 说明 |
+| Key | Default | Description |
 |---|---|---|
-| `timeoutMs` | 300000 | 单次模型请求的时限上限；每次整理或翻译任务有 5 分钟总预算，超时退回原文 |
-| `maxOutputTokens` | 800 | 整理结果的长度上限 |
-| `temperature` | 0.8 | 提示词按 0.8 调过 |
-| `strength` | `prompt` | `off` 不调模型；`conservative` / `prompt` / `maximal` 只影响校验的严格程度 |
-| `language` | `auto` | 识别语言：`auto`、`zh`、`en`、`yue`、`ja`、`ko` |
-| `numThreads` | 2 | 识别用的 CPU 线程数 |
-| `redactSecrets` | `true` | 发给模型前抹掉看起来像密钥、密码的内容 |
+| `timeoutMs` | `300000` | Upper limit for a single model request. Each cleanup or translation task has a five-minute budget and falls back when it times out. |
+| `maxOutputTokens` | `800` | Maximum length of the cleanup result. |
+| `temperature` | `0.8` | The temperature used to tune the prompts. |
+| `strength` | `prompt` | `off` bypasses the model. `conservative`, `prompt`, and `maximal` affect validation strictness. |
+| `language` | `auto` | Recognition language. Options include `auto`, `zh`, `en`, `yue`, `ja`, and `ko`. |
+| `numThreads` | `2` | CPU threads used for recognition. |
+| `redactSecrets` | `true` | Redact text that looks like a key or password before sending it to the model. |
 
-翻译每批的默认时限为 `max(90000, 原文字符数 × 80)` 毫秒，同时受 `timeoutMs` 和任务剩余时间限制。配置备用服务商不会缩短这一时限；取消请求仍会立即停止等待。事实核对有单独的时限，也计入任务总预算。
+The default timeout for each translation batch is the greater of 90,000 ms and 80 ms per source character, bounded by `timeoutMs` and the task's remaining time. A fallback provider uses the same batch budget. Cancellation ends the wait immediately. Fact checking has its own timeout within the task budget.
 
-模型、接口地址和 API Key **不在**这里配置：App 每次请求时带过来，服务不保存。
+The app sends the model ID, endpoint, and API key with each request. The service keeps those values for the request only.
 
-## HTTP 接口
+## HTTP API
 
-地址 `http://127.0.0.1:<port>/api/voice-polish`，每个请求都要带 `Authorization: Bearer <api-token 文件的内容>`，`Host` 必须是回环地址。
+Send requests to `http://127.0.0.1:<port>/api/voice-polish` with `Authorization: Bearer <contents of api-token>`. The `Host` header must refer to a loopback address.
 
-| 方法 | 路径 | 说明 |
+| Method | Path | Description |
 |---|---|---|
-| GET | `/health` | 状态：`ok`（识别就绪）、`service`、`version`、`speech`（`phase`、下载进度）、统计 |
-| POST | `/dictate` | 请求体是 JSON 对象 `{profile?}`（字节数见 `x-voice-meta-bytes`，可为 0）加 16 kHz 单声道 16 位 WAV（44 字节头）；请求头 `x-voice-language`、`x-voice-app`、`x-voice-strength`、可选 `x-voice-context`、`x-voice-llm`（base64 JSON：`{baseURL, model, apiKey}`） |
-| POST | `/polish` | JSON `{text, strength?, llm?, profile?}`，只整理文字 |
-| POST | `/prompts/recommend-model` | JSON `{llm, appHint, windowTitle, task}`，读取当前应用厂商的官方模型页并推荐一个模型 |
-| POST | `/test-llm` | JSON `{llm}`，测试一次模型连接 |
-| POST | `/profile` | JSON `{llm, items}`：历史里的术语纠正和意图，返回 `{profile}`；只读取，不保存 |
-| POST | `/models/download` | 开始下载语音模型，进度见 `/health` |
+| GET | `/health` | Read service version, recognition readiness (`ok`), speech phase, download progress, and statistics. |
+| POST | `/dictate` | Send optional JSON metadata (`{profile?}`) followed by 16 kHz mono PCM16 WAV with a 44-byte WAV header. `x-voice-meta-bytes` specifies the metadata length and can be 0. Request headers include `x-voice-language`, `x-voice-app`, `x-voice-strength`, optional `x-voice-context`, and `x-voice-llm` with base64-encoded JSON (`{baseURL, model, apiKey}`). |
+| POST | `/polish` | Clean up text from JSON `{text, strength?, llm?, profile?}`. |
+| POST | `/prompts/recommend-model` | With JSON `{llm, appHint, windowTitle, task}`, consult the target app's official model catalog and suggest a model. |
+| POST | `/test-llm` | Test a model connection with JSON `{llm}`. |
+| POST | `/profile` | Build a work description from JSON `{llm, items}` and return `{profile}` without saving the source items. |
+| POST | `/models/download` | Start a speech model download. Track progress through `/health`. |
 
-## 测试
+## Test
 
 ```bash
 npm test
 node scripts/check-redaction.mjs
-node scripts/tune-novelty.mjs
 ```
 
-`npm test` 不联网；装好模型后会多跑一项真实识别。`scripts/live-acceptance.mjs` 和 `scripts/cleanup-acceptance.mjs` 对正在运行的服务调用真实模型（会消耗额度），需要先设置 `TYPELEAST_LLM_BASE_URL`、`TYPELEAST_LLM_MODEL`、`TYPELEAST_LLM_KEY`。
+`npm test` runs offline and includes a real recognition check when the speech model is installed. `scripts/live-acceptance.mjs` and `scripts/cleanup-acceptance.mjs` can call a real model through a running service and may incur provider charges. Set `TYPELEAST_LLM_BASE_URL`, `TYPELEAST_LLM_MODEL`, and `TYPELEAST_LLM_KEY` for those runs.
