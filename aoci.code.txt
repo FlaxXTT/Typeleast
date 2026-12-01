@@ -153,7 +153,7 @@ StubServer.swift[TN4S]: F:给客户端契约测试提供最小回环HTTP桩 | R:
 build-mlx.sh[TV4T]: F:验证MLX构建脚本选择当前Xcode生成的Metal库 | R:code:apps/macos/scripts/build-mlx.sh | A:独立脚本入口 | S:-
 main.swift[TQ5L]: F:运行 macOS 服务通信、录音重试、粘贴、设置迁移和窗口交互回归 | R:code:apps/macos/Sources/DictationController.swift,code:apps/macos/Sources/Inserter.swift,code:apps/macos/Sources/Settings.swift,code:apps/macos/Sources/ServiceClient.swift,code:apps/macos/Sources/History.swift | A:macOS 证明测试入口、回环服务与录音夹具 | S:旧的小模型偏好不能改变历史重整的主模型，两个旧短档提示词文件须原样保留。剪贴板回归使用独立粘贴板并要求桌面会话和显式测试开关。
 package-names.sh[TV4T]: F:覆盖安全发布文件名和已有输出保护 | R:code:apps/macos/scripts/package-names.sh,code:apps/macos/package.sh | A:打包命名回归入口 | S:-
-package-runtime.mjs[TV4T]: F:使用包内Node和隔离状态目录验证随包服务 | R:code:apps/macos/package.sh,code:service/lib/server.js | A:独立运行时检查 | S:-
+package-runtime.mjs[TV4T]: F:用包内 Node 在隔离状态目录验证原生引擎、中文转换词典和服务启动 | R:code:apps/macos/package.sh,code:service/lib/variants.js,code:service/lib/server.js | A:安装包运行时冒烟检查 | S:校验包内 ESM 词典并用 applyVariants 实测简转繁。无已下载语音模型时健康请求仍返回 HTTP 200，ok 为 false。
 publisher-setup.py[TV4S]: F:以模拟下载和鉴权覆盖Mac发布证书安装脚本 | R:code:apps/macos/scripts/setup-release-signing.sh | A:Python夹具入口 | S:-
 update-identity.sh[TS4S]: F:覆盖Mac更新签名身份与钥匙串迁移路径 | R:code:apps/macos/Sources/Updater.swift | A:签名更新回归入口 | S:使用一次性证书与钥匙串
 

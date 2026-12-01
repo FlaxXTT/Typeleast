@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-11-18T17:19:15Z",
-  "updated_at": "2026-12-01T15:58:05Z",
+  "updated_at": "2026-12-01T16:12:24Z",
   "files": {
     ".gitattributes": {
       "role": "index",
@@ -83,9 +83,9 @@
     },
     "aoci.code.txt": {
       "role": "index",
-      "sha256": "b027a95b444261e48ca3350dc793994919e11d3b4a821eae02c3a3b8e60f10b8",
-      "size": 111896,
-      "normalized_sha256": "b027a95b444261e48ca3350dc793994919e11d3b4a821eae02c3a3b8e60f10b8"
+      "sha256": "03e15709d7442d4eaec60621079205d56f19cf19d35b7a63a6edfb60bfb28aee",
+      "size": 112105,
+      "normalized_sha256": "03e15709d7442d4eaec60621079205d56f19cf19d35b7a63a6edfb60bfb28aee"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -842,9 +842,9 @@
     },
     "apps/macos/Tests/package-runtime.mjs": {
       "role": "index",
-      "sha256": "5da0ee25bfa0a14f51b6dbfc5818e5a4f2746c88edd2aa68fa1988e17435f31e",
-      "size": 2914,
-      "normalized_sha256": "5da0ee25bfa0a14f51b6dbfc5818e5a4f2746c88edd2aa68fa1988e17435f31e"
+      "sha256": "96bc58986c1e1b23040b0a8fbba35865fcb9a2a216363ec3a718d819d98f08bc",
+      "size": 3016,
+      "normalized_sha256": "96bc58986c1e1b23040b0a8fbba35865fcb9a2a216363ec3a718d819d98f08bc"
     },
     "apps/macos/Tests/publisher-setup.py": {
       "role": "index",

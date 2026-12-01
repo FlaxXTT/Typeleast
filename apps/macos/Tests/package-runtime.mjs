@@ -3,7 +3,6 @@
 import assert from 'node:assert/strict';
 import { access, mkdtemp, readFile, realpath, rm, stat } from 'node:fs/promises';
 import { constants } from 'node:fs';
-import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -26,11 +25,11 @@ assert((await stat(join(resources, 'service', 'native', 'mlx.metallib'))).size >
 const stateDir = await mkdtemp(join(tmpdir(), 'typeleast-package-runtime-'));
 let handle;
 try {
-  const require = createRequire(join(resources, 'service', 'package.json'));
-  assert((await realpath(require.resolve('opencc-js'))).startsWith(resourceRoot + '/service/'),
-    'runtime dependencies must resolve inside the packaged service');
-  const opencc = require('opencc-js');
-  assert.equal(opencc.Converter({ from: 'cn', to: 'tw' })('汉字'), '漢字');
+  // The macOS package includes the ESM conversion dictionary used by variants.js.
+  const dictionary = await realpath(join(resources, 'service', 'node_modules', 'opencc-js', 'dist', 'esm', 'cn2t.js'));
+  assert(dictionary.startsWith(resourceRoot + '/service/'), 'the OpenCC dictionary must be inside the packaged service');
+  const { applyVariants } = await import(pathToFileURL(join(resources, 'service', 'lib', 'variants.js')));
+  assert.equal(await applyVariants('汉字', { zh: 'tw' }, 'zh'), '漢字');
   const { startService } = await import(pathToFileURL(join(resources, 'service', 'lib', 'server.js')));
   handle = await startService({ stateDir, modelsDir: join(stateDir, 'models'), logger: {} });
   const token = (await readFile(join(stateDir, 'api-token'), 'utf8')).trim();
