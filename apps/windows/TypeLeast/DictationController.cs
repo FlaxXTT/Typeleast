@@ -500,7 +500,7 @@ internal sealed class DictationController
         if (string.IsNullOrWhiteSpace(text)) return new DictateResponse();
         return await Client.PolishAsync(text, options.Language, options.Strength, options.Route, options.TranslateTo,
             options.Variants, ct, fieldContext, History.Profile, betaSession, baseline: baseline, targetWindowTitle: title,
-            shortCleanup: protectedTerms: terms, translatePrompt: translatePrompt);
+            protectedTerms: terms, translatePrompt: translatePrompt);
     }
 
     private async Task Deliver(DictateResponse result, double seconds, OperationTracker.Lease operation, DictationOptions options,
