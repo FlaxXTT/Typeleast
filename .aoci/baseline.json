@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-11-18T17:19:15Z",
-  "updated_at": "2026-12-02T13:19:13Z",
+  "updated_at": "2026-12-02T13:22:31Z",
   "files": {
     ".gitattributes": {
       "role": "index",
@@ -83,9 +83,9 @@
     },
     "aoci.code.txt": {
       "role": "index",
-      "sha256": "7c0d5fde72f72c2d5eec7ea225fd8306547b3993e9965214cde274be0c3b8d16",
+      "sha256": "edb52cfe36eebc22669af9c8dbf9758672f93adf8d433bba40632365716c1581",
       "size": 113858,
-      "normalized_sha256": "7c0d5fde72f72c2d5eec7ea225fd8306547b3993e9965214cde274be0c3b8d16"
+      "normalized_sha256": "edb52cfe36eebc22669af9c8dbf9758672f93adf8d433bba40632365716c1581"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -2757,9 +2757,9 @@
     },
     "site/index.html": {
       "role": "index",
-      "sha256": "5168c628d4cd56834e489aa5344a529f5b9a407d3149d8cd79c292226f55a40a",
+      "sha256": "e741c786774ce8417ae740a733bd69d61ee31c16e460e3b18882d86feb1725b3",
       "size": 48605,
-      "normalized_sha256": "5168c628d4cd56834e489aa5344a529f5b9a407d3149d8cd79c292226f55a40a"
+      "normalized_sha256": "e741c786774ce8417ae740a733bd69d61ee31c16e460e3b18882d86feb1725b3"
     },
     "site/record-film.mjs": {
       "role": "index",

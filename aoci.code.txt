@@ -435,7 +435,7 @@ setup-models.mjs[XV4T]: F:从远程清单或现有目录安装默认识别模型
 _headers[FS4T]: F:定义官网安全响应头及资源缓存 | R:code:site/index.html,code:wrangler.jsonc | A:Content-Security-Policy、Permissions-Policy、Cache-Control | S:官网禁用相机和麦克风请求
 build.sh[OV5T]: F:汇集静态页面、媒体和兼容插件目录到部署产物 | R:code:wrangler.jsonc,code:site/index.html | A:bash site/build.sh、site/dist | S:从文档媒体复制资源，旧客户端仍可读取存在的插件目录
 film.js[DU4M]: F:在官网绘制适配语言和主题的演示短片 | R:code:site/index.html,code:site/record-film.mjs | A:TypeLeastFilm.mount、setLang | S:同一渲染逻辑供在线浏览和离线录制
-index.html[EU6L]: F:呈现官网演示、双语产品说明和分平台下载入口 | R:code:site/film.js,code:site/build.sh,code:.github/workflows/release.yml | A:SITE.downloads、SITE.versions、applyLang | S:下载地址固定到具体发布文件。Apple 芯片版显示 2.1.43 并链接同版本 DMG；Intel 链接独立固定在 1.17.1。
+index.html[EU6L]: F:呈现官网演示、双语产品说明和分平台下载入口 | R:code:site/film.js,code:site/build.sh,code:.github/workflows/release.yml | A:SITE.downloads、SITE.versions、applyLang | S:下载地址固定到具体发布文件。Apple 芯片版显示 2.1.44 并链接同版本 DMG；Intel 链接独立固定在 1.17.1。
 record-film.mjs[XV3T]: F:用浏览器捕获演示帧并编码README媒体 | R:code:site/film.js | A:Playwright Chromium与ffmpeg录制入口 | S:-
 
 ===/<repository>/tools/recognition/===
