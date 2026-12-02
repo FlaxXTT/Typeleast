@@ -12,7 +12,7 @@
 
 <p align="center">
   <a href="https://github.com/FlaxXTT/Typeleast/releases/latest"><strong>Download for macOS</strong></a> ·
-  <a href="https://github.com/FlaxXTT/Typeleast/releases/tag/windows-v2.1.32"><strong>Download for Windows 11 x64</strong></a> ·
+  <a href="https://github.com/FlaxXTT/Typeleast/releases/tag/windows-v2.1.44"><strong>Download for Windows 11 x64</strong></a> ·
   <a href="https://typeleast.promptking.workers.dev/">Website</a>
 </p>
 
@@ -48,7 +48,7 @@ TypeLeast opens in English when English is your system display language. To choo
 
 ### Quick Translate
 
-Select text in another app and press your translation shortcut to open the result in a panel. On macOS, you can also click the Quick Translate button beside the selection. Choose the selection output under **Settings → Translation → Quick Translate**. On Windows v2.1.32, **Right Ctrl** uses **Settings → Translation → Translate to**. The default output language is English on both platforms.
+Select text in another app and press your translation shortcut to open the result in a panel. On macOS, you can also click the Quick Translate button beside the selection. Choose the selection output under **Settings → Translation → Quick Translate**. On Windows, **Right Ctrl** uses **Settings → Translation → Translate to**. The default output language is English on both platforms.
 
 Choose a local or cloud text model in **Settings → Model** for translation. If you use a cloud provider for speech recognition, cleanup, or translation, the relevant content goes to that provider. [Data and privacy](docs/user-guide.en.md#privacy-and-local-data)
 

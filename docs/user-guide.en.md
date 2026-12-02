@@ -66,7 +66,7 @@ macOS Keychain stores API keys. History text is encrypted on your Mac. If **Keep
 | Platform | Last available release |
 | --- | --- |
 | Intel Mac | [v1.17.1](https://github.com/FlaxXTT/Typeleast/releases/tag/v1.17.1) |
-| Windows 10 / 11 (64-bit) | [v1.24.17](https://github.com/FlaxXTT/Typeleast/releases/tag/v1.24.17) · [Windows documentation](../apps/windows/README.md) |
+| Windows 10 (64-bit) | [v1.24.17](https://github.com/FlaxXTT/Typeleast/releases/tag/v1.24.17) · [Windows documentation](../apps/windows/README.md) |
 | macOS 13 | [v1.24.19](https://github.com/FlaxXTT/Typeleast/releases/tag/v1.24.19) |
 
 [Changelog](../CHANGELOG.md) · [Build and test on macOS](../apps/macos/README.md#build-test-package) · [Third-party licenses](../THIRD-PARTY-NOTICES.md)

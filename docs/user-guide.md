@@ -60,7 +60,7 @@ macOS 使用钥匙串保存 API Key。历史正文加密保存在本机。如果
 | 平台 | 最后提供的版本 |
 | --- | --- |
 | Intel Mac | [v1.17.1](https://github.com/FlaxXTT/Typeleast/releases/tag/v1.17.1) |
-| Windows 10 / 11（64 位） | [v1.24.17](https://github.com/FlaxXTT/Typeleast/releases/tag/v1.24.17) · [使用与开发说明](../apps/windows/README.md) |
+| Windows 10（64 位） | [v1.24.17](https://github.com/FlaxXTT/Typeleast/releases/tag/v1.24.17) · [使用与开发说明](../apps/windows/README.md) |
 | macOS 13 | [v1.24.19](https://github.com/FlaxXTT/Typeleast/releases/tag/v1.24.19) |
 
 [版本历史](../CHANGELOG.md) · [macOS 构建与测试](../apps/macos/README.md#build-test-package) · [第三方依赖与许可](../THIRD-PARTY-NOTICES.md)

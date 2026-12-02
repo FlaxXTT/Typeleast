@@ -12,7 +12,7 @@
 
 <p align="center">
   <a href="https://github.com/FlaxXTT/Typeleast/releases/latest"><strong>下载 macOS 版</strong></a> ·
-  <a href="https://github.com/FlaxXTT/Typeleast/releases/tag/windows-v2.1.32"><strong>下载 Windows 11 x64 版</strong></a> ·
+  <a href="https://github.com/FlaxXTT/Typeleast/releases/tag/windows-v2.1.44"><strong>下载 Windows 11 x64 版</strong></a> ·
   <a href="https://typeleast.promptking.workers.dev/">官网</a> ·
   <a href="https://www.bilibili.com/video/BV1eQnH6zESN/">B 站视频</a>
 </p>
@@ -68,7 +68,7 @@
 
 ### Quick Translate 划词翻译
 
-在其他应用选中文字后按翻译快捷键，即可打开译文面板。macOS 也可以点选区旁的 Quick Translate 按钮，在 **设置 → 翻译 → Quick Translate** 设定划词的译入语言。Windows v2.1.32 按 **右 Ctrl**，译入语言取自 **设置 → 翻译 → 翻译成**。双端的默认译入语言都是英语。
+在其他应用选中文字后按翻译快捷键，即可打开译文面板。macOS 也可以点选区旁的 Quick Translate 按钮，在 **设置 → 翻译 → Quick Translate** 设定划词的译入语言。Windows 按 **右 Ctrl**，译入语言取自 **设置 → 翻译 → 翻译成**。双端的默认译入语言都是英语。
 
 语音识别可以使用本地模型，也可以连接云端服务。先在 **设置 → 模型** 配置本地或云端文本模型，即可使用翻译。启用云端识别、整理或翻译时，相应内容会发送给所选的服务商。[数据与隐私](docs/user-guide.md#隐私与本机数据)
 

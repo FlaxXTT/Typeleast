@@ -19,7 +19,7 @@ dotnet run --project TypeLeast
 
 `package.ps1` builds Setup and Portable packages with a self-contained app, verified Node.js, the shared service, and the CPU INT8 SenseVoice model with Silero VAD. The three GPU packs are separate assets. Choose a pack under Settings → Models → Hardware acceleration. TypeLeast recommends a pack from DXGI adapter data and falls back to CPU after a GPU failure. NVIDIA needs a compatible installed display driver. Windows manages the drivers needed by DirectML and OpenVINO.
 
-The [Windows workflow](../../.github/workflows/release-windows.yml) runs native tests, packages the app, exercises the installer, and renders the UI at three output scales. Its release artifact contains the two client packages, three GPU packs, and a SHA-256 inventory. A release run on main can publish them under `windows-v<version>`.
+The [Windows workflow](../../.github/workflows/release-windows.yml) runs native tests, packages the app, exercises the installer, and renders the UI at three output scales. Its release artifact contains the two client packages, three GPU packs, and a SHA-256 inventory. For a synchronized release, match the Windows version in `Directory.Build.props` and `TypeLeast/app.manifest` to the macOS release. Dispatch **Release Windows x64** on the same release commit on main with **publish** enabled. After all Windows checks pass, the workflow publishes `windows-v<version>` and preserves the macOS latest-release feed. Update both Windows website download links after the assets are public.
 
 ## Local state
 
