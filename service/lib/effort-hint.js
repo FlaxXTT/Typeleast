@@ -13,6 +13,8 @@
  * @module typeleast-service/effort-hint
  */
 
+import { windowsAgentTarget } from "./windows-agent-target.js";
+
 const AGENT_TOOLS = [
   { id: "antigravity", name: "Antigravity", role: "coding agent", bundleRe: /^(?:com\.google\.antigravity|com\.antigravity\.app|antigravity)$/iu, titleRe: /\bantigravity\b/iu },
   { id: "opencode", name: "OpenCode", role: "coding agent", bundleRe: /^(?:ai\.opencode\.desktop|opencode)$/iu, titleRe: /\bopen\s*code\b/iu },
@@ -61,9 +63,15 @@ export function agentTitleForHost(appHint, windowTitle) {
   return "";
 }
 
+export function detectWindowsAgentId(appHint, windowTitle) {
+  return windowsAgentTarget(appHint, windowTitle, AGENT_TOOLS);
+}
+
 /** Detect a dedicated agent app or an explicitly named agent in a supported host. */
 export function detectAgentTarget(appHint, windowTitle) {
   const app = String(appHint ?? "").trim();
+  const windows = detectWindowsAgentId(app, windowTitle);
+  if (windows) return AGENT_TOOLS.find(tool => tool.id === windows);
   const direct = AGENT_TOOLS.find(tool => tool.bundleRe?.test(app));
   if (direct) return direct;
   const title = agentTitleForHost(app, windowTitle);

@@ -1147,6 +1147,19 @@ test("dictation in agent tools receives the effort hint at every length and ordi
   assert.match(agentModel.calls[0].body.messages[0].content, /effort_basis/);
   assert.equal(agentRes.effortHint, "Extra High");
 
+  const terminalModel = fakeModel(JSON.stringify({ text: promptText, effort: "extra_high" }));
+  const terminalRes = await makeService({ model: terminalModel }).polish({
+    rawText: promptText,
+    llm: ROUTE,
+    appHint: "WindowsTerminal.exe",
+    targetWindowTitle: "Claude Code",
+    fieldContext: { windowTitle: "Codex" },
+    shortCleanup: { maxUnits: 25, fullAbove: 120, semanticRouting: true, useSmallModel: false },
+  });
+  assert.equal(terminalModel.calls.length, 1);
+  assert.match(terminalModel.calls[0].body.messages[0].content, /Claude Code \(coding agent\)/);
+  assert.equal(terminalRes.effortHint, "Xhigh");
+
   // 5) Full-tier dictation in a non-Agent app never appends effort_basis
   const chatModel = fakeModel(JSON.stringify({ text: promptText }));
   const chatRes = await makeService({ model: chatModel }).polish({

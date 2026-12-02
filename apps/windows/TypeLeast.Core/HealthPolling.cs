@@ -8,7 +8,7 @@ public static class HealthPolling
 {
     public static readonly TimeSpan Busy = TimeSpan.FromSeconds(2), Idle = TimeSpan.FromSeconds(30);
 
-    /// <summary>History retention and expired recordings are tidied this often (and after each dictation).</summary>
+    /// <summary>History retention is checked this often and after each dictation.</summary>
     public static readonly TimeSpan Housekeeping = TimeSpan.FromHours(1);
 
     public static TimeSpan Interval(bool serviceUp, string? speechPhase, string? operationPhase) =>

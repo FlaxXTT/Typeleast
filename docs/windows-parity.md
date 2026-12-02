@@ -1,5 +1,31 @@
 # Windows parity: evidence and delivery
 
+## Windows 11 x64 and macOS v2.1.31
+
+The macOS parity baseline is v2.1.31 at `39987e11f412cf03bf69ba336b3db45e400f208d`. Windows v2.1.31 was published from `9b81112`. Begin desktop acceptance with the published Setup or Portable package. [Windows release](https://github.com/FlaxXTT/Typeleast/releases/tag/windows-v2.1.31) · [Source PR](https://github.com/FlaxXTT/Typeleast/pull/203)
+
+| Phase | Evidence and remaining acceptance |
+|---|---|
+| 1. Service contracts, ASR runtimes, and history | Windows CI passed 344 Node tests with 14 skips and 763 .NET core checks with zero failures, including native DPAPI. The service tests cover checksum rejection, atomic runtime selection, OpenVINO → DirectML fallback, and CPU retry. GPU inference and driver compatibility are open. |
+| 2. Hub, settings, and onboarding | Native WPF Release built with zero errors and the existing WFAC010 manifest warning. The renderer produced 204 images across both languages, both themes, and 96, 144, and 192 DPI outputs. Native scaling, onboarding interaction, and visual parity with the Mac baseline are open. |
+| 3. Voice capsule and delivery | CI checked native overlay flags and rendered six capsule states. The renderer advances a synthetic frame clock. A desktop capture is needed for actual frame rate, mixed-DPI placement, editor and terminal focus, and provider-specific closing labels. |
+| 4. Vocabulary, Harness EQ, Conference, and online ASR | CI fed public, checksum-pinned WAV audio directly to the installed CPU dictation and dual-track Conference endpoints. Interactive vocabulary editing, shortcut and wheel behavior, WASAPI capture, GPU inference, and authenticated online ASR are open. |
+| 5. Privacy and release | CI installed, started, and uninstalled the per-user application. Setup, Portable, and all three runtime archives were published and matched to the CI SHA-256 inventory. Windows Hello PIN and biometric verification, the interactive upgrade path, and the full user journey are open. |
+
+[Build and test run](https://github.com/FlaxXTT/Typeleast/actions/runs/46347724621) · [Asset verification and publication](https://github.com/FlaxXTT/Typeleast/actions/runs/46349470814)
+
+### Windows 11 desktop acceptance
+
+Record the Windows build, CPU architecture, GPU model and driver, display scales and refresh rates, and TypeLeast asset name for each run. Use disposable text, audio, and agent configuration. Attach observations and timing measurements with each result.
+
+1. Install Setup in a fresh Windows profile and launch TypeLeast. Complete the four onboarding exercises. Launch the Portable build separately and check that offline CPU dictation works with networking disabled after setup.
+2. Open Settings → Models → Hardware acceleration. On one machine for each supported vendor, verify the DXGI recommendation, download the matching pack from the app, and switch between that pack and CPU. Record the backend shown in settings and whether dictation and Conference still return text after switching. For NVIDIA, report inference time divided by audio duration for a fixed Conference sample against the `RTF < 0.03` target. Record initialization fallback on a test machine where the selected provider cannot start.
+3. At 100%, 150%, and 200% scaling in both themes, compare the Hub, Cadence hover, History, settings, and onboarding with macOS v2.1.31. Move a live capsule between monitors with different scales. Record its frame rate and six states, then check native effort labels and the final hold in supported Agent windows. During an ordinary editor run, switch windows before delivery and verify the intended editor receives the text. In a disposable terminal, verify that multiline dictated text arrives as one line and remains unsubmitted.
+4. Save a hotword and a replacement in Vocabulary, dictate a sample, and check the resulting text. In Harness EQ, scan disposable local Skill and MCP entries, import a public test Skill through GitHub, and archive it as Markdown. Open the wheel with Right Alt + Space and a custom chord. Check focus, the hover preview, cancellation through the neutral area, and delivery after release. Record distinguishable microphone and playback samples in Conference and verify the two tracks with local GPU recognition. Repeat with Doubao File ASR 2.0 and a private test TOS bucket. Run one dictation through each available online ASR provider and check that prompt mode can show a model recommendation.
+5. Enable the privacy lock, save test credentials and history, and restart the app. Check Windows Hello PIN and biometric unlock on enrolled hardware and current-user DPAPI fallback on a machine without enrollment. Verify a migrated history recording can be retried during its 24-hour retention window. Upgrade from an older installed Windows version through the updater, confirm the new version relaunches with settings intact, then uninstall the test installation.
+
+## Historical 1.16.0 validation
+
 Baseline: `76c88f9be06d6e559180dec0afe7ea7714ba048f` (准备 1.16.0 发布并支持独立本地打包目录; its id since the history rewrite of 2026-10-23), inspected on 2026-10-20 UTC.
 The current Windows machine has no TypeLeast installation (confirmed by the maintainer).
 The reported older Windows 1.15.0 is not an inspected installation. Source version 1.16.0

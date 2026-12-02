@@ -10,7 +10,7 @@ const entryPoint = name => name.toLowerCase() === "skill.md";
 
 function directories(value, base, home) {
   return (Array.isArray(value) ? value : []).filter(path => typeof path === "string" &&
-    path.length > 0 && !/^[a-z][a-z\d+.-]*:|[{}\0]/iu.test(path))
+    path.length > 0 && !/[{}\0]/u.test(path) && (isAbsolute(path) || !/^[a-z][a-z\d+.-]*:/iu.test(path)))
     .map(path => path.startsWith("~/") ? join(home, path.slice(2)) : resolve(base, path))
     .filter(path => path !== home && path !== parse(path).root);
 }
@@ -92,9 +92,21 @@ async function skillRoots(home, env) {
   ].map(([provider, base]) => [provider, join(base, "skills")]);
   roots.push(["Antigravity", join(gemini, "antigravity", "plugins")]);
 
+  const roaming = isAbsolute(env.APPDATA ?? "") ? env.APPDATA : null;
+  if (roaming) {
+    for (const [provider, base] of [
+      ["Claude Code", join(roaming, "Claude")],
+      ["Cursor", join(home, ".cursor")],
+      ["Antigravity", join(home, ".gemini", "antigravity")],
+      ["Antigravity", join(home, ".antigravity")],
+      ["Codex", join(roaming, "Codex")],
+      ["OpenCode", join(roaming, "opencode")],
+    ]) roots.push([provider, join(base, "skills")]);
+  }
   const projects = await openCodeProjects(join(data, "opencode", "opencode.db"));
   const openConfigs = [env.OPENCODE_CONFIG, join(open, "opencode.json"), join(open, "opencode.jsonc")];
   roots.push(["OpenCode", join(open, "skill")]);
+  if (roaming) openConfigs.push(join(roaming, "opencode", "opencode.json"), join(roaming, "opencode", "opencode.jsonc"));
   if (projects.length) {
     if (!["1", "true"].includes(env.OPENCODE_DISABLE_CLAUDE_CODE)) roots.push(["OpenCode", join(home, ".claude", "skills")]);
     roots.push(["OpenCode", join(home, ".agents", "skills")]);

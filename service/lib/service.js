@@ -84,7 +84,10 @@ export class VoicePolishService {
     this.assistant = new AssistantSessions(this.stateDir);
     this.recommender = new ModelRecommender({ complete: (o) => this.complete(o), redact: (text) => this.redactDetail(text), fetchImpl: this.fetchImpl });
     this.progress = new Map();
-    this.meetings = new MeetingJobs({ recognizer: () => this.recognizer.meetingRecognizer(), logger: this.logger });
+    this.meetings = new MeetingJobs({
+      recognizer: signal => this.recognizer.meetingRecognizer(signal),
+      dualTrack: Boolean(this.recognizer?.runtimes), logger: this.logger,
+    });
   }
 
   setProgress(id, value) {
@@ -337,7 +340,7 @@ export class VoicePolishService {
     if (!result.fallback && !result.beta?.sessionId && !result.qualityReview && !result.translated && result.text) {
       const effortHint = recommendEffortHint(result.text, {
         appHint: request.appHint,
-        windowTitle: request.fieldContext?.windowTitle,
+        windowTitle: request.targetWindowTitle ?? request.fieldContext?.windowTitle,
         modelEffort: result.effort,
       });
       if (effortHint) result.effortHint = effortHint;
@@ -410,6 +413,8 @@ export class VoicePolishService {
       const polished = await this.polish({
         task: request.task,
         skipCleanup: request.skipCleanup,
+        targetWindowTitle: request.targetWindowTitle,
+        protectedTerms: request.protectedTerms,
         requestId: request.requestId,
         rawText: spoken.text,
         language: spoken.language ?? language,
@@ -452,6 +457,9 @@ export class VoicePolishService {
         ...(polished.beta ? { beta: polished.beta } : {}),
         ...(polished.translated ? { translated: polished.translated } : {}),
         ...(polished.effortHint ? { effortHint: polished.effortHint } : {}),
+        ...(polished.localDirect ? { localDirect: true } : {}),
+        ...(polished.translationProgress ? { translationProgress: polished.translationProgress } : {}),
+        ...(spoken.language ? { recognitionLanguage: spoken.language } : {}),
       };
       this.setProgress(request.requestId,{stage:"complete",completed:1,total:1});
       this.stats.dictations += 1;

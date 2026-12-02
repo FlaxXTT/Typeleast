@@ -40,7 +40,26 @@ internal static class Native
         return root == IntPtr.Zero ? hwnd : root;
     }
 
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    public static extern int GetWindowTextW(IntPtr hwnd, System.Text.StringBuilder title, int capacity);
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, in int value, int size);
+
+    public static void ApplyHubChrome(IntPtr hwnd, bool dark)
+    {
+        if (hwnd == IntPtr.Zero || !OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000)) return;
+        const int windowCornerPreference = 33;
+        var round = 2;
+        const int useImmersiveDarkMode = 20;
+        var darkMode = dark ? 1 : 0;
+        _ = DwmSetWindowAttribute(hwnd, windowCornerPreference, in round, sizeof(int));
+        _ = DwmSetWindowAttribute(hwnd, useImmersiveDarkMode, in darkMode, sizeof(int));
+    }
+
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hwnd);
+    [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hwnd);
+    [DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr hwnd, int command);
     [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int key);
     public const int WH_KEYBOARD_LL = 13;
     public const int WH_MOUSE_LL = 14;

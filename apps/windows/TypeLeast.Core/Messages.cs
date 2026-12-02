@@ -27,6 +27,29 @@ public static class Messages
         _ => L10n.T("语音识别未就绪"),
     };
 
+    public static string AsrRuntime(AsrRuntimeState? state, string? packName)
+    {
+        if (state?.Active is null) return "";
+        if (state.IsCpuFallback)
+        {
+            var reason = state.Diagnostic switch
+            {
+                "asr-provider-not-installed" => L10n.T("加速包未安装"),
+                "asr-provider-timeout" => L10n.T("GPU 启动超时"),
+                "asr-provider-decode-failed" => L10n.T("GPU 转写失败"),
+                "asr-provider-init-failed" => L10n.T("GPU 启动失败"),
+                _ => L10n.T("GPU 加速无法使用"),
+            };
+            return L10n.T("正在使用 CPU（{0}）", reason);
+        }
+        var backend = state.Backend switch
+        {
+            "cuda" => "CUDA", "directml" => "DirectML", "openvino" => "OpenVINO", "cpu" => "CPU",
+            _ => packName ?? state.Active,
+        };
+        return L10n.T("当前运行时：{0}", backend);
+    }
+
     /// <summary>A failed connection test, explained.</summary>
     public static string ExplainLlmCode(string? code, string? message) => (code ?? "") switch
     {

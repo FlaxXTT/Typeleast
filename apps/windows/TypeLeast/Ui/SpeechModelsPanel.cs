@@ -14,10 +14,20 @@ internal sealed class SpeechModelsPanel
     private readonly Dictionary<string, (TextBlock state, Button action, Button cancel, ProgressBar progress)> rows = new();
     private string signature = "";
     private bool otherExpanded;
+    private readonly StackPanel acceleration = Theme.Stack(8);
+    private readonly Dictionary<string, (TextBlock State, Button Action, Button Cancel)> runtimeRows = new();
+    private readonly TextBlock runtimeStatus = Theme.Text("", 12, Theme.Grey);
+    private readonly string recommendedRuntime;
+    private readonly IReadOnlyList<GraphicsAdapter> adapters;
     private readonly TextBlock problem = Theme.Text("", 12, Theme.Grey);
     /// <summary>Shown first to someone who has not chosen yet: small and quick to download.</summary>
     private const string Recommended = "qwen3-asr-0.6b";
-    public SpeechModelsPanel(AppHost host) { this.host = host; }
+    public SpeechModelsPanel(AppHost host, IReadOnlyList<GraphicsAdapter>? detectedAdapters = null)
+    {
+        this.host = host;
+        adapters = detectedAdapters ?? GpuProbe.Enumerate();
+        recommendedRuntime = GpuProbe.Recommend(adapters);
+    }
 
     public void Refresh()
     {
@@ -36,7 +46,9 @@ internal sealed class SpeechModelsPanel
             var busyInOthers = catalog.Operation is { Running: true } op && op.ModelId != featured?.Id;
             var expand = new Expander { Header = L10n.T("更多模型"), Content = others, Foreground = Theme.Ink, IsExpanded = otherExpanded || busyInOthers, Margin = new Thickness(0, 10, 0, 10) };
             expand.Expanded += (_, _) => otherExpanded = true; expand.Collapsed += (_, _) => otherExpanded = false;
-            View.Children.Add(expand); View.Children.Add(problem);
+            View.Children.Add(expand);
+            View.Children.Add(problem);
+            View.Children.Add(acceleration);
         }
         foreach (var m in catalog.Models) {
             if (!rows.TryGetValue(m.Id, out var row)) continue;
@@ -58,7 +70,76 @@ internal sealed class SpeechModelsPanel
         problem.Text = catalog.Notice is not null ? L10n.T("所选模型不可用，请重新选择。") : "";
         if (catalog.Operation is { } pending && !catalog.Models.Any(m => m.Id == pending.ModelId))
             problem.Text = pending.Running ? L10n.T("等待或加载中…") : pending.Phase == "error" ? pending.Problem : L10n.T("配置完成。请在更多模型中选择使用。");
+        RefreshRuntime(catalog.RuntimeAccel);
     }
+
+    private void RefreshRuntime(AsrRuntimeCatalog? catalog)
+    {
+        acceleration.Visibility = catalog is null ? Visibility.Collapsed : Visibility.Visible;
+        if (catalog is null) return;
+        if (runtimeRows.Count == 0)
+        {
+            acceleration.Children.Add(Theme.SectionTitle(L10n.T("硬件加速")));
+            var source = Theme.Choice(160);
+            foreach (var label in new[] { L10n.T("自动"), "GitHub", L10n.T("优先使用镜像") }) source.Items.Add(label);
+            source.SelectedIndex = Array.IndexOf(UpdateSources.Modes, host.Settings.RuntimeDownloadSource);
+            source.SelectionChanged += (_, _) =>
+            {
+                if (source.SelectedIndex < 0) return;
+                host.Settings.RuntimeDownloadSource = UpdateSources.Modes[source.SelectedIndex];
+                host.SaveSettings();
+            };
+            acceleration.Children.Add(Theme.SettingRow(L10n.T("加速包下载来源"), null, source));
+            acceleration.Children.Add(runtimeStatus);
+            foreach (var item in catalog.Available)
+            {
+                var id = item.Id;
+                var adapter = GpuProbe.PreferredAdapter(adapters, id);
+                var state = Theme.Text("", 12, Theme.Grey);
+                var action = Theme.Secondary("", async () =>
+                {
+                    var selected = host.SpeechCatalog?.RuntimeAccel?.Available.Find(runtime => runtime.Id == id);
+                    if (selected is null) return;
+                    await host.ManageSpeechRuntime(id, download: !selected.Installed, adapterIndex: adapter?.Index ?? 0);
+                });
+                var cancel = Theme.Secondary(L10n.T("取消"), async () => await host.ManageSpeechRuntime(id, cancel: true));
+                var buttons = Theme.Row(6, action, cancel);
+                var title = item.Name + (id == recommendedRuntime ? " · " + L10n.T("推荐") : "");
+                var card = Theme.Stack(4, Theme.SettingRow(title, null, buttons), state);
+                if (adapter is not null)
+                {
+                    var dedicatedGiB = (adapter.DedicatedVideoBytes / 1_073_741_824d).ToString("0.##", L10n.Culture);
+                    var details = L10n.T("检测到的显卡：{0}", adapter.Name) + " · " + L10n.T("专用显存 {0} GiB", dedicatedGiB);
+                    if (adapter.DriverVersion is { } driver) details += " · " + L10n.T("驱动版本 {0}", driver);
+                    card.Children.Insert(1, Theme.Text(details, 12, Theme.Grey));
+                }
+                acceleration.Children.Add(Theme.Card(card));
+                runtimeRows.Add(id, (state, action, cancel));
+            }
+        }
+        foreach (var item in catalog.Available)
+        {
+            if (!runtimeRows.TryGetValue(item.Id, out var row)) continue;
+            var operation = catalog.Operation?.Provider == item.Id ? catalog.Operation : null;
+            var selected = catalog.Selected == item.Id;
+            var canRetry = catalog.Current is { IsCpuFallback: true } current && current.Selected == item.Id;
+            row.Action.Content = !item.Installed ? L10n.T("下载")
+                : !selected ? L10n.T("使用") : canRetry ? L10n.T("重试加速") : L10n.T("已选择");
+            row.Action.IsEnabled = (!selected || !item.Installed || canRetry) &&
+                catalog.Operation?.Running != true && !host.SwitchingSpeechRuntime && host.Phase == DictationPhase.Idle;
+            row.Cancel.Visibility = operation?.Running == true ? Visibility.Visible : Visibility.Collapsed;
+            row.State.Text = operation?.Phase switch
+            {
+                "downloading" => L10n.T("已下载 {0} MB", (operation.Received / 1_000_000d).ToString("N1", L10n.Culture)),
+                "verifying" => L10n.T("正在校验加速包…"),
+                "error" => L10n.T("加速包下载失败（{0}）", operation.Code ?? "runtime-download-failed"),
+                _ => item.Id == "cpu" ? L10n.T("内置") : item.Installed ? L10n.T("已下载") : "",
+            };
+        }
+        var packName = catalog.Available.Find(item => item.Id == catalog.Current?.Active)?.Name;
+        runtimeStatus.Text = host.SwitchingSpeechRuntime ? L10n.T("正在切换加速包…") : Messages.AsrRuntime(catalog.Current, packName);
+    }
+
     private void AddRow(StackPanel target, SpeechModelOption m)
     {
         var id = m.Id;

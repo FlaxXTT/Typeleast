@@ -1,72 +1,38 @@
-# TypeLeast — Windows app
+# TypeLeast for Windows 11 x64
 
-A tray app for Windows 11 (and Windows 10 1809+, x64):
-tap Right Alt, speak, tap again, and the cleaned-up text is pasted at the caret.
-Recognition and cleanup are done by the TypeLeast local service (`../../service`),
-which the app starts, watches and stops by itself.
-
-| Project | What |
-|---|---|
-| `TypeLeast.Core` | Logic without WPF (the default history protector uses Windows DPAPI): the service client, settings, presets, the single-key tap detector, Node.js discovery. |
-| `TypeLeast.Core.Tests` | A console test runner for Core (no test framework to download). |
-| `TypeLeast` | The WPF app: tray icon, main window (Home, History, and Settings), recording bar, keyboard hook, microphone (NAudio), paste, Credential Manager. |
-| `installer/TypeLeast.iss` | Inno Setup script: per-user install, no administrator rights. |
-| `package.ps1` | Builds the release: self-contained `TypeLeast.exe` + service + Node.js → `Setup.exe` and a portable `.zip`. |
-
-## Requirements
-
-- To build: [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0), Node.js 22+ (for `npm`).
-- To make the installer: [Inno Setup 6](https://jrsoftware.org/isinfo.php).
+TypeLeast is a .NET 8 WPF tray app with SkiaSharp overlays. Tap Right Alt to start dictation and tap it again to stop. The app runs the shared Node service for recognition and cleanup, then delivers the result to the original editor when it can verify the target. Harness EQ defaults to Right Alt + Space.
 
 ## Build and test
 
+Building requires the .NET 8 SDK and Node.js 22 or later. Packaging also requires Inno Setup 6. Build GPU packs on Windows x64 with CMake and Visual Studio C++ build tools.
+
 ```powershell
+npm ci --prefix ../../service
+npm test --prefix ../../service
 dotnet run --project TypeLeast.Core.Tests -c Release
-dotnet build TypeLeast\TypeLeast.csproj -c Release
-$env:TYPELEAST_SERVICE_DIR = "<repository>\service"
+dotnet build TypeLeast/TypeLeast.csproj -c Release -r win-x64
+$env:TYPELEAST_SERVICE_DIR = (Resolve-Path ../../service).Path
 dotnet run --project TypeLeast
 .\package.ps1
+.\package-asr-runtimes.ps1
 ```
 
-`package.ps1` downloads the official Node.js zip, checks it against nodejs.org's
-SHA-256 list, starts the bundled service once as a smoke test, and writes
-`dist\TypeLeast-<version>-Windows-x64-Setup.exe` and `…-Portable.zip`.
+`package.ps1` builds Setup and Portable packages with a self-contained app, verified Node.js, the shared service, and the CPU INT8 SenseVoice model with Silero VAD. The three GPU packs are separate assets. Choose a pack under Settings → Models → Hardware acceleration. TypeLeast recommends a pack from DXGI adapter data and falls back to CPU after a GPU failure. NVIDIA needs a compatible installed display driver. Windows manages the drivers needed by DirectML and OpenVINO.
 
-## How it works
+The [Windows workflow](../../.github/workflows/release-windows.yml) runs native tests, packages the app, exercises the installer, and renders the UI at three output scales. Its release artifact contains the two client packages, three GPU packs, and a SHA-256 inventory. A release run on main can publish them under `windows-v<version>`.
 
-- **Hotkey**: a low-level keyboard hook recognises a clean single tap of the chosen
-  key (Right Alt, Right Ctrl, Caps Lock or F8): down and up within 0.6 s with no
-  other key in between. A lone Alt tap would open the focused window's menu bar,
-  so an unassigned key (VK 0xE8) is sent in between. Esc is consumed while
-  recording and cancels. The hook reads key codes only, never what is typed.
-- **Recording**: 16 kHz mono 16-bit through the Windows wave mapper, in memory only.
-- **Paste**: clipboard + Ctrl+V into the window that was in front when recording
-  started; if another window is in front by then, the text is only copied. The
-  previous clipboard text is put back afterwards.
-- **Service**: started from `service\` beside `TypeLeast.exe` with the bundled
-  `node\node.exe` (or a Node.js 22+ found on the system), with `--parent-pid`.
-- **API key**: Windows Credential Manager, generic credential
-  `TypeLeast.llm-api-key/<preset>`.
+## Local state
 
-## Files
-
-| Path | What |
+| Path | Contents |
 |---|---|
-| `%APPDATA%\TypeLeast\app-settings.json` | the app's settings (no key) |
-| `%APPDATA%\TypeLeast\app-history.json` | current-user DPAPI encrypted dictations (500 at most; legacy JSON is migrated) |
-| `%APPDATA%\TypeLeast\typeleast-app.log` | events and error codes only |
-| `%APPDATA%\TypeLeast\` | the service's token, runtime file, history |
-| `%LOCALAPPDATA%\TypeLeast\models\` | speech models (about 241 MB) |
+| `%APPDATA%\TypeLeast\app-settings.json` | App settings |
+| `%APPDATA%\TypeLeast\app-history.sqlite` | Per-entry DPAPI-encrypted history, migrated from the legacy app-history.json |
+| `%APPDATA%\TypeLeast\credentials\` | Per-user DPAPI data, migrated from Windows Credential Manager |
+| `%APPDATA%\TypeLeast\recordings\` | Opt-in encrypted retry recordings with a 24-hour lifetime |
+| `%APPDATA%\TypeLeast\typeleast-app.log` | Event codes and timings |
+| `%LOCALAPPDATA%\TypeLeast\models\` | Local speech models |
+| `%LOCALAPPDATA%\TypeLeast\runtimes\` | Verified acceleration packs |
 
-## Storage and service safeguards
+Windows Hello can gate app access to encrypted history and credentials. The Windows profile holds the underlying DPAPI keys. With no enrolled Windows Hello method, TypeLeast offers recovery through the signed-in Windows account and DPAPI.
 
-History migration replaces the old JSON only after encryption succeeds. If the
-history cannot be decrypted or saved, the app preserves the original and reports
-a storage error. Back up the user profile before moving encrypted history to a
-new computer. Unit tests on other systems use a fake protector; native DPAPI tests
-run only on Windows.
-
-The bundled service takes priority over the development directory override.
-Node startup and version probes remove code-loading environment variables and
-variables that disable TLS verification. Paste to known terminal processes uses
-one line with control characters removed. Embedded terminals may not be detected.
+Conference supports WASAPI microphone and system-loopback tracks. It can run locally or use Doubao File ASR 2.0 with a private TOS bucket that you configure. See the [Windows validation record](../../docs/windows-parity.md) for the interactive checks.

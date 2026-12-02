@@ -1,5 +1,5 @@
 import { lstat, mkdir, mkdtemp, open, rename, rm, writeFile } from "node:fs/promises";
-import { basename, dirname, join } from "node:path";
+import { dirname, join, posix } from "node:path";
 import { fingerprint } from "./agent-config.js";
 import { slimSkillMarkdown } from "./skill-import.js";
 
@@ -47,11 +47,12 @@ async function withArchive(archive, callback) {
 }
 
 export async function readArchivedSkill(applications, path, includeFiles = false) {
-  const archive = asarPaths(applications).find(file => path.startsWith(file + "/"));
+  const archive = asarPaths(applications).find(file => path.startsWith(file + "/") || (process.platform === "win32" && path.startsWith(file + "\\")));
   if (!archive) return null;
-  const resource = path.slice(archive.length + 1);
-  const parent = dirname(resource);
-  if (!packageRoots.includes(dirname(parent)) || !safeComponent(basename(parent)) || basename(resource) !== "SKILL.md") return null;
+  const resource = path.slice(archive.length + 1).replaceAll("\\", "/");
+  if (!resource.split("/").every(safeComponent)) return null;
+  const parent = posix.dirname(resource);
+  if (!packageRoots.includes(posix.dirname(parent)) || posix.basename(resource) !== "SKILL.md") return null;
   return await withArchive(archive, async (root, read) => {
     const directory = entry(root, parent);
     const skill = directory?.files?.["SKILL.md"];
@@ -117,11 +118,15 @@ export async function stageSkillFiles(storage, path, digest, sourceFiles) {
       await mkdir(dirname(file), { recursive: true, mode: 0o700 });
       await writeFile(file, contents, { mode: 0o600 });
     }
+    const manifest = join(destination, "SKILL.md");
     try { await rename(staged, destination); }
     catch (error) {
       // An earlier import can already have materialized this version.
-      if (!["EEXIST", "ENOTEMPTY"].includes(error.code)) throw error;
+      const windowsCollision = process.platform === "win32" && error.code === "EPERM" &&
+        (await lstat(destination).catch(() => null))?.isDirectory() &&
+        (await lstat(manifest).catch(() => null))?.isFile();
+      if (!windowsCollision && !["EEXIST", "ENOTEMPTY"].includes(error.code)) throw error;
     }
-    return join(destination, "SKILL.md");
-  } finally { await rm(staged, { recursive: true, force: true }); }
+    return manifest;
+  } finally { await rm(staged, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); }
 }

@@ -21,6 +21,8 @@ internal static class Theme
     /// <summary>Titles from 20 px up: Inter Display (+0.01 em), tighter for large sizes, as iOS switches to its Display face.</summary>
     public static readonly FontFamily DisplayFont = new(new Uri("pack://application:,,,/TypeLeast;component/"),
         "./Fonts/#TypeLeast Inter Display, ./Fonts/#TypeLeast Noto Sans SC, Microsoft YaHei UI, Segoe UI");
+    public static readonly FontFamily SerifFont = new(new Uri("pack://application:,,,/TypeLeast;component/"),
+        "./Fonts/#Libre Caslon Text, Georgia");
     private const double DisplaySize = 20;
 
     static Theme()
@@ -43,25 +45,77 @@ internal static class Theme
         System.Windows.Data.BindingOperations.SetBinding(brush, SolidColorBrush.ColorProperty, new System.Windows.Data.Binding(nameof(PaletteColor.Value)) { Source = color });
         Colors.Add(brush, color); return brush;
     }
-    public static readonly SolidColorBrush Background = Token("#FFFFFF"), Sidebar = Token("#F6F6F5"), CardFill = Token("#F4F4F3"),
-        Line = Token("#E7E7E5"), Ink = Token("#141313"), InkInverse = Token("#FFFFFF"), Grey = Token("#6E6D6B"),
-        Tertiary = Token("#A3A29F"), Accent = Token("#3E9BE9"), Style = Token("#8A5CD8"), Success = Token("#2E9E5B"), Warning = Token("#D9822B"),
-        Selected = Token("#E9E9E7"), Pill = Token("#E61C1B1B");
-    /// <summary>True while the dark palette is applied (read by the WinForms tray menu).</summary>
+    public const double ControlRadius = 8, CardRadius = 12, HomeCardRadius = 20, PanelRadius = 24, CapsuleRadius = 999;
+    public const double SidebarWidth = 210, PageInset = 24;
+    public static readonly SolidColorBrush Background = Token("#FFFFFF"), Sidebar = Token("#F7F6F5"),
+        Detail = Token("#FBFAF9"), CardFill = Token("#F2F1F0"), Line = Token("#26777777"),
+        Ink = Token("#111111"), InkInverse = Token("#FFFFFF"), Grey = Token("#BF111111"),
+        Tertiary = Token("#8C111111"), Accent = Token("#1746C8"), Style = Accent, Success = Token("#008770"),
+        Warning = Token("#EA4D00"), Selected = Token("#1C60574E"), Pill = Token("#E61C1B1B"),
+        HomeWindow = Token("#F6F6F7"), HomeSidebar = Token("#F0F0F2"), HomePanel = Token("#F7F6F5"),
+        HomeTile = Token("#F9F9F8"), HomeTileEdge = Token("#F6F6F7"), HomeInk = Token("#26262D"),
+        HomeLabel = Token("#656570"), HomeMetricBorder = Token("#E9E9EE"), HomeDot = Token("#D7D7DF"),
+        HomeSelection = Token("#E6E6EB"), HeatEmpty = Token("#E8E8E8"), HeatBorder = Token("#D6D6E0"),
+        HeatLow = Token("#ECF0FE"), HeatMedium = Token("#C6D2FC"), HeatHigh = Token("#A0B4FB"), HeatPeak = Token("#1746C8");
+    private static bool initialized;
+
     public static bool IsDark { get; private set; }
+
+    public static bool ResolveDark(string appearance)
+    {
+        if (appearance != "system") return appearance == "dark";
+        try
+        {
+            return Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
+                "AppsUseLightTheme", 1) is int value && value == 0;
+        }
+        catch (Exception) { return false; }
+    }
+
+    public static RadialGradientBrush HomeTileSurface()
+    {
+        var brush = new RadialGradientBrush
+        {
+            Center = new Point(.52, .33), GradientOrigin = new Point(.52, .33),
+            RadiusX = .65, RadiusY = .83, ColorInterpolationMode = ColorInterpolationMode.SRgbLinearInterpolation,
+        };
+        AddStop(HomeTile, .35);
+        AddStop(HomeTileEdge, 1);
+        return brush;
+
+        void AddStop(SolidColorBrush source, double offset)
+        {
+            var stop = new GradientStop(source.Color, offset);
+            System.Windows.Data.BindingOperations.SetBinding(stop, GradientStop.ColorProperty,
+                new System.Windows.Data.Binding(nameof(SolidColorBrush.Color)) { Source = source });
+            brush.GradientStops.Add(stop);
+        }
+    }
 
     public static void Apply(string appearance)
     {
-        var dark = appearance == "dark";
-        if (appearance == "system")
-        {
-            try { dark = Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 1) is int value && value == 0; } catch (System.Exception) { }
-        }
-        var tokens = new[] { Background, Sidebar, CardFill, Line, Ink, InkInverse, Grey, Tertiary, Accent, Style, Success, Warning, Selected };
-        var values = dark ? new[] { "#1C1B1B", "#151414", "#262525", "#333232", "#F4F3F3", "#141313", "#9C9B99", "#6E6D6B", "#62BBF3", "#B591F2", "#4CC27A", "#F0A04B", "#2F2E2E" }
-            : new[] { "#FFFFFF", "#F6F6F5", "#F4F4F3", "#E7E7E5", "#141313", "#FFFFFF", "#6E6D6B", "#A3A29F", "#3E9BE9", "#8A5CD8", "#2E9E5B", "#D9822B", "#E9E9E7" };
+        var dark = ResolveDark(appearance);
+        if (initialized && dark == IsDark) return;
+        initialized = true;
         IsDark = dark;
-        for (var i = 0; i < tokens.Length; i++) Colors[tokens[i]].Value = (Color)ColorConverter.ConvertFromString(values[i]);
+        foreach (var (token, light, night) in new[]
+        {
+            (Background, "#FFFFFF", "#242121"), (Sidebar, "#F7F6F5", "#1D1A1A"), (Detail, "#FBFAF9", "#1F1C1C"),
+            (CardFill, "#F2F1F0", "#3C3B3B"), (Line, "#26777777", "#1AF2F1F0"),
+            (Ink, "#111111", "#F2F1F0"), (InkInverse, "#FFFFFF", "#242121"),
+            (Grey, "#BF111111", "#BFF2F1F0"), (Tertiary, "#8C111111", "#8CF2F1F0"),
+            (Accent, "#1746C8", "#4F7BFF"), (Success, "#008770", "#00957C"), (Warning, "#EA4D00", "#FF5B00"),
+            (Selected, "#1C60574E", "#21D8CFC4"), (HomeWindow, "#F6F6F7", "#242121"),
+            (HomeSidebar, "#F0F0F2", "#1D1A1A"), (HomePanel, "#F7F6F5", "#1D1A1A"),
+            (HomeTile, "#F9F9F8", "#3C3B3B"), (HomeTileEdge, "#F6F6F7", "#3C3B3B"),
+            (HomeInk, "#26262D", "#F2F1F0"), (HomeLabel, "#656570", "#B6B2B2"),
+            (HomeMetricBorder, "#E9E9EE", "#16F2F1F0"), (HomeDot, "#D7D7DF", "#444040"),
+            (HomeSelection, "#E6E6EB", "#21D8CFC4"), (HeatEmpty, "#E8E8E8", "#2C2B2B"),
+            (HeatBorder, "#D6D6E0", "#1AF2F1F0"), (HeatLow, "#ECF0FE", "#26304F"),
+            (HeatMedium, "#C6D2FC", "#34458A"), (HeatHigh, "#A0B4FB", "#4A63C9"),
+            (HeatPeak, "#1746C8", "#6E8BF5"),
+        })
+            Colors[token].Value = (Color)ColorConverter.ConvertFromString(dark ? night : light);
         if (Application.Current is { } app)
         {
             app.Resources["TL.Ink"] = Ink; app.Resources["TL.Card"] = CardFill; app.Resources["TL.Line"] = Line;
@@ -296,7 +350,7 @@ internal static class Theme
     {
         var template = new ControlTemplate(typeof(Button));
         var chrome = new FrameworkElementFactory(typeof(System.Windows.Controls.Border));
-        chrome.SetValue(System.Windows.Controls.Border.CornerRadiusProperty, new CornerRadius(20));
+        chrome.SetValue(System.Windows.Controls.Border.CornerRadiusProperty, new CornerRadius(ControlRadius));
         chrome.SetBinding(System.Windows.Controls.Border.BackgroundProperty, new System.Windows.Data.Binding("Background") { RelativeSource = System.Windows.Data.RelativeSource.TemplatedParent });
         chrome.SetBinding(System.Windows.Controls.Border.BorderBrushProperty, new System.Windows.Data.Binding("BorderBrush") { RelativeSource = System.Windows.Data.RelativeSource.TemplatedParent });
         chrome.SetValue(System.Windows.Controls.Border.BorderThicknessProperty, new Thickness(1));

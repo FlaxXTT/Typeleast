@@ -60,6 +60,37 @@ AppSettings LoadSettings(string path) => AppSettings.Load(path, TestHistoryProte
     Eq("labels are Chinese", TapDetector.Label(DictationKey.RightCtrl), "右 Ctrl");
 }
 
+// ---- Harness EQ pointer transit and release selection
+
+{
+    var wheel = new HarnessWheelSelection(skillCount: 4, mcpCount: 3);
+    wheel.Move(116, 0, moved: false);
+    Eq("wheel ignores the opening pointer position even over an item", wheel.Item, (int?)null);
+    wheel.Move(55, -6, moved: true);
+    wheel.Move(78, 8, moved: true);
+    Check("wheel corridor keeps Skill while crossing the category seam outward", !wheel.ShowsMcp && wheel.Item is null);
+    wheel.Move(84, 9, moved: true);
+    Eq("releasing between the rings invokes nothing", wheel.Item, (int?)null);
+    wheel.Move(116, 0, moved: true);
+    Eq("wheel selects the visible Skill beyond the corridor", wheel.Item, (int?)0);
+    wheel.Move(82, 82, moved: true);
+    Eq("wheel disarms across outer item seams", wheel.Item, (int?)null);
+    wheel.Move(0, 60, moved: true);
+    Check("moving into the MCP wedge away from the corridor switches branch without invoking", wheel.ShowsMcp && wheel.Item is null);
+    wheel.Move(116, 0, moved: true);
+    Eq("wheel can invoke an MCP only from the visible outer ring", wheel.Item, (int?)0);
+    wheel.Move(0, 0, moved: true);
+    Eq("wheel disarms when returning to the center", wheel.Item, (int?)null);
+    wheel.Move(160, 0, moved: true);
+    Eq("wheel disarms outside the outer ring", wheel.Item, (int?)null);
+
+    var mcpOnly = new HarnessWheelSelection(skillCount: 0, mcpCount: 1);
+    mcpOnly.Move(0, -60, moved: true);
+    Check("wheel stays on MCP when Skill has no entries", mcpOnly.ShowsMcp && mcpOnly.Item is null);
+    mcpOnly.Move(116, 0, moved: true);
+    Eq("one MCP remains selectable", mcpOnly.Item, (int?)0);
+}
+
 // ---- 3. Node.js, the service folder, the ready line
 
 {
@@ -126,13 +157,42 @@ AppSettings LoadSettings(string path) => AppSettings.Load(path, TestHistoryProte
     s.LlmPresetId = "deepseek";
     Eq("each preset keeps its own model", s.LlmModel, "deepseek-chat");
 
+    var preferenceKey = AppSettings.PreferencesKey(s.LlmBaseUrl, s.LlmModel);
+    s.LlmCapabilities[preferenceKey] = new LlmModelPreferences("enabled", "thinking", "max", "toggle");
+    s.RememberThinkingCapability(s.LlmBaseUrl, s.LlmModel, new("observed", null, ["high", "max"], "high"));
+    Eq("catalog observation retains a verified thinking switch", s.ActiveRoute(_ => "sk-test")?.ThinkingControl, "thinking");
+    Eq("configured thinking sends the supported effort", s.ActiveRoute(_ => "sk-test")?.ReasoningEffort, "max");
+    s.LlmCapabilities[preferenceKey] = s.LlmCapabilities[preferenceKey] with { ThinkingMode = "disabled" };
+    Eq("disabled thinking sends the off switch", s.ActiveRoute(_ => "sk-test")?.ThinkingMode, "disabled");
+    Eq("disabled thinking does not send saved effort", s.ActiveRoute(_ => "sk-test")?.ReasoningEffort, null);
+    s.LlmCapabilities[preferenceKey] = s.LlmCapabilities[preferenceKey] with { ThinkingMode = null };
+    Eq("automatic thinking does not let a saved effort enable thinking", s.ActiveRoute(_ => "sk-test")?.ReasoningEffort, null);
+    s.LlmBaseUrl = "https://api.deepseek.com/compatible";
+    Eq("a new endpoint does not reuse a different endpoint's thinking mode", s.ActiveRoute(_ => "sk-test")?.ThinkingMode, null);
+    s.LlmBaseUrl = "https://api.deepseek.com";
+    s.RememberThinkingCapability(s.LlmBaseUrl, s.LlmModel, new("alwaysOn", "thinking"));
+    Eq("always-on thinking requests the provider default", s.ActiveRoute(_ => "sk-test")?.ThinkingMode, "default");
+    Eq("always-on thinking still sends the selected effort", s.ActiveRoute(_ => "sk-test")?.ReasoningEffort, "max");
+
     var dir = Path.Combine(Path.GetTempPath(), "typeleast-tests-" + Guid.NewGuid().ToString("N"));
     var file = Path.Combine(dir, "app-settings.json");
+    Eq("independent review defaults off", ServiceReviewSetting.Read(dir), false);
+    Directory.CreateDirectory(dir);
+    var serviceConfig = Path.Combine(dir, "config.json");
+    File.WriteAllText(serviceConfig, """{"timeoutMs":90000}""");
+    ServiceReviewSetting.Save(true, dir);
+    Eq("independent review persists", ServiceReviewSetting.Read(dir), true);
+    using (var config = JsonDocument.Parse(File.ReadAllText(serviceConfig)))
+        Eq("review toggle preserves other service settings", config.RootElement.GetProperty("timeoutMs").GetInt32(), 90000);
+    ServiceReviewSetting.Save(false, dir);
+    Eq("independent review can be disabled", ServiceReviewSetting.Read(dir), false);
     s.Hotkey = DictationKey.F8;
     s.ProtectedVocabulary = "c2VhbGVk";
     s.Save(file, TestHistoryProtection.Shared);
     var back = LoadSettings(file);
     Eq("settings round-trip", back.Hotkey, DictationKey.F8);
+    Eq("supported levels and default round-trip", string.Join(",", back.LlmCapabilities[preferenceKey].EffortLevels!), "high,max");
+    Eq("provider effort default round-trips", back.LlmCapabilities[preferenceKey].DefaultEffort, "high");
     Eq("an earlier version's sealed dictionary is kept as it was", back.ProtectedVocabulary, "c2VhbGVk");
     Check("the key is never written to the settings file", !File.ReadAllText(file).Contains("sk-test"));
     File.WriteAllText(file, "{ broken");
@@ -185,6 +245,21 @@ AppSettings LoadSettings(string path) => AppSettings.Load(path, TestHistoryProte
     Check("missing key is explained", Messages.FallbackNote("no-api-key")!.Contains("原话"));
     Eq("model ids come sorted", string.Join(",", LlmRoute.ModelIds("{\"data\":[{\"id\":\"b\"},{\"id\":\"a\"},{\"x\":1}]}")), "a,b");
     Eq("bad /models body gives none", LlmRoute.ModelIds("nope").Count, 0);
+    const string catalog = """
+        {"data":[null,{"id":"plain"},{"id":"plain"},{"id":"flash","effort":{"supported_levels":["high","max","high","BAD",5],"default_level":"high"}},
+        {"id":"fixed","api_capabilities":{"openai_chat_completions":{"thinking":{"mode":"always_on","parameter":"reasoning_effort","effort":{"supported_levels":["medium"],"default_level":"invalid"}}}}},
+        {"id":"unknown","supported_parameters":["reasoning_effort"]}]}
+        """;
+    var models = LlmCatalogModel.Parse(catalog, "https://api.deepseek.com/v1");
+    Eq("catalog sorts and deduplicates models", string.Join(",", models.Select(model => model.Id)), "fixed,flash,plain,unknown");
+    Eq("structured metadata recognizes always-on models", models[0].Thinking?.Mode, "alwaysOn");
+    Eq("unknown default effort is ignored", models[0].Thinking?.DefaultEffort, null);
+    Eq("DeepSeek's top-level effort metadata declares a thinking switch", models[1].Thinking?.Control, "thinking");
+    Eq("provider effort metadata keeps only valid distinct levels", string.Join(",", models[1].Thinking!.EffortLevels!), "high,max");
+    Eq("absent capability metadata remains unknown", models[2].Thinking, null);
+    Eq("a listed parameter does not prove a thinking switch", models[3].Thinking?.Mode, "observed");
+    Eq("only the official DeepSeek host gets a switch inferred from effort metadata",
+        LlmCatalogModel.Parse(catalog, "https://api.deepseek.example/v1")[1].Thinking?.Mode, "observed");
 }
 
 // ---- 6. the client against a stub service
@@ -497,37 +572,49 @@ Console.WriteLine();
 {
     var dir = Path.Combine(Path.GetTempPath(), "typeleast-protected-" + Guid.NewGuid().ToString("N"));
     Directory.CreateDirectory(dir);
-    var path = Path.Combine(dir, "history.json");
+    var path = AppPaths.AppHistoryDatabaseFile(dir);
+    var legacyPath = AppPaths.AppHistoryFile(dir);
     try {
-        File.WriteAllText(path, "[{\"text\":\"fictional private words\",\"raw\":\"fictional raw\"}]");
+        File.WriteAllText(legacyPath, "[{\"text\":\"fictional private words\",\"raw\":\"fictional raw\"}]");
         var protection = new TestHistoryProtection();
-        var history = new LocalHistory(path, protection);
+        var history = new LocalHistory(path, protection, legacyPath);
         Eq("legacy history migrates", history.Last?.Text, "fictional private words");
+        Check("legacy history is retired after verification", !File.Exists(legacyPath));
+        Check("history uses SQLite", File.ReadAllBytes(path).AsSpan().StartsWith("SQLite format 3"u8));
         Check("stored history contains no plaintext", !System.Text.Encoding.UTF8.GetString(File.ReadAllBytes(path)).Contains("fictional"));
-        Eq("protected history reloads", new LocalHistory(path, protection).Last?.Raw, "fictional raw");
+        Eq("protected history reloads", new LocalHistory(path, protection, legacyPath).Last?.Raw, "fictional raw");
         var saved = File.ReadAllBytes(path);
         protection.Fail = true;
         history.Add(new HistoryEntry { Text = "unsaved fixture" });
         Check("encryption failure preserves disk history", saved.SequenceEqual(File.ReadAllBytes(path)));
         Check("encryption failure is reported", history.LastError is not null);
-        Check("no plaintext temp file on encryption failure", !File.Exists(path + ".tmp"));
-        var locked = new LocalHistory(path, protection);
+        Check("no journal on encryption failure", !File.Exists(path + "-journal"));
+        var locked = new LocalHistory(path, protection, legacyPath);
         locked.Add(new HistoryEntry { Text = "cannot overwrite unreadable history" });
         Check("unreadable ciphertext is preserved", saved.SequenceEqual(File.ReadAllBytes(path)));
         locked.Clear();
         Check("explicit Clear removes locked history", !File.Exists(path));
-        File.WriteAllText(path, "[{\"text\":\"migration fixture\"}]");
-        var legacy = File.ReadAllBytes(path);
-        var failedMigration = new LocalHistory(path, protection);
-        Check("failed migration preserves original", legacy.SequenceEqual(File.ReadAllBytes(path)));
+        File.WriteAllText(legacyPath, "[{\"text\":\"migration fixture\"}]");
+        var legacy = File.ReadAllBytes(legacyPath);
+        var failedMigration = new LocalHistory(path, protection, legacyPath);
+        Check("failed migration preserves original", legacy.SequenceEqual(File.ReadAllBytes(legacyPath)));
         Check("failed migration is reported", failedMigration.LastError is not null);
+        protection.Fail = false;
+        Eq("failed migration can safely retry", new LocalHistory(path, protection, legacyPath).Last?.Text, "migration fixture");
         if (OperatingSystem.IsWindows()) {
-            File.Delete(path);
+            new LocalHistory(path, protection).Clear();
             var native = new LocalHistory(path);
             native.Add(new HistoryEntry { Text = "DPAPI fixture" });
             Eq("real current-user DPAPI reloads", new LocalHistory(path).Last?.Text, "DPAPI fixture");
             Check("real DPAPI hides text", !System.Text.Encoding.UTF8.GetString(File.ReadAllBytes(path)).Contains("DPAPI fixture"));
-            var encrypted = File.ReadAllBytes(path); encrypted[^1] ^= 1; File.WriteAllBytes(path, encrypted);
+            using (var db = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={path};Pooling=False"))
+            {
+                db.Open();
+                using var command = db.CreateCommand();
+                command.CommandText = "UPDATE history SET sealed = X'01'";
+                command.ExecuteNonQuery();
+            }
+            var encrypted = File.ReadAllBytes(path);
             var damaged = new LocalHistory(path);
             Check("damaged DPAPI is rejected", damaged.LastError is not null);
             damaged.Add(new HistoryEntry { Text = "preserve damaged file" });
@@ -535,6 +622,23 @@ Console.WriteLine();
         } else Console.WriteLine("SKIP native DPAPI: requires Windows");
     } finally { Directory.Delete(dir, true); }
 }
+Eq("the strongest supported adapter is suggested", GpuProbe.Recommend(new[] {
+    new GraphicsAdapter("unrecognized", 1, 99, null), new GraphicsAdapter("AMD", 0x1002, 4, null),
+    new GraphicsAdapter("NVIDIA", 0x10de, 8, null), new GraphicsAdapter("Intel", 0x8086, 0, null) }), "cuda");
+Eq("a system with no supported graphics adapter uses CPU", GpuProbe.Recommend(Array.Empty<GraphicsAdapter>()), "cpu");
+var gpuFixture = new[] {
+    new GraphicsAdapter("AMD later in DXGI", 0x1002, 4, null, 3),
+    new GraphicsAdapter("NVIDIA", 0x10de, 8, null, 1),
+    new GraphicsAdapter("AMD earlier in DXGI", 0x1002, 4, new Version(31, 0, 1, 2), 2),
+    new GraphicsAdapter("AMD smaller", 0x1002, 2, null, 0),
+};
+Eq("manual provider choice uses the strongest matching adapter's original index", GpuProbe.PreferredAdapter(gpuFixture, "amd-directml")?.Index, 2u);
+Eq("an installed runtime without a vendor match has no detected adapter", GpuProbe.PreferredAdapter(gpuFixture, "intel-openvino"), null);
+Eq("the Intel pack reports the DirectML backend when OpenVINO failed",
+    Messages.AsrRuntime(new("intel-openvino", "intel-openvino", "directml", null), "Intel OpenVINO / DirectML"), L10n.T("当前运行时：{0}", "DirectML"));
+Eq("CPU fallback explains the accelerator failure",
+    Messages.AsrRuntime(new("cuda", "cpu", "cpu", "asr-provider-decode-failed"), "CPU"), L10n.T("正在使用 CPU（{0}）", L10n.T("GPU 转写失败")));
+Eq("explicit CPU selection reports CPU as its backend", Messages.AsrRuntime(new("cpu", "cpu", "cpu", null), "CPU"), L10n.T("当前运行时：{0}", "CPU"));
 Eq("terminal paste strips newlines", TerminalGuard.SafeText("echo hi\r\nwhoami\n", "WindowsTerminal.exe"), "echo hi whoami");
 Eq("normal editors keep newlines", TerminalGuard.SafeText("a\nb", "notepad"), "a\nb");
 Eq("terminal paste strips controls", TerminalGuard.SafeText("a\u001bb\u0003c\u2028d", "pwsh"), "abc d");
@@ -617,14 +721,18 @@ Eq("terminal paste strips controls", TerminalGuard.SafeText("a\u001bb\u0003c\u20
         var id = Guid.NewGuid().ToString("N"); var wav = Wav.FromPcm16(new byte[16000]);
         audio.Save(id, wav); Check("retained audio round-trip", audio.Load(id).SequenceEqual(wav));
         Check("retained audio is sealed", !File.ReadAllBytes(Path.Combine(dir,"recordings",id+".audio")).AsSpan().SequenceEqual(wav));
-        Eq("retry audio lives five minutes", RetainedAudio.Lifetime, TimeSpan.FromMinutes(5));
-        File.SetLastWriteTimeUtc(Path.Combine(dir,"recordings",id+".audio"), DateTime.UtcNow.AddMinutes(-4));
-        Check("four-minute-old audio can still be retried", audio.Available(id));
+        Eq("retry audio lives 24 hours", RetainedAudio.Lifetime, TimeSpan.FromHours(24));
+        File.SetLastWriteTimeUtc(Path.Combine(dir,"recordings",id+".audio"), DateTime.UtcNow.AddHours(-23));
+        Check("23-hour-old audio can still be retried", audio.Available(id));
         audio.Prune(new[] { id });
         Check("…and is not pruned", File.Exists(Path.Combine(dir,"recordings",id+".audio")));
-        File.SetLastWriteTimeUtc(Path.Combine(dir,"recordings",id+".audio"), DateTime.UtcNow.AddMinutes(-6));
-        Check("retained audio expires after five minutes", !audio.Available(id)); audio.Prune(new[] { id });
+        File.SetLastWriteTimeUtc(Path.Combine(dir,"recordings",id+".audio"), DateTime.UtcNow.AddHours(-25));
+        var freshId = Guid.NewGuid().ToString("N");
+        audio.Save(freshId, wav);
+        Check("retained audio expires after 24 hours", !audio.Available(id));
+        audio.PruneExpired();
         Check("expired audio removed", !File.Exists(Path.Combine(dir,"recordings",id+".audio")));
+        Check("expiry-only cleanup keeps a fresh recording when history is locked", audio.Available(freshId));
         try { audio.Save("../escape", wav); Check("audio rejects path traversal", false); } catch (InvalidDataException) { Check("audio rejects path traversal", true); }
         Check("format lists produces HTML", FormattedText.HtmlClipboard("1. 第一项\n2. <safe>")?.Contains("&lt;safe&gt;") == true);
         Check("ordinary text stays plain", FormattedText.HtmlClipboard("ordinary paragraph") is null);
@@ -704,6 +812,8 @@ Eq("terminal paste strips controls", TerminalGuard.SafeText("a\u001bb\u0003c\u20
     Eq("checksum lines are read", WindowsRelease.Checksum("x.exe", hash + "  x.exe\n" + new string('b', 64) + " *y.exe\n"), hash);
     Eq("binary-mode lines work too", WindowsRelease.Checksum("y.exe", hash + "  x.exe\n" + new string('b', 64) + " *y.exe\n"), new string('b', 64));
     Eq("a missing file has no checksum", WindowsRelease.Checksum("z.exe", hash + "  x.exe"), null);
+    Eq("duplicate installer digests are rejected", WindowsRelease.Checksum("x.exe", hash + "  x.exe\n" + new string('b', 64) + "  x.exe"), null);
+    Eq("checksum paths must match the installer name", WindowsRelease.Checksum("x.exe", hash + "  folder x.exe"), null);
     Check("the installed copy can update in place",
         WindowsRelease.IsInstalledCopy(Path.Combine("L", "Programs", "TypeLeast"), "L", p => p == Path.Combine("L", "Programs", "TypeLeast", "unins000.exe")));
     Check("a portable copy cannot", !WindowsRelease.IsInstalledCopy(Path.Combine("D", "Tools", "TypeLeast"), "L", _ => true));
@@ -903,8 +1013,8 @@ using (var notes = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.B
     var entries = SettingsGuide.Entries;
     Eq("the guide lists five places", entries.Count, 5);
     Check("every guide entry says where it is", entries.All(e => e.Place.Length > 0));
-    Eq("the API key lives under Settings › Models", entries.First(e => e.Title == L10n.T("API Key")).Tab, 1);
-    Eq("the speech model lives under Settings › Models", entries.First(e => e.Title == L10n.T("语音模型")).Tab, 1);
+    Eq("the API key lives under Settings › Models", entries.First(e => e.Title == L10n.T("API Key")).Tab, SettingsTab.Models);
+    Eq("the speech model lives under Settings › Models", entries.First(e => e.Title == L10n.T("语音模型")).Tab, SettingsTab.Models);
     SpeechStatus Speech(string json) => JsonSerializer.Deserialize<SpeechStatus>(json, Json.Options)!;
     Check("an unreachable host is a network failure", ModelMirror.NetworkFailure(Speech("""{"phase":"error","error":"could not reach huggingface.co: fetch failed"}""")));
     Check("a failed catalog download is a network failure", ModelMirror.NetworkFailure(Speech("""{"phase":"ready","operation":{"modelId":"x","phase":"error","error":"download-failed"}}""")));

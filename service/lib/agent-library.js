@@ -35,13 +35,17 @@ function agentDefinition(id, home, env, project) {
       return { id, format: "toml", mcp: "mcp_servers", path: join(codex, "config.toml"),
         project: project && { path: join(project, ".codex", "config.toml") } };
     }
-    case "claude":
-      return { id, format: "json", mcp: "mcpServers", path: join(home, ".claude.json"),
+    case "claude": {
+      const claude = root(env, "CLAUDE_CONFIG_DIR", home);
+      return { id, format: "json", mcp: "mcpServers", path: join(claude, ".claude.json"),
         project: project && { path: join(project, ".mcp.json") } };
+    }
     case "opencode": {
       const open = root(env, "OPENCODE_CONFIG_DIR", join(root(env, "XDG_CONFIG_HOME", join(home, ".config")), "opencode"));
+      const roaming = isAbsolute(env.APPDATA ?? "") ? join(env.APPDATA, "opencode") : null;
+      const paths = [open, roaming].filter(Boolean).flatMap(folder => [join(folder, "opencode.jsonc"), join(folder, "opencode.json")]);
       return { id, format: "jsonc", mcp: "mcp", path: env.OPENCODE_CONFIG && isAbsolute(env.OPENCODE_CONFIG) ? env.OPENCODE_CONFIG : undefined,
-        paths: [join(open, "opencode.jsonc"), join(open, "opencode.json")], defaultPath: join(open, "opencode.json"),
+        paths, defaultPath: join(open, "opencode.json"),
         project: project && { paths: [join(project, "opencode.jsonc"), join(project, "opencode.json"),
           join(project, ".opencode", "opencode.jsonc"), join(project, ".opencode", "opencode.json")] } };
     }
@@ -231,17 +235,25 @@ function importedFileServer(name, raw, path) {
 
 async function scanLocalMcps(library, home, env) {
   const agents = Object.entries(names).map(([id, name]) => ({ ...agentDefinition(id, home, env), name }));
-  const support = join(home, "Library", "Application Support");
+  const support = root(env, "APPDATA", join(home, "Library", "Application Support"));
   const config = root(env, "XDG_CONFIG_HOME", join(home, ".config"));
   const gemini = root(env, "GEMINI_HOME", join(home, ".gemini"));
   const dsh = root(env, "DSH_HOME", join(home, ".dsh"));
+  const antigravityPaths = [join(gemini, "antigravity", "mcp_config.json")];
+  if (isAbsolute(env.APPDATA ?? "")) {
+    antigravityPaths.push(join(home, ".antigravity", "mcp_config.json"), join(support, "Antigravity", "mcp_config.json"));
+    agents.push(
+      { id: "cursor", name: "Cursor", format: "jsonc", mcp: "mcpServers", path: join(support, "Cursor", "User", "mcp.json") },
+      { id: "codex", name: "Codex", format: "toml", mcp: "mcp_servers", path: join(support, "Codex", "config.toml") },
+    );
+  }
   agents.push(
     { id: "claude-desktop", name: "Claude Desktop", format: "jsonc", mcp: "mcpServers",
       path: join(support, "Claude", "claude_desktop_config.json") },
     { id: "vscode", name: "VS Code", format: "jsonc", mcp: "servers", path: join(support, "Code", "User", "mcp.json") },
     { id: "cursor", name: "Cursor", format: "jsonc", mcp: "mcpServers", path: join(home, ".cursor", "mcp.json") },
     { id: "antigravity", name: "Antigravity", format: "jsonc", mcp: "mcpServers",
-      path: join(gemini, "antigravity", "mcp_config.json") },
+      paths: antigravityPaths },
     { id: "gemini-cli", name: "Gemini CLI", format: "jsonc", mcp: "mcpServers",
       path: join(gemini, "settings.json") },
     { id: "windsurf", name: "Windsurf", format: "jsonc", mcp: "mcpServers",
@@ -287,7 +299,7 @@ async function importCandidates(paths, { allowDirectories, applications }) {
   for (const chosen of new Set(list(paths).filter(value => typeof value === "string" && isAbsolute(value)))) {
     let path = chosen;
     try {
-      const archived = chosen.includes(".asar/") ? await readArchivedSkill(applications, chosen) : null;
+      const archived = /\.asar[\\/]/u.test(chosen) ? await readArchivedSkill(applications, chosen) : null;
       if (!archived && allowDirectories && (await lstat(path)).isDirectory()) path = join(path, "SKILL.md");
       if (candidates.has(path)) continue;
       const packaged = !archived && isSkillPackage(path) ? await readSkillPackage(path) : null;

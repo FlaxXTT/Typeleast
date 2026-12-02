@@ -14,14 +14,14 @@ const deferred = () => {
   return { promise, resolve };
 };
 
-async function fixture(t, selected, localASREnabled = true) {
+async function fixture(t, selected, localASREnabled = true, mlxOnly = true) {
   const dir = await mkdtemp(join(tmpdir(), 'typeleast-startup-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const selectionPath = join(dir, 'speech-model.json');
   await writeFile(selectionPath, JSON.stringify({ modelId: selected }));
   const verifyEntered = deferred(), verifyDone = deferred(), loadEntered = deferred(), loadDone = deferred();
   let loads = 0, releases = 0;
-  const models = new SpeechModels({ modelsDir: dir, selectionPath, mlxOnly: true, localASREnabled,
+  const models = new SpeechModels({ modelsDir: dir, selectionPath, mlxOnly, localASREnabled,
     factory: id => {
       let ready = false;
       return {
@@ -39,9 +39,9 @@ async function fixture(t, selected, localASREnabled = true) {
       };
     },
   });
-  // The public catalog intentionally hides Mac-only models on Linux. Exercise
+  // The public catalog intentionally hides Mac-only models on other platforms. Exercise
   // the Mac lifecycle here with its real data catalog and a fake native worker.
-  models.definition = id => {
+  if (mlxOnly) models.definition = id => {
     const model = MLX_MODELS.find(model => model.id === id);
     if (!model) throw Object.assign(new Error('fixture unknown model'), { code: 'invalid-model' });
     return model;
@@ -96,9 +96,10 @@ test('a failed verification ends loading and retains the saved selection on disk
 });
 
 test('cloud ASR permits deleting saved local weights while keeping the text service and model preference', async t => {
-  const selected = 'mlx-qwen3-asr-0.6b-bf16';
-  const f = await fixture(t, selected, false);
-  const weights = join(f.dir, ...filesForModel(selected).find(file => file.path.at(-1).endsWith('.safetensors')).path);
+  const mlxOnly = process.platform === 'darwin';
+  const selected = mlxOnly ? 'mlx-qwen3-asr-0.6b-bf16' : 'fireredasr2-ctc';
+  const f = await fixture(t, selected, false, mlxOnly);
+  const weights = join(f.dir, ...filesForModel(selected).find(file => /\.(safetensors|onnx)$/u.test(file.path.at(-1))).path);
   const unrelated = join(dirname(weights), 'notes.txt');
   await mkdir(dirname(weights), { recursive: true });
   await writeFile(weights, 'test weights');

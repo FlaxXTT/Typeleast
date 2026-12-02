@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
-using System.Globalization;
+using SkiaSharp;
+using System.Windows.Controls;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Interop;
@@ -33,25 +34,32 @@ internal sealed class IdleBar : Window
         Content = voice;
         SourceInitialized += (_, _) => Native.MakeNoActivate(new WindowInteropHelper(this).Handle);
         SizeChanged += (_, _) => Place();
-        IsVisibleChanged += (_, _) => { if (!IsVisible) voice.Reset(); };
+        IsVisibleChanged += (_, _) => { if (IsVisible) Place(); else voice.Reset(); };
+        DpiChanged += (_, _) => Dispatcher.InvokeAsync(Place);
+        Closed += (_, _) => voice.Dispose();
     }
 
     private void Place()
     {
-        var area = SystemParameters.WorkArea;
-        Left = area.Left + (area.Width - ActualWidth) / 2;
-        Top = area.Bottom - ActualHeight - 12;
+        var handle = new WindowInteropHelper(this).Handle;
+        if (handle == IntPtr.Zero || !Native.GetWindowRect(handle, out var rect)) return;
+        var screen = System.Windows.Forms.Screen.FromPoint(System.Windows.Forms.Cursor.Position);
+        var area = screen.WorkingArea;
+        var scale = VisualTreeHelper.GetDpi(this).DpiScaleY;
+        Native.MoveWindow(handle, area.Left + (area.Width - (rect.Right - rect.Left)) / 2,
+            area.Bottom - (rect.Bottom - rect.Top) - (int)Math.Round(12 * scale));
     }
 }
 
-internal sealed class IdleVoiceView : FrameworkElement
+internal sealed class IdleVoiceView : Decorator, IDisposable
 {
     private readonly Action onClick;
     private readonly Func<string> hint;
     private readonly Stopwatch clock = new();
     private bool hovering, animating;
     private double expansion;
-    private static readonly Typeface Face = new(Theme.Font, FontStyles.Normal, FontWeights.Medium, FontStretches.Normal);
+    private readonly SkiaSurface drawing;
+    private static readonly float[] BarHeights = [6, 11, 16, 11, 6];
 
     public IdleVoiceView(Action onClick, Func<string> hint)
     {
@@ -61,6 +69,8 @@ internal sealed class IdleVoiceView : FrameworkElement
         SnapsToDevicePixels = true;
         Cursor = Cursors.Hand;
         ToolTip = L10n.T("开始听写");
+        drawing = new SkiaSurface(Paint) { IsHitTestVisible = false };
+        Child = drawing;
         Unloaded += (_, _) => StopAnimation();
     }
 
@@ -70,51 +80,61 @@ internal sealed class IdleVoiceView : FrameworkElement
         hovering = false;
         expansion = 0;
         InvalidateMeasure();
-        InvalidateVisual();
+        drawing.Redraw();
     }
-
-    private FormattedText Label => new(hint(), CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
-        Face, 11.5, VoiceBarPalette.Foreground, VisualTreeHelper.GetDpi(this).PixelsPerDip)
-    { MaxLineCount = 1, Trimming = TextTrimming.CharacterEllipsis, MaxTextWidth = 260 };
 
     protected override Size MeasureOverride(Size available)
     {
-        var expandedWidth = Math.Max(176, Label.Width + 62);
-        return new Size(56 + (expandedWidth - 56) * expansion, 16 + 18 * expansion);
+        var expandedWidth = Math.Clamp(SkiaLabel.Measure(hint(), 12) + 62, 176, 330);
+        var size = new Size(56 + (expandedWidth - 56) * expansion, 16 + 18 * expansion);
+        base.MeasureOverride(size);
+        return size;
     }
 
-    protected override void OnRender(DrawingContext dc)
+    private void Paint(SKCanvas canvas, float width, float height)
     {
-        var mid = ActualHeight / 2;
-        dc.PushOpacity(0.5 + expansion * 0.5);
+        if (width < 2 || height < 2) return;
+        var mid = height / 2;
         var shade = (byte)Math.Round(128 * (1 - expansion));
-        var surface = new SolidColorBrush(Color.FromRgb(shade, shade, shade));
-        dc.DrawRoundedRectangle(surface, VoiceBarPalette.Edge,
-            new Rect(0.5, 0.5, ActualWidth - 1, ActualHeight - 1), mid - 0.5, mid - 0.5);
-        var symbolX = ActualWidth / 2 + (28 - ActualWidth / 2) * expansion;
-        double[] heights = { 6, 11, 16, 11, 6 };
-        for (var i = 0; i < heights.Length; i++)
+        using var paint = new SKPaint
         {
-            var delay = i * 0.06;
-            var progress = Math.Clamp((expansion - delay) / (1 - delay), 0, 1);
-            var height = 3.2 + (heights[i] - 3.2) * progress;
-            dc.PushOpacity(0.6 + expansion * 0.35);
-            dc.DrawRoundedRectangle(VoiceBarPalette.Foreground, null,
-                new Rect(symbolX + (i - 2) * 5 - 1.6, mid - height / 2, 3.2, height), 1.6, 1.6);
-            dc.Pop();
+            Color = new SKColor(shade, shade, shade, (byte)(128 + 127 * expansion)),
+            IsAntialias = true
+        };
+        var bounds = new SKRect(.5f, .5f, width - .5f, height - .5f);
+        canvas.DrawRoundRect(bounds, mid, mid, paint);
+        paint.Style = SKPaintStyle.Stroke;
+        paint.Color = new SKColor(247, 247, 247, 84);
+        canvas.DrawRoundRect(bounds, mid, mid, paint);
+        paint.Style = SKPaintStyle.Fill;
+        var x = width / 2 + (float)((28 - width / 2) * expansion);
+        for (var i = 0; i < BarHeights.Length; i++)
+        {
+            var delay = i * .06;
+            var progress = (float)Math.Clamp((expansion - delay) / (1 - delay), 0, 1);
+            var bar = 3.2f + (BarHeights[i] - 3.2f) * progress;
+            paint.Color = new SKColor(247, 247, 247, (byte)(152 + expansion * 90));
+            canvas.DrawRoundRect(x + (i - 2) * 5 - 1.6f, mid - bar / 2, 3.2f, bar, 1.6f, 1.6f, paint);
         }
-        var opacity = Math.Clamp((expansion - 0.35) / 0.65, 0, 1);
+        var opacity = (float)Math.Clamp((expansion - .35) / .65, 0, 1);
         var labelX = 48 + (1 - opacity) * 5;
-        if (opacity > 0 && ActualWidth > labelX + 10)
-        {
-            var label = Label;
-            label.MaxTextWidth = ActualWidth - labelX - 10;
-            dc.PushOpacity(opacity);
-            dc.DrawText(label, new Point(labelX, mid - label.Height / 2));
-            dc.Pop();
-        }
-        dc.Pop();
+        if (opacity > 0 && width > labelX + 10)
+            SkiaLabel.Draw(canvas, hint(), labelX, mid, 12, new SKColor(247, 247, 247, (byte)(opacity * 255)),
+                maximum: width - labelX - 10, align: SKTextAlign.Left);
     }
+
+    protected override HitTestResult? HitTestCore(PointHitTestParameters parameters)
+    {
+        var point = parameters.HitPoint;
+        var radius = ActualHeight / 2;
+        if (radius <= 0 || !new Rect(0, 0, ActualWidth, ActualHeight).Contains(point)) return null;
+        var centerX = Math.Clamp(point.X, radius, Math.Max(radius, ActualWidth - radius));
+        var dx = point.X - centerX;
+        var dy = point.Y - radius;
+        return dx * dx + dy * dy <= radius * radius ? new PointHitTestResult(this, point) : null;
+    }
+
+    public void Dispose() { StopAnimation(); drawing.Dispose(); }
 
     private void SetHover(bool value)
     {
@@ -124,7 +144,7 @@ internal sealed class IdleVoiceView : FrameworkElement
             expansion = value ? 1 : 0;
             StopAnimation();
             InvalidateMeasure();
-            InvalidateVisual();
+            drawing.Redraw();
             return;
         }
         if (animating) return;
@@ -145,7 +165,7 @@ internal sealed class IdleVoiceView : FrameworkElement
             StopAnimation();
         }
         InvalidateMeasure();
-        InvalidateVisual();
+        drawing.Redraw();
     }
 
     private void StopAnimation()

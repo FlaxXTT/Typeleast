@@ -11,7 +11,7 @@
  * @module typeleast-service/tasks/meeting
  */
 import { randomUUID } from "node:crypto";
-import { BYTES_PER_SECOND, validateWav, WAV_HEADER_BYTES } from "../wav.js";
+import { BYTES_PER_SECOND, LEAD_IN_SECONDS, SAMPLE_RATE, validateWav, WAV_HEADER_BYTES } from "../wav.js";
 
 /**
  * Longest recording accepted: the longest measured to finish. One pass slows down faster than the
@@ -39,6 +39,7 @@ export class MeetingJobs {
   /** @param {object} options - recognizer: async () => a ready MossRecognizer; logger. */
   constructor(options) {
     this.recognizer = options.recognizer;
+    this.dualTrack = options.dualTrack === true;
     this.logger = options.logger ?? { warn: () => {} };
     this.now = options.now ?? Date.now;
     this.processingTimeoutMs = options.processingTimeoutMs ?? MAX_MEETING_PROCESSING_MS;
@@ -48,7 +49,7 @@ export class MeetingJobs {
   }
 
   /** Accept one recording and start in the background. @returns {string} the job's id. */
-  start({ audio, language = "auto", requestId }) {
+  start({ audio, loopback, language = "auto", requestId }) {
     if (requestId !== undefined && (typeof requestId !== "string" || !UUID.test(requestId))) throw failure("invalid-meeting-id", "the meeting request ID must be a UUID");
     const id = requestId === undefined ? randomUUID() : requestId.toLowerCase();
     this.pruneCancellations();
@@ -58,13 +59,17 @@ export class MeetingJobs {
     if (this.job?.id === id) return id;
     if (this.job && ["preparing", "transcribing"].includes(this.job.phase)) throw failure("busy", "a meeting is already being transcribed");
     const { durationSeconds } = validateWav(audio, MAX_MEETING_SECONDS);
+    if (loopback) {
+      if (!this.dualTrack || validateWav(loopback, MAX_MEETING_SECONDS).durationSeconds !== durationSeconds)
+        throw failure("invalid-audio", "Meeting tracks must have the same duration and sample format");
+    }
     const job = { id, phase: "preparing", seconds: durationSeconds, startedAt: Date.now(), elapsedMs: null, code: null, result: null, controller: new AbortController() };
     this.job = job;
-    void this.run(job, audio, language);
+    void this.run(job, audio, language, loopback);
     return job.id;
   }
 
-  async run(job, audio, language) {
+  async run(job, audio, language, loopback) {
     const { signal } = job.controller;
     let timedOut = false;
     const timer = setTimeout(() => {
@@ -78,10 +83,13 @@ export class MeetingJobs {
       if (signal.aborted) abort();
     });
     try {
-      const engine = await Promise.race([this.recognizer(), cancelled]);
+      const engine = await Promise.race([this.recognizer(signal), cancelled]);
       signal.throwIfAborted();
       job.phase = "transcribing";
-      const spoken = await Promise.race([engine.transcribe(audio, language, signal, { maxNew: meetingTokenBudget(job.seconds) }), cancelled]);
+      const transcription = this.dualTrack
+        ? transcribeTracks(engine, audio, loopback, language, signal, job.seconds)
+        : engine.transcribe(audio, language, signal, { maxNew: meetingTokenBudget(job.seconds) });
+      const spoken = await Promise.race([transcription, cancelled]);
       signal.throwIfAborted();
       const segments = spoken.segments ?? [];
       job.result = {
@@ -143,4 +151,28 @@ export class MeetingJobs {
     this.job = null;
     return true;
   }
+}
+
+/** Windows keeps the microphone and loopback on one timeline and labels each source track. */
+async function transcribeTracks(engine, mic, loopback, language, signal, duration) {
+  const segments = [];
+  const speakers = [];
+  const languages = new Set();
+  for (const [speaker, track] of [["microphone", mic], ["system", loopback]]) {
+    if (!track) continue;
+    signal.throwIfAborted();
+    if (!track.subarray(WAV_HEADER_BYTES).some(byte => byte !== 0)) continue;
+    const result = await engine.transcribe(track, language, signal);
+    if (result.detectedLanguage) languages.add(result.detectedLanguage);
+    if (!result.text) continue;
+    speakers.push(speaker);
+    const parts = result.segments?.length ? result.segments : [{ text: result.text, startSample: 0, samples: duration * SAMPLE_RATE }];
+    for (const part of parts) {
+      const start = Math.max(0, part.startSample / SAMPLE_RATE - LEAD_IN_SECONDS);
+      const end = Math.min(duration, (part.startSample + part.samples) / SAMPLE_RATE - LEAD_IN_SECONDS);
+      segments.push({ speaker, start, end: Math.max(start, end), text: part.text });
+    }
+  }
+  segments.sort((a, b) => a.start - b.start);
+  return { speakers, segments, text: segments.map(segment => segment.text).join("\n"), detectedLanguage: languages.size === 1 ? [...languages][0] : null };
 }

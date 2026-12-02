@@ -90,9 +90,10 @@ internal sealed class UpdateController(AppSettings settings, Dispatcher dispatch
         var progress = new UpdateProgressWindow();
         progress.Start(release.Version, release.Summary);
         var lastReport = DateTime.MinValue;
+        string? setup = null;
         try
         {
-            var setup = await Updater.DownloadAsync(release, mode: settings.UpdateSource, progress: (stage, received, total, source) =>
+            setup = await Updater.DownloadAsync(release, mode: settings.UpdateSource, progress: (stage, received, total, source) =>
             {
                 // From the download thread; a few updates a second are plenty.
                 var now = DateTime.UtcNow;
@@ -102,20 +103,26 @@ internal sealed class UpdateController(AppSettings settings, Dispatcher dispatch
             });
             // The download takes a while: never quit in the middle of a dictation, or a Prompt Beta
             // clarification, started meanwhile.
-            while (busyReason() is not null) await Task.Delay(1000);
+            while (!quitting() && busyReason() is not null) await Task.Delay(1000);
             if (quitting()) { progress.Close(); return null; }
             Log.Write("update.install", release.Version);
             progress.Report(UpdateStage.Installing, 0, null);
             Updater.RunInstaller(setup);
+            setup = null; // The running installer still needs the downloaded file.
             quit();
             return null;
         }
-        catch (Exception e) when (e is System.Net.Http.HttpRequestException or TaskCanceledException or InvalidOperationException or System.IO.IOException)
+        catch (Exception e) when (e is System.Net.Http.HttpRequestException or TaskCanceledException or InvalidOperationException or System.IO.IOException or System.ComponentModel.Win32Exception)
         {
             progress.Close();
             Log.Write("update.fail", e.GetType().Name);
             return e is InvalidOperationException ? e.Message : L10n.T("下载失败，请稍后重试。");
         }
-        finally { Updating = false; changed(); }
+        finally
+        {
+            if (setup is not null) Updater.DeleteDownload(setup);
+            Updating = false;
+            changed();
+        }
     }
 }

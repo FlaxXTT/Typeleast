@@ -42,7 +42,7 @@ public static class WindowsRelease
                 if (!match.Success) continue;
                 var version = match.Groups[1].Value;
                 if (best is null || IsNewer(version, best.Version))
-                    best = new WindowsReleaseInfo(version, Text(release, "tag_name"), Text(release, "html_url"), name, DownloadUrl(asset), sums, ReleaseSummary.Text(Text(release, "body")));
+                    best = new WindowsReleaseInfo(version, Text(release, "tag_name"), Text(release, "html_url"), name, DownloadUrl(asset), sums, ReleaseSummary.Text(Text(release, "body", 32_768)));
             }
         }
         return best;
@@ -66,14 +66,15 @@ public static class WindowsRelease
     /// The hash recorded for `name` in a sha256sum-style list ("<hex>  <name>" or "<hex> *<name>").
     public static string? Checksum(string name, string sums)
     {
+        string? checksum = null;
         foreach (var line in sums.Split('\n'))
         {
-            var fields = line.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            if (fields.Length < 2) continue;
-            var file = fields[^1].TrimStart('*');
-            if (file == name && Regex.IsMatch(fields[0], "^[0-9a-fA-F]{64}$")) return fields[0].ToLowerInvariant();
+            var match = Regex.Match(line.Trim(), @"^([0-9a-fA-F]{64})[ \t]+\*?(.+)$");
+            if (!match.Success || match.Groups[2].Value != name) continue;
+            if (checksum is not null) return null;
+            checksum = match.Groups[1].Value.ToLowerInvariant();
         }
-        return null;
+        return checksum;
     }
 
     /// True for the copy the installer put in %LOCALAPPDATA%\Programs\TypeLeast (it can be
@@ -93,10 +94,10 @@ public static class WindowsRelease
 
     private static bool Bool(JsonElement e, string name) => e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.True;
 
-    private static string Text(JsonElement e, string name)
+    private static string Text(JsonElement e, string name, int limit = 200)
     {
         var s = e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
-        return s.Length <= 200 ? s : "";
+        return s.Length <= limit ? s : "";
     }
 }
 

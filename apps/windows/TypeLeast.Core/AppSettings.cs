@@ -13,8 +13,7 @@ public enum DictationKey
 }
 
 /// <summary>
-/// The app's own settings, in %APPDATA%\TypeLeast\app-settings.json. The API key is
-/// NOT here: it lives in the Windows Credential Manager (see CredentialStore).
+/// The app's own settings in %APPDATA%\TypeLeast\app-settings.json. The credential store holds API keys separately.
 /// </summary>
 public sealed class AppSettings
 {
@@ -25,7 +24,9 @@ public sealed class AppSettings
     public int TranslateKeyDefaults { get; set; } = 1;
     /// <summary>选中即翻译: a mouse selection offers a 「翻译」 button and shows the translation in a bubble.</summary>
     public bool SelectionTranslate { get; set; } = true;
+    public string SelectionTranslateTarget { get; set; } = "";
     public DictationKey? AssistantHotkey { get; set; }
+    public DictationKey? HarnessModifier { get; set; } = DictationKey.RightAlt;
     /// <summary>Target language code the service knows (en, zh, ja, ko, fr, de, es, pt, it, ru).</summary>
     public string TranslateTarget { get; set; } = "en";
     /// <summary>中文字形: "hans" / "tw" / "hk".</summary>
@@ -41,6 +42,8 @@ public sealed class AppSettings
     /// <summary>Base URL and model are remembered per preset, so switching back keeps them.</summary>
     public Dictionary<string, string> LlmBaseUrls { get; set; } = new();
     public Dictionary<string, string> LlmModels { get; set; } = new();
+    public Dictionary<string, LlmModelPreferences> LlmCapabilities { get; set; } = new();
+    public bool RecommendPromptModel { get; set; } = true;
     public string ModelMirror { get; set; } = "";
     public string NodePath { get; set; } = "";
     public bool LaunchAtLogin { get; set; }
@@ -57,9 +60,12 @@ public sealed class AppSettings
     public int MicrophoneDevice { get; set; } = -1;
     /// <summary>The dictionary of earlier versions, sealed; no longer used, kept so nothing is lost.</summary>
     public string? ProtectedVocabulary { get; set; }
+    public string VocabularyHotwords { get; set; } = "";
+    public List<VocabularyRule> VocabularyRules { get; set; } = new();
     public string HistoryRetention { get; set; } = "forever";
-    /// <summary>Keep each recording for five minutes (RetainedAudio.Lifetime) for History's retry; the stored name is older.</summary>
+    /// <summary>Keep each recording for 24 hours (RetainedAudio.Lifetime) for History's retry.</summary>
     public bool KeepAudio24h { get; set; }
+    public bool WindowsHelloLock { get; set; }
     public string Appearance { get; set; } = "system";
     public bool ShowInTaskbar { get; set; } = true;
     public bool ShowIdleBar { get; set; }
@@ -106,8 +112,30 @@ public sealed class AppSettings
     {
         var key = readKey(LlmPresetId) ?? "";
         if (LlmModel.Length == 0 || !LlmPreset.IsAllowedBaseUrl(LlmBaseUrl) || (Preset.NeedsKey && key.Length == 0)) return null;
-        return new LlmRoute(LlmBaseUrl, LlmModel, key);
+        LlmCapabilities.TryGetValue(PreferencesKey(LlmBaseUrl, LlmModel), out var options);
+        var mode = options?.Capability is "alwaysOn" or "alwaysOff" ? "default" : options?.ThinkingMode;
+        return new LlmRoute(LlmBaseUrl, LlmModel, key, options?.UsesThinking == true ? options.ReasoningEffort : null,
+            mode, mode is not null ? options?.ThinkingControl : null);
     }
+
+    public static string PreferencesKey(string address, string model) => address.TrimEnd('/') + "\n" + model;
+
+    public void RememberThinkingCapability(string address, string model, LlmThinkingCapability capability)
+    {
+        var key = PreferencesKey(address, model);
+        var previous = LlmCapabilities.GetValueOrDefault(key) ?? new LlmModelPreferences(null, null, null, null);
+        LlmCapabilities[key] = previous.WithCapability(capability);
+    }
+
+    public OnlineASRProvider OnlineSpeechProvider { get; set; }
+    public bool UseCloudMeeting { get; set; }
+    public bool DoubaoSmoothing { get; set; } = true;
+    public string DoubaoHotwordTable { get; set; } = "";
+    public string DoubaoReplacementTable { get; set; } = "";
+    public string DoubaoScene { get; set; } = "";
+    public string FunASRWorkspace { get; set; } = "";
+
+    public string RuntimeDownloadSource { get; set; } = "auto";
 
     public static AppSettings Load(string path, IHistoryProtection? protection = null)
     {
@@ -126,15 +154,28 @@ public sealed class AppSettings
                 loaded.ApplyUnifiedDictation();
                 loaded.LlmBaseUrls ??= new();
                 loaded.LlmModels ??= new();
+                loaded.LlmCapabilities ??= new();
+                loaded.VocabularyHotwords ??= "";
+                loaded.VocabularyRules = (loaded.VocabularyRules ?? new())
+                    .Where(rule => rule is not null && !string.IsNullOrWhiteSpace(rule.Original) && !string.IsNullOrWhiteSpace(rule.Replacement))
+                    .Take(500).ToList();
                 if (!Enum.IsDefined(loaded.Hotkey)) loaded.Hotkey = DictationKey.RightAlt;
                 if (loaded.TranslateHotkey is { } key && !Enum.IsDefined(key)) loaded.TranslateHotkey = null;
+                if (loaded.HarnessModifier is { } wheelKey && wheelKey is not (DictationKey.RightAlt or DictationKey.RightCtrl or DictationKey.F8)) loaded.HarnessModifier = DictationKey.RightAlt;
                 if (loaded.AssistantHotkey is { } assistant && !Enum.IsDefined(assistant)) loaded.AssistantHotkey = null;
                 if (!new[] { "forever", "year", "month", "week", "day", "never" }.Contains(loaded.HistoryRetention)) loaded.HistoryRetention = "forever";
                 if (!new[] { "system", "light", "dark" }.Contains(loaded.Appearance)) loaded.Appearance = "system";
                 if (!UpdateSources.Modes.Contains(loaded.UpdateSource)) loaded.UpdateSource = "auto";
+                if (!Enum.IsDefined(loaded.OnlineSpeechProvider)) loaded.OnlineSpeechProvider = OnlineASRProvider.Local;
+                loaded.DoubaoHotwordTable ??= "";
+                loaded.DoubaoReplacementTable ??= "";
+                loaded.DoubaoScene ??= "";
+                loaded.FunASRWorkspace ??= "";
+                if (!UpdateSources.Modes.Contains(loaded.RuntimeDownloadSource)) loaded.RuntimeDownloadSource = "auto";
                 loaded.InterfaceLanguage = L10n.Normalize(loaded.InterfaceLanguage);
                 if (!new[] { "auto", "zh", "en", "yue", "ja", "ko" }.Contains(loaded.Language)) loaded.Language = "auto";
                 if (!TranslateTargets.Contains(loaded.TranslateTarget)) loaded.TranslateTarget = "en";
+                if (!TranslateTargets.Contains(loaded.SelectionTranslateTarget)) loaded.SelectionTranslateTarget = "";
                 if (!ZhVariants.Contains(loaded.ZhVariant)) loaded.ZhVariant = "hans";
                 // The two keys must differ; the dictation key wins.
                 if (loaded.TranslateHotkey == loaded.Hotkey) loaded.TranslateHotkey = null;

@@ -53,3 +53,10 @@ export function defaultModelsDir(env = process.env, platform = process.platform,
   if (platform === "win32") return join(env.LOCALAPPDATA?.trim() || join(home, "AppData", "Local"), "TypeLeast", "models");
   return join(env.XDG_DATA_HOME?.trim() || join(home, ".local", "share"), "typeleast", "models");
 }
+
+/** Optional native Windows provider packs are stored outside the roaming profile. */
+export function windowsRuntimesDir(env = process.env, home = homedir()) {
+  return env.TYPELEAST_HOME?.trim()
+    ? win32.join(env.TYPELEAST_HOME.trim(), "runtimes")
+    : win32.join(env.LOCALAPPDATA?.trim() || win32.join(home, "AppData", "Local"), "TypeLeast", "runtimes");
+}

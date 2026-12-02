@@ -22,16 +22,27 @@ internal static class Paster
     public enum Outcome { Pasted, CopiedOnly, ClipboardChanged, Failed }
 
     /// <summary>Must run on the UI thread (the clipboard owner window lives there).</summary>
-    public static async Task<Outcome> PasteAsync(string text, IntPtr expectedWindow, bool restoreClipboard, CancellationToken ct = default, bool formatted = false)
+    public static async Task<Outcome> PasteAsync(string text, IntPtr expectedWindow, bool restoreClipboard, CancellationToken ct = default,
+        bool formatted = false, bool allowClipboardFallback = true)
     {
-        ct.ThrowIfCancellationRequested();
-        if (expectedWindow == IntPtr.Zero || !SameWindow(expectedWindow, Native.GetForegroundWindow()))
+        bool TargetIsCurrent()
         {
-            return SetText(text) ? Outcome.CopiedOnly : Outcome.Failed;
+            var current = Native.GetForegroundWindow();
+            return expectedWindow != IntPtr.Zero && (allowClipboardFallback ? SameWindow(expectedWindow, current) : expectedWindow == current);
         }
+
+        ct.ThrowIfCancellationRequested();
+        if (!TargetIsCurrent()) return allowClipboardFallback && SetText(text) ? Outcome.CopiedOnly : Outcome.Failed;
         var payload = Payload(text, formatted ? FormattedText.HtmlClipboard(text) : null);
         // Saving the user's clipboard can make the app it came from render large data: off the UI thread.
         var previous = restoreClipboard ? await Task.Run(Snapshot) : null;
+        if (ct.IsCancellationRequested || !TargetIsCurrent())
+        {
+            if (previous is not null) Discard(previous);
+            ct.ThrowIfCancellationRequested();
+            return allowClipboardFallback && SetText(text) ? Outcome.CopiedOnly : Outcome.Failed;
+        }
+        if (!allowClipboardFallback && previous is null) return Outcome.Failed;
         Session? session = null;
         if (previous is not null && DelayedRendering)
         {
@@ -49,16 +60,17 @@ internal static class Paster
         try
         {
             await Task.Delay(30, ct);
+            ct.ThrowIfCancellationRequested();
         }
         catch (OperationCanceledException)
         {
             // Cancelled before Ctrl+V: the user's clipboard goes back right away.
-            if (session is not null) Finish(session, RestoreDecision.Restore);
-            else if (previous is not null) Restore(previous);
+            RestoreBeforePaste();
             throw;
         }
-        if (!SameWindow(expectedWindow, Native.GetForegroundWindow()))
+        if (!TargetIsCurrent())
         {
+            if (!allowClipboardFallback) { RestoreBeforePaste(); return Outcome.Failed; }
             if (session is not null) Finish(session, RestoreDecision.Keep);
             else if (previous is not null) Discard(previous);
             return Outcome.CopiedOnly;
@@ -80,6 +92,28 @@ internal static class Paster
             _ = RestoreLater(sequence, previous);
         }
         return Outcome.Pasted;
+
+        void RestoreBeforePaste()
+        {
+            if (session is not null) Finish(session, RestoreDecision.Restore);
+            else if (previous is not null)
+            {
+                if (sequence == Native.GetClipboardSequenceNumber()) Restore(previous);
+                else Discard(previous);
+            }
+        }
+    }
+
+    /// <summary>Lets Windows reactivate the original editor and verifies the captured field after the switch.</summary>
+    public static async Task<bool> ReturnToTargetAsync(FieldTarget target, CancellationToken cancellation)
+    {
+        if (!target.HasSameWindowOwner()) return false;
+        if (SameWindow(target.Window, Native.GetForegroundWindow())) return true;
+        if (Native.IsIconic(target.Window)) Native.ShowWindowAsync(target.Window, 9); // SW_RESTORE
+        if (!Native.SetForegroundWindow(target.Window)) return false;
+        await Task.Delay(90, cancellation);
+        return target.HasSameWindowOwner() && SameWindow(target.Window, Native.GetForegroundWindow())
+            && await Task.Run(target.Matches, cancellation);
     }
 
     /// <summary>The same top-level window, also when one of them is an owned popup of the other.</summary>

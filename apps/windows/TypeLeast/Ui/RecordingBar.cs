@@ -1,6 +1,8 @@
 using TypeLeast.Core;
 using System;
-using System.Globalization;
+using System.Threading;
+using System.Threading.Tasks;
+using SkiaSharp;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Interop;
@@ -50,6 +52,8 @@ internal sealed class RecordingBar : Window
         hideTimer.Tick += (_, _) => { hideTimer.Stop(); StopAnimation(); Hide(); };
         SourceInitialized += (_, _) => TypeLeast.Native.MakeNoActivate(new WindowInteropHelper(this).Handle);
         SizeChanged += (_, _) => Place();
+        DpiChanged += (_, _) => Dispatcher.InvokeAsync(() => Place());
+        Closed += (_, _) => { StopAnimation(); pill.Dispose(); };
     }
 
     /// <summary>Use physical pixels so mixed-DPI displays keep the capsule centred.</summary>
@@ -83,9 +87,10 @@ internal sealed class RecordingBar : Window
     /// <param name="prefix">A short tag beside the waveform, e.g. "→EN " for 翻译模式.</param>
     public void ShowRecording(AudioRecorder rec, string prefix = "")
     {
+        var alreadyRecording = ReferenceEquals(recorder, rec) && IsVisible;
         recorder = rec;
-        startedAt = DateTime.UtcNow;
-        pill.SetRecording(prefix.Trim());
+        if (!alreadyRecording) startedAt = DateTime.UtcNow;
+        pill.SetRecording(prefix.Trim(), starting: !alreadyRecording);
         StartAnimation();
         ShowBar();
     }
@@ -96,6 +101,26 @@ internal sealed class RecordingBar : Window
         pill.SetThinking(text);
         StartAnimation();
         ShowBar();
+    }
+
+    public async Task BeginPasteFinale(CancellationToken cancellation)
+    {
+        recorder = null;
+        pill.SetPasting();
+        StartAnimation();
+        ShowBar();
+        if (SystemParameters.ClientAreaAnimation)
+            await Task.Delay(230, cancellation);
+    }
+
+    public void ShowEffort(string label)
+    {
+        recorder = null;
+        pill.SetEffort(label);
+        StartAnimation();
+        ShowBar();
+        hideTimer.Interval = TimeSpan.FromSeconds(1.5);
+        hideTimer.Start();
     }
 
     public void ShowResult(string text, bool warning)
@@ -156,275 +181,266 @@ internal static class VoiceBarPalette
     public static readonly Brush FinishHover = Brushes.White;
 }
 
-/// <summary>The capsule itself. Body clicks do nothing; only the two button discs act.</summary>
-internal sealed class PillView : FrameworkElement
+/// <summary>The voice capsule's state and drawing. Mouse hit regions follow the painted buttons.</summary>
+internal sealed class PillView : System.Windows.Controls.Decorator, IDisposable
 {
-    private enum Look { Recording, Thinking, Result }
+    private enum Look { Opening, Recording, Morphing, Thinking, Pasting, Effort, Result }
 
-    private const double PillHeight = 34, Button = 26, Inset = 4, BarCount = VoiceWaveform.Count, BarWidth = 2, BarGap = 2;
-    private static readonly Brush Capsule = VoiceBarPalette.Surface;
-    private static readonly Pen Edge = VoiceBarPalette.Edge;
-    private static readonly Brush White = Brushes.White;
-    private static readonly Brush SoftWhite = Theme.Hex("#474747");
-    private static readonly Brush HoverWhite = Theme.Hex("#575757");
-    private static readonly Brush FinishGlyph = Brushes.Black;
-    private static readonly Brush Badge = Theme.Hex("#20FFFFFF");
-    private static readonly Brush Orange = Theme.Hex("#F0A04B");
-    private static readonly Brush StopDisc = VoiceBarPalette.FinishSurface;
-    private static readonly Brush Glyph = Theme.Hex("#D9FFFFFF");
-    private static readonly Typeface Face = new(Theme.Font, FontStyles.Normal, FontWeights.Medium, FontStretches.Normal);
-    private static readonly Typeface Bold = new(Theme.Font, FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
-
+    private const float SmallHeight = 34, WorkingHeight = 52, ButtonSize = 24;
+    private static readonly SKColor Surface = new(12, 11, 11);
+    private static readonly SKColor White = new(247, 247, 247);
+    private static readonly SKColor Warm = new(255, 127, 73);
+    private static readonly string[] Stages = ["Musing", "Mulling", "Reflect"];
     private readonly Action onCancel;
     private readonly Action onStop;
     private readonly VoiceWaveform waveform = new();
-    private double displayWidth;
+    private readonly SkiaSurface drawing;
     private Look look = Look.Recording;
     private string badge = "";
     private string text = "";
-    private bool warning;
-    private bool openingMicrophone;
     private int? countdown;
+    private bool warning;
+    private float width;
+    private float height;
     private double phase;
-    private Geometry? processingText;
-    private Rect cancelRect, stopRect;
-    private bool overCancel, overStop;
+    private Rect cancelRect = Rect.Empty;
+    private Rect stopRect = Rect.Empty;
+    private Point pointer = new(-1, -1);
 
-    public PillView(Action onCancel, Action onStop)
+    public PillView(Action onCancel, Action onStop, bool allowAcceleration = true)
     {
         this.onCancel = onCancel;
         this.onStop = onStop;
         Focusable = false;
-        SnapsToDevicePixels = true;
-
+        drawing = new SkiaSurface(Paint, allowAcceleration) { IsHitTestVisible = false };
+        Child = drawing;
     }
 
-    public void SetRecording(string tag)
+    public void SetRecording(string tag, bool starting = false)
     {
-        displayWidth = 0;
-        openingMicrophone = false;
-        look = Look.Recording; badge = tag; countdown = null; phase = 0; waveform.Reset();
-        Refresh();
+        badge = tag;
+        if (starting)
+        {
+            waveform.Reset();
+            phase = 0;
+            countdown = null;
+            Change(Look.Opening);
+        }
+        else if (look != Look.Opening) Change(Look.Recording);
+        Redraw();
     }
 
-    public void SetThinking(string? label, bool startingMicrophone = false) { look = Look.Thinking; openingMicrophone = startingMicrophone; text = label ?? ""; phase = 0; processingText = null; Refresh(); }
+    public void SetThinking(string? label, bool startingMicrophone = false)
+    {
+        text = label ?? "";
+        if (startingMicrophone) Change(Look.Opening);
+        else if (look is Look.Recording or Look.Opening)
+            Change(SystemParameters.ClientAreaAnimation ? Look.Morphing : Look.Thinking);
+        else if (look is not (Look.Morphing or Look.Thinking)) Change(Look.Thinking);
+        Redraw();
+    }
 
+    public void SetPasting() => Change(Look.Pasting);
+    public void SetEffort(string label) { text = label; Change(Look.Effort); }
     public void SetResult(string message, bool isWarning)
     {
-        openingMicrophone = false;
-        look = Look.Result; warning = isWarning;
-        var flat = string.Join(' ', (message ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-        text = flat.Length > 40 ? flat[..40] + "…" : flat.Length == 0 ? L10n.T("（无内容）") : flat;
-        Refresh();
+        warning = isWarning;
+        text = string.Join(' ', message.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        if (text.Length > 65) text = text[..65] + "…";
+        Change(Look.Result);
     }
 
-    /// <summary>Rendering consumes the FFT snapshot; audio analysis stays on the capture callback.</summary>
+    private void Change(Look target)
+    {
+        if (look != target)
+        {
+            look = target;
+            phase = 0;
+            cancelRect = stopRect = Rect.Empty;
+        }
+        Resize(1, snap: width <= 0 || !SystemParameters.ClientAreaAnimation);
+        Redraw();
+    }
+
     public void Advance(VoiceLevel voice, int? secondsLeft, double dt)
     {
         var animate = SystemParameters.ClientAreaAnimation;
         if (animate) phase += dt;
-        var dirty = look == Look.Recording && waveform.Advance(voice, dt, !animate);
-        var resized = countdown != secondsLeft;
+        if (look == Look.Opening && voice.HasAudio) Change(Look.Recording);
+        if (look == Look.Morphing && phase >= .21) Change(Look.Thinking);
+        if (look == Look.Recording) waveform.Advance(voice, dt, !animate);
         countdown = secondsLeft;
-        var targetWidth = ContentWidth;
-        if (displayWidth <= 0 || !animate) displayWidth = targetWidth;
-        else if (Math.Abs(displayWidth - targetWidth) > 0.1)
-        {
-            displayWidth += (targetWidth - displayWidth) * (1 - Math.Exp(-dt / 0.07));
-            resized = true;
-        }
-        else if (displayWidth != targetWidth) { displayWidth = targetWidth; resized = true; }
-        if (resized) InvalidateMeasure();
-        if (dirty || resized || look == Look.Thinking) InvalidateVisual();
+        Resize(dt, snap: !animate);
+        Redraw();
     }
 
-    // Used by the existing media renderer for illustrative input levels.
+    // The media renderer supplies synthetic audio to the exact same drawing.
     public void Advance(double loudness, int? secondsLeft, bool audio, double dt) =>
         Advance(new VoiceLevel(loudness, loudness, VoiceResponse.Height(loudness), audio), secondsLeft, dt);
 
-    private void Refresh() { overCancel = overStop = false; Cursor = null; InvalidateMeasure(); InvalidateVisual(); }
-
-    private double WaveWidth => BarCount * BarWidth + (BarCount - 1) * BarGap;
-    private double BadgeWidth => badge.Length == 0 ? 0 : Text(badge, 10, Bold, White).Width + 12;
-
-    private double ContentWidth => look switch
+    private void Resize(double dt, bool snap)
     {
-        Look.Recording => Inset + Button + 10 + WaveWidth + (badge.Length > 0 ? 8 + BadgeWidth : 0) + (countdown is null ? 0 : 8 + 30) + 10 + Button + Inset,
-        Look.Thinking => Inset + Button + 14 + 26 + (text.Length > 0 ? 10 + Math.Min(200, Text(text, 12, Face, White).Width) : 0) + 16,
-        _ => Math.Min(340, 36 + Text(text, 12, Face, White).Width + 16),
-    };
-
-    protected override Size MeasureOverride(Size available) => new(Math.Ceiling(displayWidth > 0 ? displayWidth : ContentWidth), PillHeight);
-
-    protected override void OnRender(DrawingContext dc)
-    {
-        var w = ActualWidth;
-        var mid = PillHeight / 2;
-        dc.DrawRoundedRectangle(openingMicrophone ? VoiceBarPalette.StartingSurface : Capsule, Edge, new Rect(0.5, 0.5, w - 1, PillHeight - 1), mid - 0.5, mid - 0.5);
-        var scale = VisualTreeHelper.GetDpi(this).DpiScaleX;
-        double Snap(double v) => Math.Round(v * scale) / scale;
-
-        dc.PushClip(new RectangleGeometry(new Rect(1, 1, w - 2, PillHeight - 2), mid - 1, mid - 1));
-        cancelRect = stopRect = Rect.Empty;
-        switch (look)
+        var targetWidth = look switch
         {
-            case Look.Recording:
-            {
-                cancelRect = new Rect(Inset, mid - Button / 2, Button, Button);
-                stopRect = new Rect(w - Inset - Button, mid - Button / 2, Button, Button);
-                DrawCancel(dc);
-                // White finish disc and black check, matching the supplied reference in every appearance.
-                var stopCentre = Centre(stopRect);
-                dc.DrawEllipse(overStop ? VoiceBarPalette.FinishHover : StopDisc, null, stopCentre, Button / 2, Button / 2);
-                var tick = new StreamGeometry();
-                using (var g = tick.Open())
-                {
-                    g.BeginFigure(new Point(stopCentre.X - 6, stopCentre.Y - 0.2), false, false);
-                    g.LineTo(new Point(stopCentre.X - 2, stopCentre.Y + 4), true, true);
-                    g.LineTo(new Point(stopCentre.X + 6.2, stopCentre.Y - 4.6), true, true);
-                }
-                dc.DrawGeometry(null, new Pen(FinishGlyph, 2.4) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round }, tick);
-                // waveform: mirrored bars, one colour, snapped to whole device pixels
-                var x = cancelRect.Right + 10;
-                var barWidth = Math.Max(1 / scale, Snap(BarWidth));
-                for (var i = 0; i < VoiceWaveform.Count; i++)
-                {
-                    var h = Math.Max(barWidth, Snap(waveform.Height(i)));
-                    var left = Snap(x + i * (BarWidth + BarGap));
-                    dc.PushOpacity(waveform.Opacity(i));
-                    dc.DrawRoundedRectangle(White, null, new Rect(left, Snap(mid - h / 2), barWidth, h), barWidth / 2, barWidth / 2);
-                    dc.Pop();
-                }
-                var right = x + WaveWidth + 8;
-                if (badge.Length > 0)
-                {
-                    var label = Text(badge, 10, Bold, White);
-                    dc.DrawRoundedRectangle(Badge, null, new Rect(right, mid - 8, BadgeWidth, 16), 5, 5);
-                    dc.DrawText(label, new Point(right + (BadgeWidth - label.Width) / 2, mid - label.Height / 2));
-                    right += BadgeWidth + 8;
-                }
-                if (countdown is { } s)
-                {
-                    var label = Text("0:" + s.ToString("00", CultureInfo.InvariantCulture), 11, Bold, Orange);
-                    dc.DrawText(label, new Point(right + (30 - label.Width) / 2, mid - label.Height / 2));
-                }
-                break;
-            }
-            case Look.Thinking:
-            {
-                cancelRect = new Rect(Inset, mid - Button / 2, Button, Button);
-                DrawCancel(dc);
-                var start = cancelRect.Right + 14 + 3;
-                for (var i = 0; i < 3; i++)
-                {
-                    var wave = SystemParameters.ClientAreaAnimation ? 0.35 + 0.65 * (0.5 + 0.5 * Math.Sin(phase * 3.6 - i * 0.9)) : 0.7;
-                    dc.PushOpacity(wave);
-                    dc.DrawEllipse(White, null, new Point(start + i * 10, mid - (SystemParameters.ClientAreaAnimation ? Math.Sin(phase * 3.6 - i * 0.9) * 2 : 0)), 2.4, 2.4);
-                    dc.Pop();
-                }
-                if (text.Length > 0)
-                {
-                    var label = Text(text, 12, Face, Glyph, 200);
-                    var origin = new Point(start + 26 + 10 - 3, mid - label.Height / 2);
-                    if (!SystemParameters.ClientAreaAnimation) dc.DrawText(label, origin);
-                    else
-                    {
-                        processingText ??= label.BuildGeometry(new Point(0, 0));
-                        var textWidth = Math.Min(200, label.Width);
-                        var travel = textWidth + 70;
-                        var position = travel - ((phase * 55) % travel) - 35;
-                        var shimmer = new LinearGradientBrush
-                        {
-                            MappingMode = BrushMappingMode.Absolute,
-                            StartPoint = new Point(position - 35, 0), EndPoint = new Point(position + 35, 0),
-                            SpreadMethod = GradientSpreadMethod.Pad,
-                        };
-                        shimmer.GradientStops.Add(new GradientStop(Color.FromRgb(150, 150, 150), 0));
-                        shimmer.GradientStops.Add(new GradientStop(Colors.White, 0.5));
-                        shimmer.GradientStops.Add(new GradientStop(Color.FromRgb(150, 150, 150), 1));
-                        dc.PushTransform(new TranslateTransform(origin.X, origin.Y));
-                        dc.DrawGeometry(shimmer, null, processingText);
-                        dc.Pop();
-                    }
-                }
-                break;
-            }
-            default:
-            {
-                var tint = warning ? Orange : VoiceBarPalette.Foreground;
-                var c = new Point(18, mid);
-                dc.PushOpacity(0.22); dc.DrawEllipse(tint, null, c, 8, 8); dc.Pop();
-                var pen = new Pen(tint, 1.8) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round };
-                if (warning)
-                {
-                    dc.DrawLine(pen, new Point(c.X, c.Y - 3.6), new Point(c.X, c.Y + 0.8));
-                    dc.DrawEllipse(tint, null, new Point(c.X, c.Y + 3.2), 1, 1);
-                }
-                else
-                {
-                    var check = new StreamGeometry();
-                    using (var g = check.Open())
-                    {
-                        g.BeginFigure(new Point(c.X - 3.8, c.Y - 0.2), false, false);
-                        g.LineTo(new Point(c.X - 1.0, c.Y + 2.6), true, true);
-                        g.LineTo(new Point(c.X + 4.2, c.Y - 3.2), true, true);
-                    }
-                    dc.DrawGeometry(null, pen, check);
-                }
-                var label = Text(text, 12, Face, White, w - 36 - 16);
-                dc.DrawText(label, new Point(34, mid - label.Height / 2));
-                break;
-            }
+            Look.Opening or Look.Recording => 128 + (countdown is null ? 0 : 38) + (badge.Length == 0 ? 0 : Math.Min(108, badge.Length * 7 + 12)),
+            Look.Thinking or Look.Morphing => 214,
+            Look.Pasting => 90,
+            Look.Effort => 144,
+            _ => Math.Clamp(text.Length * 9 + 20, 118, 344),
+        };
+        var targetHeight = look is Look.Thinking or Look.Morphing ? WorkingHeight : SmallHeight;
+        var progress = snap ? 1 : 1 - Math.Exp(-Math.Min(dt, .032) / .047);
+        var nextWidth = width <= 0 ? targetWidth : width + (targetWidth - width) * (float)progress;
+        var nextHeight = height <= 0 ? targetHeight : height + (targetHeight - height) * (float)progress;
+        if (Math.Abs(nextWidth - width) > .1 || Math.Abs(nextHeight - height) > .1)
+        {
+            width = nextWidth;
+            height = nextHeight;
+            InvalidateMeasure();
         }
-        dc.Pop();
     }
 
-    /// <summary>A grey disc with a white × made of two strokes, both centred on the disc.</summary>
-    private void DrawCancel(DrawingContext dc)
+    protected override Size MeasureOverride(Size available)
     {
-        var c = Centre(cancelRect);
-        dc.DrawEllipse(overCancel ? HoverWhite : SoftWhite, null, c, Button / 2, Button / 2);
-        var pen = new Pen(White, 1.6) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
-        const double arm = 4.6;
-        dc.DrawLine(pen, new Point(c.X - arm, c.Y - arm), new Point(c.X + arm, c.Y + arm));
-        dc.DrawLine(pen, new Point(c.X - arm, c.Y + arm), new Point(c.X + arm, c.Y - arm));
+        var size = new Size(Math.Ceiling(width > 0 ? width : 128), Math.Ceiling(height > 0 ? height : SmallHeight));
+        base.MeasureOverride(size);
+        return size;
     }
 
-    private static Point Centre(Rect r) => new(r.X + r.Width / 2, r.Y + r.Height / 2);
+    private void Redraw() => drawing.Redraw();
 
-    private System.Windows.Media.FormattedText Text(string s, double size, Typeface face, Brush brush, double maxWidth = 0)
+    private void Paint(SKCanvas canvas, float w, float h)
     {
-        var f = new System.Windows.Media.FormattedText(s, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, face, size, brush, VisualTreeHelper.GetDpi(this).PixelsPerDip)
-        { MaxLineCount = 1, Trimming = TextTrimming.CharacterEllipsis };
-        if (maxWidth > 0) f.MaxTextWidth = maxWidth;
-        return f;
+        if (w < 2 || h < 2) return;
+        using var paint = new SKPaint { Color = Surface, IsAntialias = true };
+        var capsule = new SKRect(.5f, .5f, w - .5f, h - .5f);
+        canvas.DrawRoundRect(capsule, h / 2, h / 2, paint);
+        paint.Color = White.WithAlpha(70);
+        paint.Style = SKPaintStyle.Stroke;
+        paint.StrokeWidth = 1;
+        canvas.DrawRoundRect(capsule, h / 2, h / 2, paint);
+        paint.Style = SKPaintStyle.Fill;
+        canvas.Save();
+        using var outline = new SKRoundRect(capsule, h / 2, h / 2);
+        canvas.ClipRoundRect(outline, antialias: true);
+        if (look is Look.Recording or Look.Opening)
+            PaintCapture(canvas, paint, w, h);
+        else if (look is Look.Morphing or Look.Thinking)
+            PaintThinking(canvas, paint, w, h);
+        else if (look == Look.Pasting)
+            PaintPaste(canvas, paint, w, h);
+        else
+            SkiaLabel.Draw(canvas, text, w / 2, h / 2, look == Look.Effort ? 16 : 12,
+                warning && look == Look.Result ? Warm : White, serif: look == Look.Effort, maximum: w - 20);
+        canvas.Restore();
     }
 
-    protected override void OnMouseMove(MouseEventArgs e)
+    private void PaintCapture(SKCanvas canvas, SKPaint paint, float w, float h)
     {
-        var p = e.GetPosition(this);
-        var cancel = cancelRect.Contains(p);
-        var stop = stopRect.Contains(p);
-        if (cancel == overCancel && stop == overStop) return;
-        overCancel = cancel; overStop = stop;
-        Cursor = cancel || stop ? Cursors.Hand : null;
-        ToolTip = cancel ? L10n.T("取消（Esc）") : stop ? L10n.T("结束并整理") : null;
-        InvalidateVisual();
+        var middle = h / 2;
+        var left = 16f;
+        var right = w - 16;
+        cancelRect = new Rect(left - ButtonSize / 2, middle - ButtonSize / 2, ButtonSize, ButtonSize);
+        stopRect = new Rect(right - ButtonSize / 2, middle - ButtonSize / 2, ButtonSize, ButtonSize);
+        paint.Color = cancelRect.Contains(pointer) ? new SKColor(94, 94, 94) : new SKColor(49, 48, 48);
+        canvas.DrawCircle(left, middle, ButtonSize / 2, paint);
+        paint.Color = White;
+        canvas.DrawCircle(right, middle, ButtonSize / 2, paint);
+        paint.StrokeWidth = 1.7f;
+        paint.StrokeCap = SKStrokeCap.Round;
+        canvas.DrawLine(left - 3.5f, middle - 3.5f, left + 3.5f, middle + 3.5f, paint);
+        canvas.DrawLine(left - 3.5f, middle + 3.5f, left + 3.5f, middle - 3.5f, paint);
+        paint.Color = Surface;
+        canvas.DrawLine(right - 4.5f, middle, right - 1.1f, middle + 3.3f, paint);
+        canvas.DrawLine(right - 1.1f, middle + 3.3f, right + 5, middle - 3.5f, paint);
+
+        if (look == Look.Opening)
+        {
+            var x = 38 + (float)(phase % 1.1 / 1.1) * Math.Max(0, w - 76);
+            using var shimmer = SKShader.CreateLinearGradient(new SKPoint(x - 16, 0), new SKPoint(x + 16, 0),
+                [White.WithAlpha(15), White.WithAlpha(190), White.WithAlpha(15)], [0, .5f, 1], SKShaderTileMode.Clamp);
+            paint.Shader = shimmer;
+            canvas.DrawRoundRect(40, middle - 2, Math.Max(1, w - 80), 4, 2, 2, paint);
+            paint.Shader = null;
+            return;
+        }
+
+        paint.Color = White;
+        var center = w / 2 - (countdown is null ? 0 : 16) - (badge.Length == 0 ? 0 : 22);
+        for (var i = 0; i < VoiceWaveform.Count; i++)
+        {
+            var bar = (float)Math.Clamp(waveform.Height(i), 2, 25);
+            var x = center + (i - (VoiceWaveform.Count - 1) / 2f) * 4;
+            paint.Color = White.WithAlpha((byte)(255 * Math.Clamp(waveform.Opacity(i), 0, 1)));
+            canvas.DrawRoundRect(x - 1, middle - bar / 2, 2, bar, 1, 1, paint);
+        }
+        if (badge.Length > 0)
+            SkiaLabel.Draw(canvas, badge, center + 45, middle, 9, White, maximum: 52);
+        if (countdown is int seconds)
+            SkiaLabel.Draw(canvas, seconds.ToString(System.Globalization.CultureInfo.InvariantCulture), right - 27, middle, 11, Warm);
     }
 
-    protected override void OnMouseLeave(MouseEventArgs e)
+    private void PaintThinking(SKCanvas canvas, SKPaint paint, float w, float h)
     {
-        if (!overCancel && !overStop) return;
-        overCancel = overStop = false; Cursor = null; ToolTip = null; InvalidateVisual();
+        var middle = h / 2;
+        cancelRect = new Rect(4, middle - ButtonSize / 2, ButtonSize, ButtonSize);
+        paint.Color = cancelRect.Contains(pointer) ? new SKColor(84, 84, 84) : new SKColor(46, 46, 46);
+        canvas.DrawCircle(16, middle, ButtonSize / 2, paint);
+        paint.Color = White;
+        paint.StrokeWidth = 1.7f;
+        canvas.DrawLine(12, middle - 4, 20, middle + 4, paint);
+        canvas.DrawLine(12, middle + 4, 20, middle - 4, paint);
+        var dotsX = Math.Min(72, w * .38f);
+        var elapsed = SystemParameters.ClientAreaAnimation ? phase : 0;
+        for (var row = 0; row < 2; row++)
+        for (var dot = 0; dot < 10; dot++)
+        {
+            var signal = Math.Sin(dot * .61 - elapsed * 5 + row * .95);
+            var radius = (float)(1.05 + (signal + 1) * .20);
+            paint.Color = White.WithAlpha((byte)(105 + (signal + 1) * 67));
+            canvas.DrawCircle(dotsX - 25 + dot * 5, middle + (row - .5f) * 8 + (float)signal * 2, radius, paint);
+        }
+        if (w < 165) return;
+        var stage = Stages[(int)(elapsed / 1.35) % Stages.Length];
+        var subtitle = (int)(elapsed / 1.35) % 2 == 0 ? "Refining" : "Polishing";
+        var labelX = (dotsX + 30 + w) / 2;
+        SkiaLabel.Draw(canvas, stage, labelX, middle - 8, 13, White, maximum: 104);
+        SkiaLabel.Draw(canvas, subtitle, labelX, middle + 9, 15, White.WithAlpha(193), serif: true, maximum: 104);
     }
 
+    private void PaintPaste(SKCanvas canvas, SKPaint paint, float w, float h)
+    {
+        var elapsed = SystemParameters.ClientAreaAnimation ? Math.Clamp(phase / .23, 0, 1) : 1;
+        paint.Color = White.WithAlpha((byte)(220 * (1 - elapsed)));
+        for (var index = 0; index < 20; index++)
+        {
+            var x = w / 2 + (index % 10 - 4.5f) * 6 * (float)(1 - elapsed);
+            var y = h / 2 + (index < 10 ? -1 : 1) * (float)(6 * (1 - elapsed));
+            canvas.DrawCircle(x, y, 1.45f, paint);
+        }
+        paint.Color = White.WithAlpha((byte)(255 * elapsed));
+        paint.StrokeWidth = 1.8f;
+        paint.StrokeCap = SKStrokeCap.Round;
+        canvas.DrawLine(w / 2 - 5, h / 2, w / 2 - 1, h / 2 + 4, paint);
+        canvas.DrawLine(w / 2 - 1, h / 2 + 4, w / 2 + 6, h / 2 - 4, paint);
+    }
+
+    protected override HitTestResult? HitTestCore(PointHitTestParameters parameters)
+    {
+        var point = parameters.HitPoint;
+        return cancelRect.Contains(point) || stopRect.Contains(point) ? new PointHitTestResult(this, point) : null;
+    }
+
+    protected override void OnMouseMove(MouseEventArgs e) { pointer = e.GetPosition(this); Cursor = Cursors.Hand; Redraw(); }
+    protected override void OnMouseLeave(MouseEventArgs e) { pointer = new Point(-1, -1); Redraw(); }
     protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
     {
-        var p = e.GetPosition(this);
-        if (cancelRect.Contains(p)) onCancel();
-        else if (stopRect.Contains(p)) onStop();
+        var point = e.GetPosition(this);
+        if (cancelRect.Contains(point)) onCancel();
+        else if (stopRect.Contains(point)) onStop();
+        else return;
         e.Handled = true;
     }
 
-    protected override HitTestResult HitTestCore(PointHitTestParameters hit) => new PointHitTestResult(this, hit.HitPoint);
+    public void Dispose() => drawing.Dispose();
 }

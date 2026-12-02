@@ -54,6 +54,7 @@ export class LocalRecognizer {
     this.definition = options.modelDefinition ?? modelFor(this.modelId);
     this.configFactory = options.configFactory ?? (settings => recognizerConfig(this.modelsDir, this.modelId, settings));
     this.numThreads = options.numThreads ?? 2;
+    this.provider = options.provider ?? "cpu";
     this.language = this.definition.languages.includes(options.language) ? options.language : "auto";
     this.logger = options.logger ?? { info: () => {}, warn: () => {} };
     this.loadSherpa = options.loadSherpa ?? loadSherpa;
@@ -66,6 +67,12 @@ export class LocalRecognizer {
     this.preparing = null;
     this.transcribing = Promise.resolve();
     this.activeLanguage = this.language;
+  }
+
+  config(language) {
+    const config = this.configFactory({ language, numThreads: this.numThreads });
+    if (this.provider !== "cpu") config.modelConfig.provider = this.provider;
+    return config;
   }
 
   /**
@@ -87,7 +94,7 @@ export class LocalRecognizer {
         this.phase = "loading";
         this.sherpa = this.loadSherpa();
         const started = Date.now();
-        this.recognizer = await this.sherpa.OfflineRecognizer.createAsync(this.configFactory({ language: this.language, numThreads: this.numThreads }));
+        this.recognizer = await this.sherpa.OfflineRecognizer.createAsync(this.config(this.language));
         this.phase = "ready";
         this.error = null;
         this.logger.info?.("typeleast: speech model loaded in %d ms", Date.now() - started);
@@ -175,7 +182,7 @@ export class LocalRecognizer {
     }
     if (!this.definition.languages.includes(language)) language = "auto";
     if (language !== this.activeLanguage && !this.modelId.startsWith("qwen3-asr-")) {
-      const config = this.configFactory({ language, numThreads: this.numThreads });
+      const config = this.config(language);
       // SenseVoice reads the inherited config on every decode in 1.13.8.
       // FunASR keeps a separate config, so its language hint requires a reload.
       if (this.modelId === DEFAULT_MODEL_ID) this.recognizer.setConfig(config);

@@ -204,7 +204,7 @@ export async function runDictation(ctx, { cleanupOverride = "", pendingCorrectio
     });
     const needsSymbolInstruction = Boolean(request.spokenSymbols?.required?.length);
     const agentTarget = !compactZhOnDevice
-      ? detectAgentTarget(request.appHint, request.fieldContext?.windowTitle)
+      ? detectAgentTarget(request.appHint, request.targetWindowTitle ?? request.fieldContext?.windowTitle)
       : null;
     const system = prompt
       + (explicitOutline

@@ -15,16 +15,19 @@ namespace TypeLeast.Ui;
 /// </summary>
 internal static class ActivityView
 {
-    private const double Cell = 18;
+    private const double Cell = 16;
     private const double Gap = 6;
     private const double DayColumn = 22;
     public const string Site = "https://typeleast.promptking.workers.dev";
     public const string GitHub = "https://github.com/FlaxXTT/Typeleast";
 
-    private static Brush Tile => Theme.IsDark ? Theme.Hex("#262525") : Brushes.White;
-    private static Brush Empty => Theme.IsDark ? Theme.Hex("#2C2B2B") : Theme.Hex("#F1F1EF");
-    private static Brush Heat(int level) => Theme.Hex((Theme.IsDark
-        ? new[] { "#26304F", "#34458A", "#4A63C9", "#6E8BF5" } : new[] { "#E6EBFD", "#C3CEF9", "#9BAEF3", "#4468EC" })[Math.Clamp(level - 1, 0, 3)]);
+    private static Brush Heat(int level) => level switch
+    {
+        1 => Theme.HeatLow,
+        2 => Theme.HeatMedium,
+        3 => Theme.HeatHigh,
+        _ => Theme.HeatPeak,
+    };
 
     public static UIElement Insights(ActivityLog log, (int Count, int Characters, double Seconds) stats, DateTime today)
     {
@@ -39,8 +42,11 @@ internal static class ActivityView
 
         var activity = Activity(log, today);
         activity.Margin = new Thickness(0, 0, 14, 0);
-        var stack = Theme.Stack(0, grid, activity);
-        return new Border { CornerRadius = new CornerRadius(18), Padding = new Thickness(16, 16, 2, 16), Background = Dots(), Child = stack };
+        var title = Theme.Text("Instinct", 38, Theme.HomeLabel);
+        title.FontFamily = Theme.SerifFont;
+        var stack = Theme.Stack(0, title, grid, activity);
+        title.Margin = new Thickness(0, 0, 0, 12);
+        return new Border { CornerRadius = new CornerRadius(Theme.PanelRadius), Padding = new Thickness(12, 10, 0, 12), Background = Dots(), Child = stack };
     }
 
     /// <summary>分享 (on the Home hero): copy the website and GitHub links, or open either.</summary>
@@ -81,18 +87,19 @@ internal static class ActivityView
         var line = new WrapPanel { Orientation = Orientation.Horizontal };
         foreach (var (value, unit) in parts)
         {
-            line.Children.Add(new TextBlock { Text = value, FontSize = 30, FontWeight = FontWeights.Bold, Foreground = Theme.Ink, FontFamily = Theme.Font, VerticalAlignment = VerticalAlignment.Bottom });
-            line.Children.Add(new TextBlock { Text = unit, FontSize = 13, FontWeight = FontWeights.SemiBold, Foreground = Theme.Ink, FontFamily = Theme.Font, Margin = new Thickness(4, 0, 10, 6), VerticalAlignment = VerticalAlignment.Bottom });
+            line.Children.Add(new TextBlock { Text = value, FontSize = 30, FontWeight = FontWeights.Bold, Foreground = Theme.HomeInk, FontFamily = Theme.Font, VerticalAlignment = VerticalAlignment.Bottom });
+            line.Children.Add(new TextBlock { Text = unit, FontSize = 13, FontWeight = FontWeights.SemiBold, Foreground = Theme.HomeInk, FontFamily = Theme.Font, Margin = new Thickness(4, 0, 10, 6), VerticalAlignment = VerticalAlignment.Bottom });
         }
-        return new Border { Background = Tile, CornerRadius = new CornerRadius(16), Padding = new Thickness(20, 18, 20, 18),
-            Child = Theme.Stack(6, line, Theme.Text(label, 13, Theme.Grey)) };
+        var figure = new Viewbox { HorizontalAlignment = HorizontalAlignment.Left, StretchDirection = StretchDirection.DownOnly, Child = line };
+        return new Border { Background = Theme.HomeTileSurface(), BorderThickness = new Thickness(1), BorderBrush = Theme.HomeMetricBorder, CornerRadius = new CornerRadius(Theme.HomeCardRadius), Padding = new Thickness(15, 12, 15, 12),
+            Child = Theme.Stack(5, figure, Theme.Text(label, 13, Theme.HomeLabel)) };
     }
 
     /// <summary>A faint grid of dots behind the insights.</summary>
     private static Brush Dots()
     {
-        var dot = new GeometryDrawing(Theme.IsDark ? Theme.Hex("#343333") : Theme.Hex("#DCDCD9"), null, new EllipseGeometry(new Point(6, 6), 0.9, 0.9));
-        var background = new GeometryDrawing(Theme.IsDark ? Theme.Hex("#1F1E1E") : Theme.Hex("#F7F7F6"), null, new RectangleGeometry(new Rect(0, 0, 12, 12)));
+        var dot = new GeometryDrawing(Theme.HomeDot, null, new EllipseGeometry(new Point(6, 6), 0.9, 0.9));
+        var background = new GeometryDrawing(Theme.HomePanel, null, new RectangleGeometry(new Rect(0, 0, 12, 12)));
         return new DrawingBrush(new DrawingGroup { Children = { background, dot } })
             { TileMode = TileMode.Tile, Viewport = new Rect(0, 0, 12, 12), ViewportUnits = BrushMappingMode.Absolute, Stretch = Stretch.None };
     }
@@ -103,9 +110,9 @@ internal static class ActivityView
         var figures = new System.Windows.Controls.Primitives.UniformGrid { Columns = 3 };
         foreach (var (value, label) in new[] { (log.ActiveDays, L10n.T("活跃天数")), (current, L10n.T("当前连续天数")), (longest, L10n.T("最长连续天数")) })
         {
-            var line = Theme.Row(4, new TextBlock { Text = value.ToString(CultureInfo.InvariantCulture), FontSize = 30, FontWeight = FontWeights.Bold, Foreground = Theme.Ink, FontFamily = Theme.Font },
-                new TextBlock { Text = L10n.T("天"), FontSize = 13, FontWeight = FontWeights.SemiBold, Foreground = Theme.Ink, FontFamily = Theme.Font, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 6) });
-            figures.Children.Add(Theme.Stack(6, line, Theme.Text(label, 13, Theme.Grey)));
+            var line = Theme.Row(3, Theme.Text(value.ToString(CultureInfo.InvariantCulture), 18, Theme.HomeInk, bold: true, wrap: false),
+                new TextBlock { Text = L10n.T("天"), FontSize = 11, Foreground = Theme.HomeLabel, FontFamily = Theme.Font, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 2) });
+            figures.Children.Add(Theme.Stack(2, line, Theme.Text(label, 11, Theme.HomeLabel)));
         }
         var content = new ContentControl { HorizontalContentAlignment = HorizontalAlignment.Stretch };
         var weeks = 0;
@@ -116,10 +123,19 @@ internal static class ActivityView
         };
         content.Content = Grid(log, today, 20);
         var legend = Theme.Row(6, Theme.Text(L10n.T("更少"), 12, Theme.Grey, wrap: false));
-        for (var level = 1; level < 5; level++) legend.Children.Add(Square(level));
-        legend.Children.Add(Theme.Text(L10n.T("更多"), 12, Theme.Grey, wrap: false));
-        return new Border { Background = Tile, CornerRadius = new CornerRadius(16), Padding = new Thickness(20),
-            Child = Theme.Stack(18, figures, content, legend) };
+        for (var level = 1; level < 5; level++)
+        {
+            var key = Square(level);
+            key.Margin = new Thickness(3, 0, 0, 0);
+            legend.Children.Add(key);
+        }
+        var more = Theme.Text(L10n.T("更多"), 12, Theme.Grey, wrap: false);
+        more.Margin = new Thickness(6, 0, 0, 0);
+        legend.Children.Add(more);
+        var title = Theme.Text("Cadence", 25, Theme.HomeInk);
+        title.FontFamily = Theme.SerifFont;
+        return new Border { Background = Theme.HomeTileSurface(), BorderThickness = new Thickness(1), BorderBrush = Theme.HomeMetricBorder, CornerRadius = new CornerRadius(Theme.HomeCardRadius), Padding = new Thickness(10),
+            Child = Theme.Stack(7, title, content, legend, figures) };
     }
 
     private static UIElement Grid(ActivityLog log, DateTime today, int weeks)
@@ -143,7 +159,7 @@ internal static class ActivityView
             {
                 var date = weekStart.AddDays(row);
                 FrameworkElement square;
-                if (date > today.Date) square = new Rectangle { Width = Cell, Height = Cell, RadiusX = 5, RadiusY = 5, Stroke = Theme.Line, StrokeThickness = 1 };
+                if (date > today.Date) square = new Rectangle { Width = Cell, Height = Cell, RadiusX = 5, RadiusY = 5, Stroke = Theme.HeatBorder, StrokeThickness = 1 };
                 else
                 {
                     var day = log.Day(date);
@@ -165,6 +181,7 @@ internal static class ActivityView
     private static Rectangle Square(int level) => new()
     {
         Width = Cell, Height = Cell, RadiusX = 5, RadiusY = 5,
-        Fill = level == 0 ? Empty : Heat(level),
+        Fill = level == 0 ? Theme.HeatEmpty : Heat(level),
+        Stroke = Theme.HeatBorder, StrokeThickness = 1,
     };
 }

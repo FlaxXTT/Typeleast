@@ -5,6 +5,7 @@ using System.Linq;
 using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using TypeLeast;
@@ -23,14 +24,105 @@ sealed class FakeKeys : ICredentialStore
 // is filled in by reflection because no local service runs here. "only-pages" skips the frames.
 class P
 {
-    const double Dpi = 192;
-    static void Save(FrameworkElement e, string path, double w, double h)
+    static double Dpi = 192;
+    static void Save(FrameworkElement e, string path, double w, double h, bool skia = false,
+        Action<FrameworkElement>? validate = null)
     {
+        // SKElement paints only while connected to a presentation source.
+        using var host = skia ? new HwndSource(new HwndSourceParameters("TypeLeast snapshot")
+        {
+            Width = (int)w,
+            Height = (int)h,
+            WindowStyle = unchecked((int)0x80000000), // Hidden WS_POPUP.
+        }) : null;
+        if (host is not null) host.RootVisual = e;
         e.Measure(new Size(w, h)); e.Arrange(new Rect(new Size(w, h))); e.UpdateLayout();
+        validate?.Invoke(e);
         var bmp = new RenderTargetBitmap((int)(w * Dpi / 96), (int)(h * Dpi / 96), Dpi, Dpi, PixelFormats.Pbgra32);
         bmp.Render(e);
+        if (skia)
+        {
+            var pixels = new byte[bmp.PixelWidth * 4];
+            bmp.CopyPixels(new Int32Rect(0, bmp.PixelHeight / 2, bmp.PixelWidth, 1), pixels, pixels.Length, 0);
+            if (Enumerable.Range(1, bmp.PixelWidth - 1).All(x =>
+                pixels[x * 4] == pixels[0] && pixels[x * 4 + 1] == pixels[1] && pixels[x * 4 + 2] == pixels[2]))
+                throw new InvalidOperationException(Path.GetFileName(path) + " contains no drawn capsule.");
+            host!.RootVisual = null;
+        }
         var enc = new PngBitmapEncoder(); enc.Frames.Add(BitmapFrame.Create(bmp));
         using var f = File.Create(path); enc.Save(f);
+    }
+
+    static IEnumerable<DependencyObject> Visuals(DependencyObject root)
+    {
+        yield return root;
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+            foreach (var visual in Visuals(VisualTreeHelper.GetChild(root, i))) yield return visual;
+    }
+
+    static void CheckHomeViewport(FrameworkElement layout)
+    {
+        var texts = Visuals(layout).OfType<TextBlock>().ToArray();
+        foreach (var label in new[] { "Instinct", "Cadence", L10n.T("当前连续天数"), L10n.T("检查更新") })
+        {
+            var text = texts.SingleOrDefault(candidate => candidate.Text == label)
+                ?? throw new InvalidOperationException("Home did not render " + label);
+            var ancestor = VisualTreeHelper.GetParent(text);
+            while (ancestor is not null && ancestor is not ScrollContentPresenter)
+                ancestor = VisualTreeHelper.GetParent(ancestor);
+            if (ancestor is not ScrollContentPresenter viewport)
+                throw new InvalidOperationException("Home content has no scroll viewport.");
+
+            var bounds = text.TransformToAncestor(viewport).TransformBounds(new Rect(text.RenderSize));
+            if (bounds.Bottom > viewport.ActualHeight + 0.5 || bounds.Right > viewport.ActualWidth + 0.5)
+                throw new InvalidOperationException("Home clips " + label + " at the default size.");
+        }
+    }
+
+    static void CheckThinkingSettings(FrameworkElement layout)
+    {
+        var visuals = Visuals(layout).ToArray();
+        if (!visuals.OfType<TextBlock>().Any(text => text.Text == L10n.T("思考可开关")))
+            throw new InvalidOperationException("The model settings did not render the current thinking capability status.");
+        var combos = visuals.OfType<ComboBox>().ToArray();
+        var mode = combos.Single(box => box.Items.Contains(L10n.T("开启")) && box.Items.Contains(L10n.T("关")));
+        var effort = combos.Single(box => box.Items.Contains("max"));
+        if (!Equals(mode.SelectedItem, L10n.T("开启")) || !Equals(effort.SelectedItem, "max") ||
+            !effort.Items.Cast<string>().SequenceEqual(new[] { L10n.T("自动（{0}）", "high"), "high", "max" }))
+            throw new InvalidOperationException("The model settings did not render the saved thinking mode and provider effort levels.");
+    }
+
+    static void CheckAccelerationPanel(AppHost host)
+    {
+        var catalog = host.SpeechCatalog!;
+        var previous = catalog.RuntimeAccel;
+        const string intel = "intel-openvino";
+        var runtime = new AsrRuntimeCatalog
+        {
+            Selected = intel,
+            Available = [new("cpu", "CPU", true, null), new(intel, "Intel OpenVINO / DirectML", true, null)],
+            Current = new(intel, "cpu", "cpu", "asr-provider-init-failed"),
+        };
+        catalog.RuntimeAccel = runtime;
+        try
+        {
+            var panel = new SpeechModelsPanel(host, [new("Intel test adapter", 0x8086, 8L * 1_073_741_824, new Version(31, 2, 3, 4), 1)]);
+            panel.Refresh();
+            var visuals = Visuals(panel.View).ToArray();
+            var texts = visuals.OfType<TextBlock>().ToArray();
+            var retry = visuals.OfType<Button>().Single(button => Equals(button.Content, L10n.T("重试加速")));
+            if (!retry.IsEnabled || !texts.Any(text => text.Text == L10n.T("正在使用 CPU（{0}）", L10n.T("GPU 启动失败"))) ||
+                !texts.Any(text => text.Text.Contains("Intel test adapter") && text.Text.Contains("31.2.3.4")) ||
+                !texts.Any(text => text.Text == "Intel OpenVINO / DirectML · " + L10n.T("推荐")))
+                throw new InvalidOperationException("The selected GPU pack did not show its adapter, fallback, and retry action.");
+
+            runtime.Current = new(intel, intel, "directml", null);
+            panel.Refresh();
+            if (retry.IsEnabled || !Equals(retry.Content, L10n.T("已选择")) ||
+                !texts.Any(text => text.Text == L10n.T("当前运行时：{0}", "DirectML")))
+                throw new InvalidOperationException("The working Intel pack did not show the active DirectML backend.");
+        }
+        finally { catalog.RuntimeAccel = previous; }
     }
 
     static void Seed(AppHost host)
@@ -55,21 +147,95 @@ class P
             for (var n = random.Next(1, 9); n > 0; n--) host.Activity.Record(random.Next(12, 90), DateTime.Now.Date.AddDays(-day).AddHours(10));
         }
         host.Settings.LlmPresetId = "deepseek"; host.Settings.LlmModel = "deepseek-flash";
+        host.Settings.LlmCapabilities[AppSettings.PreferencesKey(host.Settings.LlmBaseUrl, host.Settings.LlmModel)] =
+            new LlmModelPreferences("enabled", "thinking", "max", "toggle", ["high", "max"], "high");
         host.SaveSettings();
         // Screenshots show the ready state; no service runs in this renderer.
         void SetPrivate(object target, string name, object value) =>
             target.GetType().GetProperty(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(target, value);
         SetPrivate(host, "Health", new HealthResponse { Ok = true, Service = "typeleast", Speech = new SpeechStatus { Ready = true, Phase = "ready", ModelName = "SenseVoice Small" } });
+        SetPrivate(host, "SpeechCatalog", new SpeechModelCatalog
+        {
+            Models = [new() { Id = "sensevoice-small", Name = "SenseVoice Small", Installed = true }],
+            RuntimeAccel = new AsrRuntimeCatalog
+            {
+                Available = [
+                    new("cpu", "CPU", true, null),
+                    new("cuda", "NVIDIA CUDA", false, null),
+                    new("amd-directml", "AMD DirectML", false, null),
+                    new("intel-openvino", "Intel OpenVINO / DirectML", false, null)
+                ],
+                Current = new("cpu", "cpu", "cpu", null),
+            },
+        });
         SetPrivate(host, "MicrophoneReady", (bool?)true);
         SetPrivate(host.Service, "State", ServiceManager.Phase.Running);
     }
 
-    static FrameworkElement Page(AppHost host, MainWindow.Page page)
+    static FrameworkElement Page(AppHost host, MainWindow.Page page, SettingsTab? tab = null)
     {
         var window = new MainWindow(host);
-        window.ShowPage(page);
+        if (tab is { } selected) window.Open(new SettingsGuide.Entry("", "", "settings", selected));
+        else window.ShowPage(page);
         var content = (FrameworkElement)window.Content; window.Content = null;
         return content;
+    }
+
+    static void RenderParity(AppHost host, string dir)
+    {
+        RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
+        foreach (var window in new Window[] { new RecordingBar(host), new IdleBar(host), new HarnessWheel([]) })
+        {
+            try
+            {
+                const long expected = Native.WS_EX_NOACTIVATE | Native.WS_EX_TOOLWINDOW | Native.WS_EX_TOPMOST;
+                var handle = new WindowInteropHelper(window).EnsureHandle();
+                var style = Native.GetWindowLongPtr(handle, Native.GWL_EXSTYLE).ToInt64();
+                if ((style & expected) != expected) throw new InvalidOperationException(window.GetType().Name + " did not set its native overlay styles.");
+            }
+            finally { window.Close(); }
+        }
+        Seed(host);
+        foreach (var dpi in new[] { 96, 144, 192 })
+        foreach (var language in new[] { "zh-Hans", "en" })
+        foreach (var mode in new[] { "light", "dark" })
+        {
+            Dpi = dpi;
+            L10n.Configure(language);
+            Theme.Apply(mode);
+            CheckAccelerationPanel(host);
+            var prefix = $"{language}-{mode}-{dpi}";
+            foreach (var page in Enum.GetValues<MainWindow.Page>().Where(page => page != MainWindow.Page.Settings))
+                Save(Page(host, page), Path.Combine(dir, $"{prefix}-{page}.png"), 940, 640,
+                    validate: page == MainWindow.Page.Home ? CheckHomeViewport : null);
+            foreach (var tab in Enum.GetValues<SettingsTab>())
+                Save(Page(host, MainWindow.Page.Settings, tab), Path.Combine(dir, $"{prefix}-settings-{tab}.png"), 940, 640,
+                    validate: tab == SettingsTab.Models ? CheckThinkingSettings : null);
+
+            var pill = new PillView(() => { }, () => { }, allowAcceleration: false)
+            {
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            var stage = new Border { Background = Theme.Background, Child = pill };
+            const double frame = 1 / 60.0;
+            void Shot(string name) => Save(stage, Path.Combine(dir, $"{prefix}-pill-{name}.png"), 360, 90, skia: true);
+            pill.SetRecording("", starting: true);
+            for (var i = 0; i < 10; i++) pill.Advance(0, null, false, frame);
+            Shot("opening");
+            for (var i = 0; i < 25; i++) pill.Advance(.6, 12, true, frame);
+            Shot("recording");
+            pill.SetThinking(null);
+            for (var i = 0; i < 8; i++) pill.Advance(0, null, false, frame);
+            Shot("morph");
+            for (var i = 0; i < 25; i++) pill.Advance(0, null, false, frame);
+            Shot("thinking");
+            pill.SetPasting();
+            for (var i = 0; i < 21; i++) pill.Advance(0, null, false, frame);
+            Shot("pasting");
+            pill.SetEffort("Extra High");
+            Shot("effort");
+        }
     }
 
     /// <summary>The update window in each step, light and dark (design review).</summary>
@@ -162,11 +328,22 @@ class P
     static int Main(string[] args)
     {
         var dir = args[0];
-        Environment.SetEnvironmentVariable("TYPELEAST_HOME", Path.Combine(dir, "controller-state"));
+        Directory.CreateDirectory(dir);
+        var state = args.Length > 1 && args[1] == "parity"
+            ? Path.Combine(Path.GetTempPath(), "typeleast-render-" + Guid.NewGuid().ToString("N"))
+            : Path.Combine(dir, "controller-state");
+        Environment.SetEnvironmentVariable("TYPELEAST_HOME", state);
         var app = new Application();
         var host = new AppHost(app, new FakeKeys());
         L10n.Configure("zh-Hans");
+        host.Settings.OnboardingDone = true;
         CheckControllers(host);
+        if (args.Length > 1 && args[1] == "parity")
+        {
+            try { RenderParity(host, dir); }
+            finally { Directory.Delete(state, recursive: true); }
+            return 0;
+        }
         if (args.Length > 1 && args[1] == "update-only")
         {
             foreach (var language in new[] { "zh-Hans", "en" })
@@ -191,19 +368,18 @@ class P
             Theme.Apply(mode);
             Save(Page(host, MainWindow.Page.Home), Path.Combine(dir, $"home-{mode}.png"), 940, 640);
             Save(Page(host, MainWindow.Page.History), Path.Combine(dir, $"history-{mode}.png"), 940, 640);
-            typeof(SettingsPage).GetField("lastTab", BindingFlags.NonPublic | BindingFlags.Static)!.SetValue(null, 1);
-            var settings = Page(host, MainWindow.Page.Settings);
+            var settings = Page(host, MainWindow.Page.Settings, SettingsTab.Models);
             Save(settings, Path.Combine(dir, $"settings-{mode}.png"), 940, 640);
         }
         if (args.Length > 1) return 0;
         // Recording bar animation: speech, thinking, result, on a neutral background.
         Theme.Apply("light");
-        var pill = new PillView(() => { }, () => { });
+        var pill = new PillView(() => { }, () => { }, allowAcceleration: false);
         var stage = new Grid { Background = new SolidColorBrush(Color.FromRgb(0xF5, 0xF5, 0xF7)) };
         stage.Children.Add(pill); pill.HorizontalAlignment = HorizontalAlignment.Center; pill.VerticalAlignment = VerticalAlignment.Center;
         var level = new AudioLevel();
         var frame = 0;
-        void Shot() => Save(stage, Path.Combine(dir, $"bar-{frame++:D3}.png"), 360, 90);
+        void Shot() => Save(stage, Path.Combine(dir, $"bar-{frame++:D3}.png"), 360, 90, skia: true);
         pill.SetRecording("");
         const double dt = 1 / 25.0;
         for (var i = 0; i < 8; i++) { pill.Advance(0, null, false, dt); Shot(); }

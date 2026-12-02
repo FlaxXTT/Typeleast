@@ -2,7 +2,7 @@
   <!-- The Windows 11 tray app. WPF for the windows, WinForms only for the tray icon. -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net8.0-windows</TargetFramework>
+    <TargetFramework>net8.0-windows10.0.22000.0</TargetFramework>
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
     <!-- Explicit usings only: WPF and WinForms share many type names. -->
@@ -20,10 +20,13 @@
     <!-- NAudio (MIT): microphone capture through the Windows wave API. -->
     <PackageReference Include="NAudio.WinMM" Version="2.2.1" />
     <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
+    <PackageReference Include="SkiaSharp.Views.WPF" Version="3.119.2" />
   </ItemGroup>
   <ItemGroup>
     <!-- Interface fonts (SIL OFL 1.1), embedded; their licences ship beside the app. -->
     <Resource Include="Fonts\*.ttf;Fonts\*.otf" />
+    <EmbeddedResource Include="Fonts\Inter-Regular.ttf" LogicalName="TypeLeast.Inter" />
+    <EmbeddedResource Include="Fonts\LibreCaslonText.ttf" LogicalName="TypeLeast.LibreCaslonText" />
     <None Include="Fonts\*-OFL.txt" Link="licenses\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

@@ -277,11 +277,16 @@ public sealed class ServiceClient
 
     /// <summary>The body of /dictate: a JSON object (its length in x-voice-meta-bytes), then the WAV.
     /// <paramref name="baseline"/> is 提示词模式's draft: the text selected when it started.</summary>
-    public static (byte[] Body, int MetaBytes) DictateBody(byte[] wav, string? profile, string? baseline = null)
+    public static (byte[] Body, int MetaBytes) DictateBody(byte[] wav, string? profile, string? baseline = null,
+        string? targetWindowTitle = null, IReadOnlyList<string>? protectedTerms = null,
+        string? translatePrompt = null)
     {
-        var meta = new Dictionary<string, string>();
+        var meta = new Dictionary<string, object>();
+        if (!string.IsNullOrWhiteSpace(targetWindowTitle)) meta["targetWindowTitle"] = targetWindowTitle[..Math.Min(targetWindowTitle.Length, 200)];
+        if (protectedTerms is { Count: > 0 }) meta["protectedTerms"] = protectedTerms;
         if (!string.IsNullOrEmpty(profile)) meta["profile"] = profile;
         if (!string.IsNullOrEmpty(baseline)) meta["baseline"] = baseline;
+        if (!string.IsNullOrEmpty(translatePrompt)) meta["translatePrompt"] = translatePrompt;
         if (meta.Count == 0) return (wav, 0);
         var json = JsonSerializer.SerializeToUtf8Bytes(meta);
         return ([.. json, .. wav], json.Length);
@@ -292,7 +297,8 @@ public sealed class ServiceClient
     public Task<DictateResponse> DictateAsync(byte[] wav, string language, string appHint, string strength,
         LlmRoute? llm, byte[]? fieldContext = null, CancellationToken ct = default, string? betaSession = null,
         string? translateTo = null, string? variants = null, string? profile = null, Action<TaskProgress>? onProgress = null,
-        string? baseline = null) =>
+        string? baseline = null, string? targetWindowTitle = null,
+        IReadOnlyList<string>? protectedTerms = null, string? translatePrompt = null) =>
         Once(async () =>
         {
             var requestId = Guid.NewGuid().ToString();
@@ -309,7 +315,7 @@ public sealed class ServiceClient
             if (!string.IsNullOrEmpty(betaSession)) headers["x-voice-beta-session"] = betaSession;
             if (!string.IsNullOrEmpty(translateTo)) headers["x-voice-translate"] = translateTo;
             if (!string.IsNullOrEmpty(variants)) headers["x-voice-variants"] = variants;
-            var (payload, metaBytes) = DictateBody(wav, profile, baseline);
+            var (payload, metaBytes) = DictateBody(wav, profile, baseline, targetWindowTitle, protectedTerms, translatePrompt);
             headers["x-voice-meta-bytes"] = metaBytes.ToString(System.Globalization.CultureInfo.InvariantCulture);
             var content = new ByteArrayContent(payload);
             content.Headers.ContentType = new MediaTypeHeaderValue("audio/wav");
@@ -339,12 +345,15 @@ public sealed class ServiceClient
     }
 
     public Task<DictateResponse> PolishAsync(string text, string language, string strength, LlmRoute? llm, string? translateTo,
-        string? variants, CancellationToken ct, byte[]? fieldContext = null, string? profile = null, string? betaSession = null, string? source = null) =>
+        string? variants, CancellationToken ct, byte[]? fieldContext = null, string? profile = null, string? betaSession = null,
+        string? source = null, string? baseline = null, string? targetWindowTitle = null,
+        IReadOnlyList<string>? protectedTerms = null, string? translatePrompt = null) =>
         Once(async () =>
         {
             using var context = fieldContext is null ? null : JsonDocument.Parse(fieldContext);
             var json = JsonSerializer.Serialize(new { text, language, strength, task = translateTo is not null ? "translation" : strength == "promptbeta" ? "assistant" : "dictation", llm, translateTo, variants,
-                fieldContext = context?.RootElement, profile = profile ?? "", betaSession, source }, Json.Options);
+                fieldContext = context?.RootElement, profile = profile ?? "", betaSession, source, baseline,
+                targetWindowTitle, protectedTerms, translatePrompt }, Json.Options);
             var (status, body) = await SendAsync(HttpMethod.Post, "/polish", new StringContent(json, Encoding.UTF8, "application/json"),
                 new Dictionary<string, string>(), DictateTimeout, ct).ConfigureAwait(false);
             if (status != HttpStatusCode.OK) throw HttpError(status, body);
@@ -399,13 +408,97 @@ public sealed class ServiceClient
         return true;
     });
 
+    public Task<AsrRuntimeCatalog> GetAsrRuntimesAsync(CancellationToken ct = default) => WithPortRetry(async () =>
+    {
+        var (status, body) = await SendAsync(HttpMethod.Get, "/models/runtimes", null, null, ShortTimeout, ct).ConfigureAwait(false);
+        if (status != HttpStatusCode.OK) throw HttpError(status, body);
+        return Decode<AsrRuntimeCatalog>(body);
+    });
+
+    public async Task ManageAsrRuntimeAsync(string provider, bool download, bool cancel, string source,
+        CancellationToken ct = default, uint adapterIndex = 0)
+    {
+        var path = cancel ? "/models/runtimes/cancel" : download ? "/models/runtimes/download" : "/models/runtimes/active";
+        var payload = JsonSerializer.Serialize(new { provider, source, adapterIndex });
+        using var content = new StringContent(payload, Encoding.UTF8, "application/json");
+        var (status, body) = await SendAsync(download || cancel ? HttpMethod.Post : HttpMethod.Put,
+            path, content, null, download || cancel ? ShortTimeout : TimeSpan.FromMinutes(4), ct).ConfigureAwait(false);
+        if (status is not (HttpStatusCode.OK or HttpStatusCode.Accepted)) throw HttpError(status, body);
+    }
+
+    public async Task<MeetingStart> StartMeetingAsync(byte[] wav, string language, Guid id, CancellationToken ct = default,
+        byte[]? loopback = null)
+    {
+        using HttpContent content = loopback is null ? new ByteArrayContent(wav)
+            : new MeetingAudioContent(wav, loopback);
+        content.Headers.ContentType = new MediaTypeHeaderValue("audio/wav");
+        var headers = new Dictionary<string, string> { ["x-voice-language"] = language, ["x-meeting-request-id"] = id.ToString() };
+        if (loopback is not null) headers["x-meeting-track-bytes"] = wav.Length.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var (status, body) = await SendAsync(HttpMethod.Post, "/meetings", content, headers, TimeSpan.FromMinutes(2), ct).ConfigureAwait(false);
+        if (status != HttpStatusCode.Accepted) throw HttpError(status, body);
+        return Decode<MeetingStart>(body);
+    }
+
+    private sealed class MeetingAudioContent(byte[] mic, byte[] system) : HttpContent
+    {
+        protected override bool TryComputeLength(out long length)
+        {
+            length = mic.LongLength + system.LongLength;
+            return true;
+        }
+
+        protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context) =>
+            SerializeToStreamAsync(stream, context, CancellationToken.None);
+
+        protected override async Task SerializeToStreamAsync(Stream stream, TransportContext? context, CancellationToken cancellationToken)
+        {
+            await stream.WriteAsync(mic, cancellationToken).ConfigureAwait(false);
+            await stream.WriteAsync(system, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    public Task<MeetingStatus> GetMeetingAsync(string id, CancellationToken ct = default) => WithPortRetry(async () =>
+    {
+        var (status, body) = await SendAsync(HttpMethod.Get, "/meetings/status?id=" + Uri.EscapeDataString(id),
+            null, null, ShortTimeout, ct).ConfigureAwait(false);
+        if (status != HttpStatusCode.OK) throw HttpError(status, body);
+        return Decode<MeetingStatus>(body);
+    });
+
+    public async Task CancelMeetingAsync(string id, CancellationToken ct = default)
+    {
+        using var content = new StringContent(JsonSerializer.Serialize(new { id }), Encoding.UTF8, "application/json");
+        var (status, body) = await SendAsync(HttpMethod.Post, "/meetings/cancel", content, null, ShortTimeout, ct).ConfigureAwait(false);
+        if (status != HttpStatusCode.OK) throw HttpError(status, body);
+    }
+
+    public async Task<AgentLibraryReply> AgentLibraryAsync(object request, CancellationToken ct = default)
+    {
+        using var content = new StringContent(JsonSerializer.Serialize(request), Encoding.UTF8, "application/json");
+        var (status, body) = await SendAsync(HttpMethod.Post, "/agent-library", content, null,
+            TimeSpan.FromSeconds(80), ct).ConfigureAwait(false);
+        if (status != HttpStatusCode.OK) throw HttpError(status, body);
+        return Decode<AgentLibraryReply>(body);
+    }
+
+    public async Task<ModelRecommendationResponse> RecommendModelAsync(string task, string appHint, string? windowTitle,
+        LlmRoute llm, CancellationToken ct = default)
+    {
+        var payload = JsonSerializer.Serialize(new { task, appHint, windowTitle, llm });
+        using var content = new StringContent(payload, Encoding.UTF8, "application/json");
+        var (status, body) = await SendAsync(HttpMethod.Post, "/prompts/recommend-model", content, null,
+            TimeSpan.FromSeconds(65), ct).ConfigureAwait(false);
+        if (status != HttpStatusCode.OK) throw HttpError(status, body);
+        return Decode<ModelRecommendationResponse>(body);
+    }
+
     /// <summary>Ask the service to make one tiny call with this route (nothing is recorded).</summary>
-    public Task<LlmTestResult> TestLlmAsync(LlmRoute route, CancellationToken ct = default) =>
+    public Task<LlmTestResult> TestLlmAsync(LlmRoute route, CancellationToken ct = default, bool probeThinking = false) =>
         WithPortRetry(async () =>
         {
-            var json = JsonSerializer.Serialize(new { llm = route });
+            var json = JsonSerializer.Serialize(new { llm = route, probeThinking });
             var (status, body) = await SendAsync(HttpMethod.Post, "/test-llm", new StringContent(json, Encoding.UTF8, "application/json"),
-                null, TimeSpan.FromSeconds(25), ct).ConfigureAwait(false);
+                null, TimeSpan.FromSeconds(probeThinking ? 65 : 25), ct).ConfigureAwait(false);
             if (status is not (HttpStatusCode.OK or HttpStatusCode.BadRequest)) throw HttpError(status, body);
             return Decode<LlmTestResult>(body);
         });
@@ -423,8 +516,8 @@ public sealed class ServiceClient
             return doc.RootElement.TryGetProperty("profile", out var value) && value.ValueKind == JsonValueKind.String ? value.GetString()! : "";
         });
 
-    /// <summary>The provider's model ids, from its OpenAI-compatible GET /models (called directly).</summary>
-    public static async Task<List<string>> ListModelsAsync(LlmRoute route, CancellationToken ct = default)
+    /// <summary>The provider's model catalog, from its OpenAI-compatible GET /models (called directly).</summary>
+    public static async Task<List<LlmCatalogModel>> ListModelsAsync(LlmRoute route, CancellationToken ct = default)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, route.BaseUrl.TrimEnd('/') + "/models");
         if (route.ApiKey.Length > 0) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", route.ApiKey);
@@ -434,7 +527,7 @@ public sealed class ServiceClient
             var body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
             if (response.StatusCode != HttpStatusCode.OK)
                 throw new ServiceException(ServiceErrorKind.Http, "HTTP " + (int)response.StatusCode, (int)response.StatusCode);
-            return LlmRoute.ModelIds(body);
+            return LlmCatalogModel.Parse(body, route.BaseUrl);
         }
         catch (HttpRequestException e)
         {

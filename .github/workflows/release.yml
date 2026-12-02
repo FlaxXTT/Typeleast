@@ -4,7 +4,7 @@ name: Release
 #   TypeLeast-<v>-macOS-AppleSilicon.dmg
 #   TypeLeast-<v>-macOS14-AppleSilicon.zip
 #   SHA256SUMS.txt
-# Windows and Intel releases have been discontinued; existing releases stay available.
+# Windows x64 has its own release-windows.yml workflow.
 # The UTC annotated tag must already exist on the selected main commit.
 # Manual only. With "draft" the release stays a draft
 # (the updaters do not see it) until it is published by hand after checking the files.

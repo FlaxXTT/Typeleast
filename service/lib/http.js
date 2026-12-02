@@ -10,6 +10,8 @@
  * @module typeleast-service/http
  */
 import { createHmac } from "node:crypto";
+import { join } from "node:path";
+import { libraryRequest } from "./agent-library.js";
 import { authorize } from "./token.js";
 import { WavError } from "./wav.js";
 import { normalizeFieldContext, parseFieldContext } from "./context.js";
@@ -78,6 +80,7 @@ function classify(error) {
   switch (code) {
     case "payload-too-large":
       return { status: 413, code };
+    case "invalid-runtime":
     case "invalid-model":
     case "invalid-local-model":
     case "invalid-language":
@@ -89,10 +92,13 @@ function classify(error) {
     case "audio-too-large":
       return { status: 400, code };
     case "speech-model-changed":
+    case "runtime-busy":
+    case "runtime-not-installed":
     case "model-busy":
     case "model-not-installed":
     case "meeting-cancelled":
       return { status: 409, code };
+    case "runtime-unsupported":
     case "meeting-not-found":
       return { status: 404, code };
     case "beta-expired":
@@ -208,6 +214,33 @@ export function createHandler(options) {
         return;
       }
 
+      if (route.startsWith("/models/runtimes") &&
+          ["/models/runtimes", "/models/runtimes/download", "/models/runtimes/active", "/models/runtimes/cancel"].includes(route)) {
+        const recognizer = service.recognizer;
+        if (!recognizer.runtimes) throw Object.assign(new Error("ASR runtime management is available on Windows x64"), { code: "runtime-unsupported" });
+        if (route === "/models/runtimes" && req.method === "GET") {
+          reply(res, 200, await recognizer.runtimeCatalog());
+          return;
+        }
+        if (route === "/models/runtimes/cancel" && req.method === "POST") {
+          recognizer.runtimes.cancel();
+          reply(res, 200, { ok: true });
+          return;
+        }
+        if (route === "/models/runtimes/download" && req.method === "POST" || route === "/models/runtimes/active" && req.method === "PUT") {
+          const body = JSON.parse((await readBody(req, MAX_JSON_BYTES)).toString("utf8") || "{}");
+          if (typeof body?.provider !== "string") throw Object.assign(new Error("ASR runtime provider required"), { code: "invalid-runtime" });
+          if (route.endsWith("/download")) {
+            recognizer.runtimes.download(body.provider, body.source);
+            reply(res, 202, { ok: true });
+          } else {
+            await recognizer.activateRuntime(body.provider, body.adapterIndex);
+            reply(res, 200, await recognizer.runtimeCatalog());
+          }
+          return;
+        }
+      }
+
       if (route === "/models" && req.method === "GET") {
         reply(res, 200, await service.recognizer.catalog());
         return;
@@ -287,6 +320,7 @@ export function createHandler(options) {
           rawText: body.text,
           protectedTerms: body.protectedTerms,
           skipCleanup: body.skipCleanup === true,
+          targetWindowTitle: typeof body.targetWindowTitle === "string" ? body.targetWindowTitle.slice(0, 200) : undefined,
           betaSession: typeof body.betaSession === "string" ? body.betaSession : null,
           betaSkip: body.betaSkip === true,
           retryInitial: body.retryInitial === true,
@@ -328,6 +362,7 @@ export function createHandler(options) {
           ...(result.qualityReview ? { qualityReview: result.qualityReview } : {}),
           ...(result.beta ? { beta: result.beta } : {}),
           ...(result.effortHint ? { effortHint: result.effortHint } : {}),
+          ...(result.localDirect ? { localDirect: true } : {}),
         });
         return;
       }
@@ -336,6 +371,24 @@ export function createHandler(options) {
         // The history items are only read here to write the description; nothing is stored.
         const body = JSON.parse((await readBody(req, MAX_JSON_BYTES)).toString("utf8") || "{}");
         reply(res, 200, await service.buildProfile({ llm: normalizeRoute(body.llm), items: body.items, signal: controller.signal }));
+        return;
+      }
+
+      if (route === "/agent-library" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req, MAX_JSON_BYTES)).toString("utf8") || "{}");
+        const allowed = ["list", "scan-skills", "scan-mcps", "confirm-mcp-scan", "preview-import", "confirm-import",
+          "preview-github-import", "confirm-github-import", "preview-skills", "invoke", "set-library-ignored"];
+        if (!allowed.includes(body?.action) || !service.stateDir) {
+          reply(res, 400, { error: "invalid-request" });
+          return;
+        }
+        try {
+          reply(res, 200, await libraryRequest(body, { storage: join(service.stateDir, "agent-tool-library.json") }));
+        } catch (error) {
+          const code = ["changed", "invalid-request", "library-full", "github-link", "github-unavailable",
+            "github-rate-limit", "github-too-large", "github-no-skill"].includes(error?.message) ? error.message : "unavailable";
+          reply(res, 200, { error: code });
+        }
         return;
       }
 
@@ -379,6 +432,8 @@ export function createHandler(options) {
           recognitionOnly: req.headers["x-voice-recognition-only"] === "1",
           speechModelId: typeof req.headers["x-voice-speech-model"] === "string" ? req.headers["x-voice-speech-model"] : undefined,
           skipCleanup: meta.skipCleanup === true,
+          targetWindowTitle: typeof meta.targetWindowTitle === "string" ? meta.targetWindowTitle.slice(0, 200) : undefined,
+          protectedTerms: meta.protectedTerms,
           profile: typeof meta.profile === "string" ? meta.profile : "",
           baseline: typeof meta.baseline === "string" ? meta.baseline : null,
           translatePrompt: typeof meta.translatePrompt === "string" ? meta.translatePrompt : "",
@@ -406,7 +461,14 @@ export function createHandler(options) {
       if (route === "/meetings" && req.method === "POST") {
         const language = typeof req.headers["x-voice-language"] === "string" ? req.headers["x-voice-language"] : "auto";
         const requestId = req.headers["x-meeting-request-id"];
-        reply(res, 202, { id: service.meetings.start({ audio: await readBody(req, MAX_MEETING_BYTES), language, requestId }) });
+        const split = Number(req.headers["x-meeting-track-bytes"] ?? 0);
+        if (!Number.isInteger(split) || split < 0 || split > MAX_MEETING_BYTES ||
+            (split > 0 && !service.meetings.dualTrack)) throw Object.assign(new Error("Invalid meeting track boundaries"), { code: "invalid-audio" });
+        const payload = await readBody(req, split ? 2 * MAX_MEETING_BYTES : MAX_MEETING_BYTES);
+        if (split && payload.length !== split * 2)
+          throw Object.assign(new Error("Meeting tracks must have the same length"), { code: "invalid-audio" });
+        reply(res, 202, { id: service.meetings.start({ audio: split ? payload.subarray(0, split) : payload,
+          loopback: split ? payload.subarray(split) : undefined, language, requestId }) });
         return;
       }
       if (route === "/meetings/status" && req.method === "GET") {

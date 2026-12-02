@@ -21,6 +21,7 @@ public sealed class ActivityLog
     public bool IsStarted => File.Exists(path);
     public string? LastError { get; private set; }
     private bool locked;
+    public long Revision { get; private set; }
 
     public ActivityLog(string path)
     {
@@ -57,7 +58,7 @@ public sealed class ActivityLog
 
     public void Clear()
     {
-        try { File.Delete(path); Days.Clear(); locked = false; LastError = null; Save(); }
+        try { File.Delete(path); Days.Clear(); Revision++; locked = false; LastError = null; Save(); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { LastError = "activity-unavailable"; }
     }
 
@@ -120,6 +121,7 @@ public sealed class ActivityLog
 
     private void Add(DateTime date, int words)
     {
+        Revision++;
         var key = Key(date);
         if (!Days.TryGetValue(key, out var day)) Days[key] = day = new ActivityDay();
         day.Dictations++;

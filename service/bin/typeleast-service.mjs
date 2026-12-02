@@ -25,6 +25,7 @@ const { values } = parseArgs({
   options: {
     "state-dir": { type: "string" },
     "models-dir": { type: "string" },
+    "bundled-models-dir": { type: "string" },
     port: { type: "string" },
     "parent-pid": { type: "string" },
     "auth-stdin": { type: "boolean" },
@@ -61,6 +62,7 @@ try {
   handle = await startService({
     stateDir: values["state-dir"],
     modelsDir: values["models-dir"],
+    bundledModelsDir: values["bundled-models-dir"],
     port,
     proofKey,
     secureTransport: values["secure-transport"] === true,
