@@ -4,6 +4,7 @@ struct SpeechModelOptions: View {
     @EnvironmentObject var model: AppModel
     @State private var deletion: SpeechStorageItem?
     @State private var partialOnly = false
+    @State private var downloadsExpanded = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -14,8 +15,22 @@ struct SpeechModelOptions: View {
                     Text(L10n.text("所选模型不可用，请重新选择。"))
                         .foregroundColor(Theme.warning).font(Theme.captionFont)
                 }
-                ForEach(dictationModels) { entry in
+                let rows = ForEach(dictationModels) { entry in
                     modelRow(entry, catalog: catalog)
+                }
+                if L10n.language == "en" {
+                    rows
+                } else {
+                    DisclosureGroup(isExpanded: $downloadsExpanded) {
+                        rows
+                    } label: {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(L10n.text("可下载的语音模型"))
+                            if let name = dictationModels.first(where: { $0.id == catalog.activeModelId })?.name {
+                                Text(name).font(Theme.captionFont).foregroundColor(Theme.secondary)
+                            }
+                        }
+                    }
                 }
                 storageSection(catalog)
             } else {

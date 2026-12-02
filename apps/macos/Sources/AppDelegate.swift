@@ -808,6 +808,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, MenuActionTarget, AppA
     }
 
     @objc func onAppActivated(_ note: Notification) {
+        EffortCaretTag.shared.hide()
         let trusted = AXIsProcessTrusted()
         if !skipGlobalHotkeys {
             FnKeyMonitor.shared.refreshEventSource()

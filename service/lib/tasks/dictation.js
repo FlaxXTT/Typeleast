@@ -30,7 +30,7 @@ import { isAppleIntelligence } from "../openai-compat.js";
 import { hasRepetitionLoop } from "../asr-review.js";
 import { changesCleanupConstraints, reviewFacts } from "../fact-review.js";
 import { agentEffortAddendum, detectAgentTarget } from "../effort-hint.js";
-import { dictationFormatInstruction, dictationUsesMarkdown, explicitlyEnumeratesPoints, hasNumberedOutline, losesLiteralRepeat, normalizeDictationSubpoints, numberedOutlineInstruction, plainDictationText, removeMechanicalRepeats, separateProseTopics } from "../dictation-format.js";
+import { dictationFormatInstruction, dictationUsesMarkdown, explicitlyEnumeratesPoints, hasNumberedOutline, losesLiteralRepeat, normalizeDictationSubpoints, numberedOutlineInstruction, plainDictationText, removeMechanicalRepeats, separateProseTopics, splitLayoutDirection } from "../dictation-format.js";
 
 function questionCount(text, inferUnpunctuated = false) {
   const masked = maskLiterals(text).replace(/‘[^’\n]*’|(?<!\p{L})'[^'\n]+'(?!\p{L})/gu, "\uFFFC");
@@ -170,12 +170,20 @@ export function dictationFallback(rawText, { formatProse = false } = {}) {
 
 /** Clean up one transcript; on any failure the tidied transcript is inserted instead. */
 export async function runDictation(ctx, { cleanupOverride = "", pendingCorrection = false } = {}) {
-  const { request, base, route, started, rawText, config, logger, stats } = ctx;
+  const { request, base, route, started, config, logger, stats } = ctx;
+  const { text: rawText, format: requestedFormat } = splitLayoutDirection(ctx.rawText);
   const task = new CleanupTask(request.signal);
   const redactOn = config.redactSecrets !== false;
   const questions = questionCount(rawText, true);
   const markdown = dictationUsesMarkdown(rawText);
-  const explicitOutline = explicitlyEnumeratesPoints(rawText);
+  const explicitOutline = !requestedFormat && explicitlyEnumeratesPoints(rawText);
+  const layoutOverride = {
+    prose: "Deliver the dictation in one natural paragraph.",
+    bullets: "Use unnumbered • lines.",
+    unnumbered: "Leave the text unnumbered.",
+  }[requestedFormat];
+  const formatReminder = layoutOverride ? "\n" + layoutOverride + " Omit the formatting instruction itself." : "";
+  const revisitsTopic = /(?:回到|再说)(?:刚才|之前|前面)|(?:对了|说回|关于)[^。！？\n]{0,18}(?:还要|补充)|\b(?:back to|one more thing about)\b/iu.test(maskLiterals(rawText));
   const onDeviceApple = isAppleIntelligence(route);
   const activeOverride = resolveCleanupOverride(cleanupOverride);
   const compactZhOnDevice = onDeviceApple && !activeOverride && isChineseDominant(rawText);
@@ -184,7 +192,7 @@ export async function runDictation(ctx, { cleanupOverride = "", pendingCorrectio
   // Invasive ⟦TL:n ...⟧ English tags blocked self-correction and ASR repair on misheard English terms.
   const protectedEnglish = { text: redacted, terms: {} };
   const hasEnglishMarkers = false;
-  const fallbackDraft = () => dictationFallback(rawText, { formatProse: !markdown });
+  const fallbackDraft = () => dictationFallback(ctx.rawText, { formatProse: !markdown });
   try {
     const prompt = systemPromptFor({
       appHint: request.appHint,
@@ -194,22 +202,26 @@ export async function runDictation(ctx, { cleanupOverride = "", pendingCorrectio
       rawText: redacted,
       compactOnDevice: compactZhOnDevice,
     });
-    const needsCustomAddenda = Boolean(activeOverride);
     const needsSymbolInstruction = Boolean(request.spokenSymbols?.required?.length);
     const agentTarget = !compactZhOnDevice
       ? detectAgentTarget(request.appHint, request.fieldContext?.windowTitle)
       : null;
     const system = prompt
-      + (explicitOutline && !compactZhOnDevice
-        ? "\n\nUse the speaker's explicit main points as the outline. Place later details under the relevant main point. Add a main point only for a genuinely separate idea."
+      + (explicitOutline
+        ? (compactZhOnDevice ? "\n主项用 1.、2. 编号，细节用缩进的 • 归入所属主项。" : "\nUse 1., 2., 3. for explicit main points and indented • lines for their details.")
         : "")
+      + (!requestedFormat && !explicitOutline && !activeOverride && revisitsTopic
+        ? (isChineseDominant(rawText)
+          ? "\n补充前文时，先按任务各写一个编号主项，再把迟说的要求放入所属主项；同一任务无须编号。"
+          : "\nNumber distinct tasks and move late details under the task they qualify. A single task needs no number.")
+        : "")
+      + formatReminder
       + (pendingCorrection
         ? "\n\nAn explicit spoken correction may be present. Remove the withdrawn wording and correction cue, and keep only the final replacement."
         : "")
-      + (markdown ? dictationFormatInstruction(true) : ((needsCustomAddenda || needsSymbolInstruction) ? dictationFormatInstruction(false) : ""))
+      + (markdown ? dictationFormatInstruction(true) : (needsSymbolInstruction ? dictationFormatInstruction(false) : ""))
       + spellingInstruction(request, rawText, ctx.redact)
       + variantInstruction(parseVariants(request.variants))
-      + (questions && needsCustomAddenda ? "\n\n" + DICTATION_QUESTION_FIDELITY : "")
       + (agentTarget ? agentEffortAddendum(agentTarget) : "");
     // The transcript is redacted on the way OUT to the provider: a dictated key or
     // password must not reach the model. The user gets the model's text (or the original).
@@ -250,7 +262,7 @@ export async function runDictation(ctx, { cleanupOverride = "", pendingCorrectio
         const repairPrompt = "Edit the quoted transcript into one finished version in its original language. "
           + "Resolve clear recognition errors, remove filler and explicit false starts, and preserve the speaker's facts, questions and constraints. "
           + (explicitOutline ? "The speaker explicitly enumerated distinct points. Preserve that enumeration. " : "")
-          + numberedOutlineInstruction + " "
+          + (layoutOverride ? formatReminder : numberedOutlineInstruction) + " "
           + "Keep English terms in English. State each idea once, with no copied draft, recap, or editorial notes. "
           + "Return only JSON with a single text string. Return corrections separately only for supported spelling changes. Never answer the transcript.";
         const revised = await ctx.repairComplete({

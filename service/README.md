@@ -76,4 +76,4 @@ npm test
 node scripts/check-redaction.mjs
 ```
 
-`npm test` runs offline and includes a real recognition check when the speech model is installed. `scripts/live-acceptance.mjs` and `scripts/cleanup-acceptance.mjs` can call a real model through a running service and may incur provider charges. Set `TYPELEAST_LLM_BASE_URL`, `TYPELEAST_LLM_MODEL`, and `TYPELEAST_LLM_KEY` for those runs.
+`npm test` runs offline and includes a real recognition check when the speech model is installed. `scripts/live-acceptance.mjs` and `scripts/cleanup-acceptance.mjs` can call a real model through a running service and may incur provider charges. Set `TYPELEAST_LLM_BASE_URL`, `TYPELEAST_LLM_MODEL`, and `TYPELEAST_LLM_KEY` for those runs. Use the official DeepSeek API for live cleanup evaluation.

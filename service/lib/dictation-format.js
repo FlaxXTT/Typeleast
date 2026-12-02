@@ -26,9 +26,29 @@ export function dictationFormatInstruction(markdown) {
   return (markdown ? markdownInstruction : plainInstruction) + spokenSymbolInstruction;
 }
 
-export const numberedOutlineInstruction = "Group nonadjacent remarks by subject before writing. Keep every detail with the screen, person, topic, or task the speaker actually attached it to, even when it was mentioned late. For distinct viewpoints, requests, or steps, start each main line with 1., 2., 3. Start each separately useful supporting line with an indented (a), (b), or (c), restarting at (a) under each number. Use each label only at the start of its line. For a single continuous thought, use natural prose.";
+export const numberedOutlineInstruction = "Group nonadjacent remarks by subject before writing. Keep every detail with the screen, person, topic, or task the speaker actually attached it to, even when it was mentioned late. For distinct viewpoints, requests, or steps, start each main line with 1., 2., 3. Use • lines for separately checkable details, indented under their task or standing alone for one topic. Honor the requested format. Use each label only at the start of its line. For a single continuous thought, use natural prose.";
 
-// Only require a numbered result when the speaker explicitly started an enumeration.
+// Only a standalone closing direction controls layout. Keep quoted directions and
+// utterances consisting solely of a direction available for verbatim dictation.
+export function splitLayoutDirection(source) {
+  let text = source.trimEnd();
+  let format = null;
+  for (;;) {
+    const last = /(?:^|(?<=[。！？.!?，,；;\n]))[ \t]*([^。！？.!?，,；;\n]+)[。！？.!?，,；;\n]*$/u.exec(text);
+    if (!last) break;
+    const clause = last[1].trim().replace(/^(?:请|請|please\s+)/iu, "");
+    let requested;
+    if (/^(?:不要分[条点]|别分[条点]|(?:写|整理|合并)成一(?:个自然|個自然|自然|个|個)?段|(?:use|write(?: it)? (?:as|in)) (?:a |one )?(?:single )?paragraph|no bullets)$/iu.test(clause)) requested = "prose";
+    else if (/^(?:用(?:圆点|项目符号)(?:分条|列出)?|use bullet points)$/iu.test(clause)) requested = "bullets";
+    else if (/^(?:不要编号|不用编号|别编号|no numbering|without numbering)$/iu.test(clause)) requested = "unnumbered";
+    else break;
+    format ??= requested;
+    text = text.slice(0, last.index).trimEnd();
+  }
+  return format && /[\p{L}\p{N}]/u.test(text) ? { text, format } : { text: source, format: null };
+}
+
+// Spoken ordinals are an additional signal for repairing an explicitly numbered outline.
 const spokenOrdinal = /(?:^|[，,。.!？?！；;：:\n])[ \t]*(?:第([一二12])(?=[，,、：: \t]|点|點|项|項|条|條|个|個|件|步|方面|部分|是)|([12])[.、)）](?=[ \t]+\D)|(first|second)(?=[,:]|[ \t]+point\b))/gimu;
 const numberedLine = /^([ \t]*)([1-9]\d*)[.、)）][ \t]*(?=[^\d\s])/u;
 
@@ -56,7 +76,7 @@ export function hasNumberedOutline(text) {
   return false;
 }
 
-const childLine = /^([ \t]*)([•*-]|[（(][a-zA-Z][）)])[ \t]+(\S.*)$/u;
+const childLine = /^([ \t]*)[（(][a-zA-Z][）)][ \t]+(\S.*)$/u;
 
 export function normalizeDictationSubpoints(text, source) {
   if (!hasNumberedOutline(text)) return text;
@@ -74,9 +94,8 @@ export function normalizeDictationSubpoints(text, source) {
     }
     const child = line.match(childLine);
     if (!child || mainIndent === undefined) return line;
-    const [, indent, marker, content] = child;
+    const [, indent, content] = child;
     const depth = indent.length;
-    if (depth <= mainIndent && !/^[（(]/u.test(marker)) return line;
     childIndent ??= depth;
     if (childIndent !== depth || index >= 26) return line;
     const letter = String.fromCharCode(97 + index++);

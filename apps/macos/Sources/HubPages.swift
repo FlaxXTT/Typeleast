@@ -547,7 +547,7 @@ struct HistoryPage: View {
 
     private var historyList: some View {
         VStack(alignment: .leading, spacing: 0) {
-            PageHeader(title: "History") {
+            PageHeader(title: HubPage.history.title) {
                 HStack(spacing: 10) {
                     Picker(L10n.text("保留"), selection: model.setting(\.historyRetention, then: {
                         HistoryStore.shared.applyRetention(Settings.shared.historyRetention)

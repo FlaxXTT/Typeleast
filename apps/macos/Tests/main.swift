@@ -3110,6 +3110,26 @@ do {
         defaults.removePersistentDomain(forName: suite)
     }
     let settings = Settings(defaults: defaults, promptDirectory: directory)
+    let config = directory.appendingPathComponent("config.json")
+    let initialReview = try settings.readDeepSeekReview()
+    checkEq("DeepSeek independent review starts off", initialReview, false)
+    try settings.saveDeepSeekReview(true)
+    let savedReview = try settings.readDeepSeekReview()
+    checkEq("DeepSeek review is saved to the service config", savedReview, true)
+    try Data(#"{"timeoutMs":25000,"deepSeekIntentReview":true}"#.utf8).write(to: config)
+    try settings.saveDeepSeekReview(false)
+    let updated = try JSONSerialization.jsonObject(with: Data(contentsOf: config)) as? [String: Any]
+    checkEq("changing review preserves other service settings", updated?["timeoutMs"] as? Int, 25000)
+    checkEq("turning review off persists false", updated?["deepSeekIntentReview"] as? Bool, false)
+    try Data("broken".utf8).write(to: config)
+    do {
+        try settings.saveDeepSeekReview(true)
+        check("cannot overwrite an unreadable service config", false)
+    } catch {
+        let original = try String(contentsOf: config, encoding: .utf8)
+        checkEq("an unreadable service config is preserved", original, "broken")
+    }
+
     let legacy = "  Translate to {{to}}.\n\nPreserve the paragraphs.  "
     defaults.set(legacy, forKey: "voice.translatePrompt")
     checkEq("existing translation preferences apply before opening the document",

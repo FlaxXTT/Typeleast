@@ -43,5 +43,8 @@ export function llmRoute() {
     console.error('Set TYPELEAST_LLM_BASE_URL, TYPELEAST_LLM_MODEL and TYPELEAST_LLM_KEY first (these calls use your API quota).');
     process.exit(2);
   }
+  if (new URL(route.baseURL).origin !== 'https://api.deepseek.com') {
+    throw new Error('Live cleanup acceptance requires the official DeepSeek API.');
+  }
   return route;
 }

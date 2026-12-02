@@ -6,6 +6,7 @@
  *
  * @module typeleast-service/tasks/model-recommend
  */
+import { agentTitleForHost } from "../effort-hint.js";
 import { normalizeRoute } from "../openai-compat.js";
 import { parseJsonReply } from "../prompts/prompt-beta.js";
 
@@ -64,10 +65,10 @@ const CODEX_REFERENCE_END = CODEX_REFERENCE_START + 90 * 24 * 60 * 60 * 1000;
 /** The source for the app being typed into; null when that app has no model list of its own. */
 export function modelSourceFor(appHint, windowTitle) {
   const app = String(appHint ?? "");
-  const title = String(windowTitle ?? "");
+  const title = agentTitleForHost(appHint, windowTitle);
   const terminals = new Set(['com.apple.Terminal', 'com.googlecode.iterm2', 'dev.warp.Warp-Stable', 'com.mitchellh.ghostty', 'net.kovidgoyal.kitty']);
   return MODEL_SOURCES.find(source => source.bundles.includes(app))
-    ?? (title ? MODEL_SOURCES.find(source => source.titles?.test(title)
+    ?? (title ? MODEL_SOURCES.find(source => source.titles?.exec(title)?.[0].length === title.length
       && (source.id !== 'claude-code' || terminals.has(app))
       && source.id !== 'codex') : undefined)
     ?? null;

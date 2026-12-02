@@ -10,7 +10,7 @@ struct MeetingsPage: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            PageHeader(title: "Conference")
+            PageHeader(title: HubPage.meetings.title)
             VStack(alignment: .leading, spacing: 14) {
                 MeetingControls()
                 if model.settings.meetingASRProvider == .local && meeting.modelInstalled == false { MeetingModelCard() }

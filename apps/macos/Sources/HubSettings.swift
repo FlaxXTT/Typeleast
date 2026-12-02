@@ -831,6 +831,8 @@ struct ModelSection: View {
     @State private var statusOK = true
     @State private var busy = false
     @State private var requests = FormRequest<[String]>()
+    @State private var deepSeekReview = false
+    @State private var reviewConfigError = false
 
     private var settings: Settings { model.settings }
     private var keySaved: Bool { model.llmKeyPresence == true }
@@ -929,6 +931,20 @@ struct ModelSection: View {
                     }
                     ToggleRow(title: L10n.text("服务故障时自动切换"), detail: L10n.text("文字会发给备用服务商。"), isOn: model.setting(\.automaticProviderFallback))
                 }
+                ToggleRow(title: L10n.text("DeepSeek 独立复审"),
+                          detail: L10n.text("使用官方 DeepSeek 和内置整理提示词时，额外调用模型核对原意。修改后请重启 TypeLeast。"),
+                          isOn: Binding(get: { deepSeekReview }, set: { enabled in
+                              do {
+                                  try settings.saveDeepSeekReview(enabled)
+                                  deepSeekReview = enabled
+                                  reviewConfigError = false
+                              } catch {
+                                  reviewConfigError = true
+                              }
+                          }))
+                if reviewConfigError {
+                    Text(L10n.text("无法读取或保存服务配置")).font(Theme.captionFont).foregroundColor(Theme.warning)
+                }
                 HStack(spacing: 10) {
                     if busy { LoadingCircularProgress(size: 20) }
                     Button(busy ? L10n.text("测试中…") : L10n.text("测试连接")) { test() }
@@ -945,7 +961,15 @@ struct ModelSection: View {
                         .font(Theme.captionFont).foregroundColor(Theme.warning)
                 }
         }
-        .onAppear { reloadForPreset() }
+        .onAppear {
+            do {
+                deepSeekReview = try settings.readDeepSeekReview()
+                reviewConfigError = false
+            } catch {
+                reviewConfigError = true
+            }
+            reloadForPreset()
+        }
         .onChange(of: requestContext) { _ in
             if requests.isActive { invalidateRequest() }
         }

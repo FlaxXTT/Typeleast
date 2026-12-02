@@ -7,10 +7,22 @@ import { llmRoute, serviceBase, serviceToken } from './service-env.mjs';
  * project's standing cases. Start the service first (npm start). Uses your API quota.
  */
 const BASE = await serviceBase();
-const token = await serviceToken();
 const llm = llmRoute();
+const token = await serviceToken();
 
 const CASES = [
+  {
+    label: 'an unpunctuated export checklist keeps five requirements on separate bullet lines',
+    text: '导出用PDF保留页码隐去姓名图片别压缩文件名带日期',
+    must: [/^•[^\n]*PDF/imu, /^•[^\n]*页码/mu, /^•[^\n]*姓名/mu, /^•[^\n]*(?:图片|图像)[^\n]*压缩/mu, /^•[^\n]*文件名[^\n]*日期/mu],
+    mustNot: [/隐去图片|隐藏图片/u],
+  },
+  {
+    label: 'a single condition stays attached to its action',
+    text: '周五把文件发过去，客户还没确认的话就先别发。',
+    must: [/周五/u, /确认/u],
+    mustNot: [/^[•\d]+[.)、\s]/mu],
+  },
   {
     label: 'ITN: spoken numbers to digits',
     text: '不是派森，是派森三，呃，三点一二版本，转化率提高了百分之二十五',
@@ -52,11 +64,13 @@ for (const item of CASES) {
   });
   const body = await response.json();
   const problems = [];
+  if (body.provider !== 'custom:api.deepseek.com') problems.push('unexpected provider: ' + body.provider);
   if (body.fallback !== false) problems.push('fell back: ' + (body.fallbackReason ?? '?'));
   for (const pattern of item.must) if (!pattern.test(body.text)) problems.push('missing ' + pattern);
   for (const pattern of item.mustNot) if (pattern.test(body.text)) problems.push('kept ' + pattern);
   if (problems.length > 0) failures += 1;
   console.log((problems.length === 0 ? 'PASS  ' : 'FAIL  ') + item.label);
+  console.log('      model:', body.model, 'fallback:', body.fallbackReason ?? body.reason ?? 'none');
   console.log('      in : ' + item.text);
   console.log('      out: ' + JSON.stringify(body.text));
   if (problems.length > 0) console.log('      !! ' + problems.join('; '));

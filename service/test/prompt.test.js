@@ -5,7 +5,7 @@ import { CLEANUP_PROMPT, CLEANUP_ZH_PROMPT, cleanupSystemPrompt, isChineseDomina
 import { directTranslatePrompt, TRANSLATE_PROMPT, translateBatches, translateUserMessage } from "../lib/prompts/translate.js";
 import { buildUserMessage, HARNESS_ADDENDUM_MARKER, PROMPT_SOURCES, PROMPT_VERSION, systemPromptFor } from "../lib/prompt.js";
 import { PROFILE_PROMPT, profileMessage, readProfile } from "../lib/prompts/profile.js";
-import { dictationUsesMarkdown } from "../lib/dictation-format.js";
+import { dictationUsesMarkdown, splitLayoutDirection } from "../lib/dictation-format.js";
 
 test("the dictation prompt is the maintainer's cleanup.md, verbatim", () => {
   assert.deepEqual(PROMPT_SOURCES, ["typeleast"]);
@@ -45,12 +45,18 @@ test("the custom dictation prompt retains question, uncertainty, and nested-outl
   const custom = "Tidy this transcript.";
   const prompt = cleanupSystemPrompt("", custom);
   assert.ok(prompt.startsWith(custom));
-  assert.match(prompt, /keep each direct or rhetorical question as a question/iu);
-  assert.match(prompt, /keep statements of uncertainty as statements/iu);
+  assert.match(prompt, /questions and uncertainty/iu);
   for (const system of [cleanupSystemPrompt(), prompt]) {
-    assert.match(system, /1\., 2\., 3\.|\x601\.\x60, \x602\.\x60, \x603\.\x60/u);
-    assert.match(system, /\(a\).*\(b\)/u);
+    assert.match(system, /number distinct tasks/iu);
+    assert.match(system, /• line/iu);
   }
+});
+
+test("literal or standalone formatting words remain part of the dictated message", () => {
+  for (const text of ['请不要分条。', '他写了“不要分条。”', 'Keep the words "use bullet points".']) {
+    assert.deepEqual(splitLayoutDirection(text), { text, format: null });
+  }
+  assert.deepEqual(splitLayoutDirection("导出为 PDF。写成一个自然段，不要分条。"), { text: "导出为 PDF。", format: "prose" });
 });
 
 test("named Agent handoffs allow Markdown only when the dictated draft is explicitly for the Agent", () => {

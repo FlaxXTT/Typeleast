@@ -3,15 +3,17 @@ TypeLeast：按一下，说话。再按一下，文字写到光标处。
 ## 本次更新 / What is new
 
 <!-- typeleast-update:zh -->
-- 普通听写和历史重整统一使用你选定的主模型。一句话也会先判断你想表达什么，再按原话里的细节成稿；分段和列项取决于内容。
-- 定稿前从读者角度核对请求、疑问、改口和条件归属，保留明确要求照录的重复。macOS 设置中的「听写整理提示词」适用于所有长度。
-- 修复临时粘贴与复制选区相遇时的剪贴板恢复问题，保留你在粘贴期间新复制的内容。
+- 短句里的并列要求也能逐项分行。一个主题下用圆点，不同任务分组编号，后来补充的条件归回对应事项。内置整理提示词更短。
+- 中文侧栏和页面标题使用中文，语音模型下载选项默认折叠，点击即可展开。
+- Effort 提示按目标应用识别，微信群名或 Slack 窗口标题里提到 Agent 时也不会误触发。切换应用时收起浮标。
+- 在「设置 → 模型 → 整理模型」可开启 DeepSeek 独立复审。默认关闭，修改后重启生效；使用官方 DeepSeek 和内置提示词时，会额外调用模型核对原意。
 <!-- /typeleast-update -->
 
 <!-- typeleast-update:en -->
-- New dictations and history retries use your selected cleanup model at every length. The editor works from your intended message and its supporting details, using paragraphs or lists when the content calls for them.
-- Before delivery, the editor checks who is being asked to act, which conditions apply, and which questions are still open. It preserves intentional repetition. One dictation prompt in macOS Settings now applies to all lengths.
-- Fixed clipboard restoration when temporary paste overlaps with copying a selection. Content you copy during a paste is preserved.
+- Dictation can turn several requirements in a short phrase into a bulleted list. Separate tasks get numbered groups, and later conditions stay with the task they qualify. The built-in cleanup prompts are shorter.
+- The Chinese interface now has localized sidebar and page titles and a collapsible list of speech model downloads.
+- Effort hints use the destination app to recognize agents. Mentioning an agent in a WeChat or Slack window title no longer triggers a hint, and switching apps dismisses it.
+- Enable optional DeepSeek independent review in Settings → Model → Cleanup model. Restart TypeLeast after changing it. With official DeepSeek and the built-in cleanup prompt, it makes an extra model call to check the draft against the dictation.
 <!-- /typeleast-update -->
 
 ## 安装 / Installation

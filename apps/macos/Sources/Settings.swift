@@ -252,6 +252,34 @@ final class Settings {
         removeDuplicateDictationFn()
     }
 
+    private var serviceConfigURL: URL { promptDirectory.appendingPathComponent("config.json") }
+
+    private func readServiceConfig() throws -> [String: Any] {
+        do {
+            let data = try Data(contentsOf: serviceConfigURL)
+            guard let config = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+            return config
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
+            return [:]
+        }
+    }
+
+    func readDeepSeekReview() throws -> Bool {
+        guard let value = try readServiceConfig()["deepSeekIntentReview"] as? NSNumber,
+              CFGetTypeID(value) == CFBooleanGetTypeID() else { return false }
+        return value.boolValue
+    }
+
+    func saveDeepSeekReview(_ enabled: Bool) throws {
+        var config = try readServiceConfig()
+        config["deepSeekIntentReview"] = enabled
+        let data = try JSONSerialization.data(withJSONObject: config, options: [.prettyPrinted, .sortedKeys])
+        try FileManager.default.createDirectory(at: promptDirectory, withIntermediateDirectories: true)
+        try data.write(to: serviceConfigURL, options: .atomic)
+    }
+
     private func removeDuplicateDictationFn() {
         let main = hotkeyMain
         let alternate = hotkeyAlt

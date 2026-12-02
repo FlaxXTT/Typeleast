@@ -20,6 +20,7 @@ function harness(page, reply, redirect = '', now = Date.now) {
 }
 
 test('identifies the target product rather than its API or a different app', () => {
+  assert.equal(modelSourceFor('com.tencent.xinWeChat','ChatGPT'),null);
   assert.equal(modelSourceFor('com.openai.codex','').id,'codex');
   assert.equal(modelSourceFor('com.openai.chat','').id,'openai');
   assert.equal(modelSourceFor('com.apple.Terminal','Claude Code').id,'claude-code');

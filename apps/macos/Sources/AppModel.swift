@@ -40,11 +40,11 @@ enum HubPage: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .home: return "Home"
-        case .history: return "History"
-        case .vocabulary: return "Vocabulary"
-        case .prompts: return "Prompts"
-        case .meetings: return "Conference"
+        case .home: return L10n.text("首页")
+        case .history: return L10n.text("历史")
+        case .vocabulary: return L10n.text("词表")
+        case .prompts: return L10n.text("提示词")
+        case .meetings: return L10n.language == "en" ? "Conference" : L10n.text("会议")
         case .settings: return L10n.settingTitle
         }
     }

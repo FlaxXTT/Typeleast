@@ -14,8 +14,8 @@
  */
 
 const AGENT_TOOLS = [
-  { id: "antigravity", name: "Antigravity", role: "coding agent", bundleRe: /antigravity/iu, titleRe: /\bantigravity\b/iu },
-  { id: "opencode", name: "OpenCode", role: "coding agent", bundleRe: /opencode/iu, titleRe: /\bopen\s*code\b/iu },
+  { id: "antigravity", name: "Antigravity", role: "coding agent", bundleRe: /^(?:com\.google\.antigravity|com\.antigravity\.app|antigravity)$/iu, titleRe: /\bantigravity\b/iu },
+  { id: "opencode", name: "OpenCode", role: "coding agent", bundleRe: /^(?:ai\.opencode\.desktop|opencode)$/iu, titleRe: /\bopen\s*code\b/iu },
   { id: "claude-code", name: "Claude Code", role: "coding agent", bundleRe: null, titleRe: /\bclaude\s*code\b/iu },
   { id: "codex", name: "Codex", role: "coding agent", bundleRe: /^com\.openai\.codex$/iu, titleRe: /\bcodex\b/iu },
   { id: "chatgpt", name: "ChatGPT", role: "general assistant", bundleRe: /^com\.openai\.chat$/iu, titleRe: /\bchatgpt\b/iu },
@@ -36,20 +36,39 @@ export function isTrivialAck(text) {
   return !cleaned || TRIVIAL_ACK.test(cleaned);
 }
 
-/** Detect whether the target window belongs to an AI agent tool. */
+// Only these hosts use a window title to identify an agent running inside them.
+const TERMINAL_HOSTS = new Set([
+  "com.apple.terminal", "com.googlecode.iterm2", "dev.warp.warp", "dev.warp.warp-stable",
+  "net.kovidgoyal.kitty", "io.alacritty", "org.alacritty", "com.github.wez.wezterm",
+  "co.zeit.hyper", "com.mitchellh.ghostty", "com.raphaelamorim.rio", "org.tabby", "windowsterminal",
+]);
+const BROWSER_HOSTS = new Set([
+  "com.apple.safari", "com.apple.safaritechnologypreview", "org.mozilla.firefox", "org.chromium.chromium",
+  "com.google.chrome", "com.google.chrome.beta", "com.google.chrome.canary", "com.microsoft.edgemac",
+  "com.microsoft.edgemac.beta", "com.microsoft.edgemac.dev", "com.brave.browser", "company.thebrowser.browser",
+  "com.vivaldi.vivaldi", "com.operasoftware.opera", "chrome", "msedge", "firefox", "brave", "vivaldi", "opera",
+]);
+
+export function agentTitleForHost(appHint, windowTitle) {
+  const app = String(appHint ?? "").trim().toLowerCase();
+  const title = String(windowTitle ?? "").trim();
+  if (TERMINAL_HOSTS.has(app) || app === "com.microsoft.vscode" || app === "code") {
+    return title.split(/\s+[-–—|]\s+/u)[0].trim();
+  }
+  if (BROWSER_HOSTS.has(app)) {
+    return title.replace(/\s+[-–—|]\s+(?:Google Chrome|Microsoft Edge|Mozilla Firefox|Brave|Safari|Arc|Opera|Vivaldi)$/iu, "").trim();
+  }
+  return "";
+}
+
+/** Detect a dedicated agent app or an explicitly named agent in a supported host. */
 export function detectAgentTarget(appHint, windowTitle) {
   const app = String(appHint ?? "").trim();
-  const title = String(windowTitle ?? "").trim();
-  if (!app && !title) return null;
-  for (const tool of AGENT_TOOLS) {
-    if (tool.bundleRe && app && tool.bundleRe.test(app)) return tool;
-  }
-  if (title) {
-    for (const tool of AGENT_TOOLS) {
-      if (tool.titleRe && tool.titleRe.test(title)) return tool;
-    }
-  }
-  return null;
+  const direct = AGENT_TOOLS.find(tool => tool.bundleRe?.test(app));
+  if (direct) return direct;
+  const title = agentTitleForHost(app, windowTitle);
+  if (!title) return null;
+  return AGENT_TOOLS.find(tool => tool.titleRe?.exec(title)?.[0].length === title.length) ?? null;
 }
 
 /**

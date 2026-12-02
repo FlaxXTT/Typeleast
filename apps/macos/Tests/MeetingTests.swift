@@ -172,8 +172,13 @@ func meetingTests() {
         } catch { checkEq("a file without audio is refused", error as? MeetingAudioError, .unreadable) }
     } catch { check("meeting import", false, String(describing: error)) }
 
-    checkEq("main sidebar titles are in English", [HubPage.home, .history, .vocabulary, .meetings].map(\.title),
-            ["Home", "History", "Vocabulary", "Conference"])
+    let sidebarPages: [HubPage] = [.home, .history, .vocabulary, .prompts, .meetings]
+    let originalLanguage = L10n.language
+    L10n.language = "zh-Hans"
+    checkEq("Chinese sidebar titles", sidebarPages.map(\.title), ["首页", "历史", "词表", "提示词", "会议"])
+    L10n.language = "en"
+    checkEq("English sidebar titles", sidebarPages.map(\.title), ["Home", "History", "Vocabulary", "Prompts", "Conference"])
+    L10n.language = originalLanguage
     checkEq("the client's limit matches the service's", MeetingLimits.maxSeconds, 600)
     checkEq("a missing model is explained", MeetingController.explain(code: "model-not-installed"), "还没有下载 MOSS 模型。")
     checkEq("meeting copy is translated", L10n.render("录音太短。", arguments: [], language: "en"), "The recording is too short.")

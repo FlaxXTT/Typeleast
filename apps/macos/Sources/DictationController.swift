@@ -1307,6 +1307,10 @@ final class DictationController {
                 if showsCapsule { self.recordingBar.showResult(text, warning: fallback) }
                 if let effortHint, !effortHint.isEmpty, !fallback {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.09) {
+                        guard self.progressID == generation, self.phase == .idle,
+                              NSWorkspace.shared.frontmostApplication?.bundleIdentifier == appBundleId else { return }
+                        if let title = field?.context.windowTitle, !title.isEmpty,
+                           FieldContextReader.windowTitle(ofApp: appBundleId) != title { return }
                         EffortCaretTag.shared.show(effortHint)
                     }
                 }

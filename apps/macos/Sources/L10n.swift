@@ -3,7 +3,7 @@ import Foundation
 /// UI language is fixed for this process. Saving a preference takes effect on restart.
 /// Chinese source text is the stable lookup key; dynamic content is passed separately.
 enum L10n {
-    static let settingTitle = "Setting"
+    static var settingTitle: String { language == "en" ? "Setting" : text("设置") }
     static let harnessTitle = "Harness eq"
     static let preferenceKey = "ui.language"
     static let choices = ["system", "zh-Hans", "en"]
@@ -1142,6 +1142,12 @@ enum L10n {
         "音频引擎启动失败：": "Audio engine did not start: ",
         "飞书": "Lark",
         "首页": "Home",
+        "词表": "Vocabulary",
+        "提示词": "Prompts",
+        "可下载的语音模型": "Available speech models",
+        "DeepSeek 独立复审": "DeepSeek independent review",
+        "使用官方 DeepSeek 和内置整理提示词时，额外调用模型核对原意。修改后请重启 TypeLeast。": "With official DeepSeek and the built-in cleanup prompt, an extra model call checks the draft against your dictation. Restart TypeLeast after changing this setting.",
+        "无法读取或保存服务配置": "Couldn’t read or save the service configuration",
         "麦克风未打开": "Microphone off",
         "麦克风权限被拒绝": "Microphone denied",
         "麦克风权限被拒绝，请在设置里打开": "Microphone denied. Turn it on in Settings",

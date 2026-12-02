@@ -250,7 +250,7 @@ test("saving the ASR Engineering prompt changes the next dictation on both recog
   await service.polish({ ...input, profile: "研究者", fieldContext: { before: "项目邮件" } });
   assert.match(currentPrompt(), /^Preserve the original paragraph breaks\./);
   assert.match(currentPrompt(), /User background .*研究者/);
-  assert.match(currentPrompt(), /Return a JSON object with a string "text"/);
+  assert.match(currentPrompt(), /JSON \{"text":"\.\.\."\}/u);
   assert.match(currentPrompt(), /Text before the cursor: "项目邮件"/);
   assert.ok(!currentPrompt().includes(CLEANUP_PROMPT));
 
@@ -469,6 +469,32 @@ test("a flattened spoken outline is retried with late conditions under their own
     formatting_problem: "missing-numbered-points",
   });
   assert.match(model.calls[1].body.messages[0].content, /Group nonadjacent remarks by subject/);
+});
+
+test("dense checklists preserve standalone and nested bullets on the first cleanup call", async () => {
+  const source = "导出用PDF保留页码隐去姓名图片别压缩文件名带日期";
+  const checklist = "• 导出为 PDF\n• 保留页码\n• 隐去姓名\n• 图片别压缩\n• 文件名带日期";
+  const nested = "1. 导出\n   • 导出为 PDF\n   • 图片别压缩\n2. 交付\n   • 把预览链接发给设计组";
+  for (const [rawText, expected] of [[source, checklist], ["导出用 PDF，图片别压缩。把预览链接发给设计组。", nested]]) {
+    const model = fakeModel(JSON.stringify({ text: expected.replaceAll("•", "-") }));
+    const result = await makeService({ model }).polish({ rawText, llm: ROUTE });
+    assert.equal(result.text, expected);
+    assert.equal(result.fallback, false);
+    assert.equal(model.calls.length, 1);
+  }
+});
+
+test("an explicit paragraph request overrides spoken numbers without a repair call", async () => {
+  const model = fakeModel(JSON.stringify({ text: "导出 PDF 时保留页码。" }));
+  const rawText = "第一，导出 PDF。第二，保留页码。不要分条。";
+  const result = await makeService({ model }).polish({ rawText, llm: ROUTE });
+  assert.equal(result.text, "导出 PDF 时保留页码。");
+  assert.equal(result.fallback, false);
+  assert.equal(model.calls.length, 1);
+  assert.equal(result.raw, rawText);
+  assert.equal(JSON.parse(model.calls[0].body.messages[1].content).raw_asr_transcript, "第一，导出 PDF。第二，保留页码。");
+  assert.match(model.calls[0].body.messages[0].content, /one natural paragraph/);
+
 });
 
 test("plain dictation removes interrupted restarts without erasing emphatic or quoted repetition", () => {
@@ -1034,6 +1060,14 @@ test("recommendEffortHint maps LLM first-principles effort to native vendor labe
   assert.equal(detectAgentTarget("com.googlecode.iterm2", "Claude Code")?.id, "claude-code");
   assert.equal(detectAgentTarget("com.openai.chat", "")?.id, "chatgpt");
   assert.equal(detectAgentTarget("com.tencent.xinWeChat", "微信"), null);
+  for (const app of ["com.tencent.xinWeChat", "com.tinyspeck.slackmacgap", "com.apple.Notes", ""]) {
+    assert.equal(detectAgentTarget(app, "Codex"), null);
+    assert.equal(recommendEffortHint("请仔细核对方案", { appHint: app, windowTitle: "Claude Code", modelEffort: "high" }), null);
+  }
+  assert.equal(detectAgentTarget("com.google.Chrome", "Codex 讨论群 - 微信网页版"), null);
+  assert.equal(detectAgentTarget("com.google.Chrome", "ChatGPT - Google Chrome")?.id, "chatgpt");
+  assert.equal(detectAgentTarget("com.google.Chrome", "ChatGPT | Slack - Google Chrome"), null);
+  assert.equal(detectAgentTarget("com.example.opencode.chat", "OpenCode"), null);
 
   // Never guesses with keyword heuristics when modelEffort is absent
   assert.equal(recommendEffortHint("帮我重构整个认证架构并排查并发竞态", { appHint: "com.google.antigravity" }), null);
