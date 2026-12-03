@@ -137,11 +137,11 @@ enum DictationSpelling {
             .sorted { $0.count > $1.count }
     }
 
-    static func preserving(_ candidates: [String], in text: String, recognized: String) -> String? {
+    static func preserving(_ candidates: [String], in text: String, recognized: String) -> String {
         var output = text
         for term in anchors(candidates, in: recognized) {
             let matches = occurrences(of: term, in: output)
-            guard !matches.isEmpty else { return nil }
+            guard !matches.isEmpty else { continue }
             let updated = NSMutableString(string: output)
             for match in matches.reversed() { updated.replaceCharacters(in: match, with: term) }
             output = updated as String

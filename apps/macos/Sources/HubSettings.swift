@@ -228,8 +228,6 @@ struct SettingsPage: View {
 
     private var cleanup: some View {
         SettingsSection(title: L10n.text("整理选项")) {
-            ToggleRow(title: L10n.text("听写后用 AI 整理"), detail: nil,
-                      isOn: model.setting(\.dictationCleanupEnabled))
             ToggleRow(title: L10n.text("参考光标附近的文字"), detail: nil,
                       isOn: model.setting(\.readFieldContext))
         }
@@ -831,7 +829,7 @@ struct ModelSection: View {
     @State private var statusOK = true
     @State private var busy = false
     @State private var requests = FormRequest<[String]>()
-    @State private var deepSeekReview = false
+    @State private var deepSeekReview = true
     @State private var reviewConfigError = false
 
     private var settings: Settings { model.settings }

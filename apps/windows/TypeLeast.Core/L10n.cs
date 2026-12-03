@@ -504,6 +504,8 @@ public static class L10n
         ["请先填好地址、Key 和模型"] = "Enter the URL, key and model first",
         ["共 "] = "Found ",
         ["删除"] = "Delete",
+        ["整理未完成，未输入。"] = "Cleanup incomplete. Nothing was inserted.",
+        ["重试整理"] = "Retry cleanup",
         ["历史"] = "History",
         ["打开设置"] = "Open Settings",
         ["取消"] = "Cancel",

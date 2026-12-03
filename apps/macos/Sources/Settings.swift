@@ -268,7 +268,7 @@ final class Settings {
 
     func readDeepSeekReview() throws -> Bool {
         guard let value = try readServiceConfig()["deepSeekIntentReview"] as? NSNumber,
-              CFGetTypeID(value) == CFBooleanGetTypeID() else { return false }
+              CFGetTypeID(value) == CFBooleanGetTypeID() else { return true }
         return value.boolValue
     }
 
@@ -404,11 +404,6 @@ final class Settings {
             d.set(data, forKey: "voice.vocabularyReplacements")
             changed()
         }
-    }
-
-    var dictationCleanupEnabled: Bool {
-        get { bool("voice.dictationCleanupEnabled", default: true) }
-        set { d.set(newValue, forKey: "voice.dictationCleanupEnabled"); changed() }
     }
 
     var funASRWorkspaceID: String {

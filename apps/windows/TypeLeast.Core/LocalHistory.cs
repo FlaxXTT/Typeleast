@@ -17,6 +17,8 @@ public sealed class HistoryEntry
     public double Seconds { get; set; }
     public bool Inserted { get; set; }
     public HistoryRequest? Request { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool PendingCleanup => Fallback && !Inserted && Text.Length == 0 && Raw.Length > 0 && Task == "dictation";
     public string? AudioId { get; set; }
     /// <summary>What the cleanup model corrected and understood: never inserted, only learned from.</summary>
     public List<TermCorrection>? Corrections { get; set; }

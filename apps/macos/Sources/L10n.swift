@@ -1068,6 +1068,7 @@ enum L10n {
         "版本号不是 ": "Version is not ",
         "已用原文": "Original used",
         "用这段录音重试": "Retry this recording",
+        "整理未完成，未输入。": "Cleanup incomplete. Nothing was inserted.",
         "重试整理": "Retry cleanup",
         "本机证书签名失败：": "Cannot sign with the local certificate: ",
         "请在系统设置里打开 TypeLeast。": "Turn on TypeLeast in System Settings.",

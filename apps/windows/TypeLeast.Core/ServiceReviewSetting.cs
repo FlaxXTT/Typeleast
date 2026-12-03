@@ -15,7 +15,7 @@ public static class ServiceReviewSetting
     }
 
     public static bool Read(string? stateDir = null) =>
-        Load(Path.Combine(stateDir ?? AppPaths.StateDirectory(), "config.json"))[Key]?.GetValue<bool>() ?? false;
+        Load(Path.Combine(stateDir ?? AppPaths.StateDirectory(), "config.json"))[Key]?.GetValue<bool>() ?? true;
 
     public static void Save(bool enabled, string? stateDir = null)
     {

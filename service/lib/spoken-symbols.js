@@ -64,17 +64,3 @@ export function renderSpokenSymbols(source) {
   });
   return { text, required };
 }
-
-export function keepsSpokenSymbols(text, required) {
-  const remaining = new Map();
-  for (const symbol of required) remaining.set(symbol, (remaining.get(symbol) ?? 0) + 1);
-  if (!remaining.size) return true;
-  const alternatives = [...remaining.keys()].sort((a, b) => b.length - a.length)
-    .map(symbol => symbol.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&"));
-  for (const [symbol] of text.matchAll(new RegExp(alternatives.join("|"), "gu"))) {
-    const count = remaining.get(symbol);
-    if (count === 1) remaining.delete(symbol);
-    else if (count > 1) remaining.set(symbol, count - 1);
-  }
-  return remaining.size === 0;
-}

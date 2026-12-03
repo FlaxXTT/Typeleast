@@ -103,7 +103,7 @@ internal sealed class DictationController
 
     public async Task PasteLast()
     {
-        if (Phase != DictationPhase.Idle || History.Last is not { } last) return;
+        if (Phase != DictationPhase.Idle || History.Last is not { Text.Length: > 0 } last) return;
         var field = FieldTarget.Capture();
         for (var i = 0; i < 40 && (Native.GetAsyncKeyState(0x11) < 0 || Native.GetAsyncKeyState(0x10) < 0 || Native.GetAsyncKeyState(0x12) < 0); i++) await Task.Delay(25);
         if (quitting || field.Window == IntPtr.Zero || !Paster.SameWindow(field.Window, Native.GetForegroundWindow())) return;
@@ -122,12 +122,20 @@ internal sealed class DictationController
         byte[]? wav = null;
         try
         {
-            wav = RetainedAudio.Load(entry.AudioId!);
+            if (!entry.PendingCleanup) wav = RetainedAudio.Load(entry.AudioId!);
             var options = new DictationOptions(request.Language, request.Strength, request.TranslateTo, request.Variants, ActiveRoute, "clipboardOnly");
-            var result = await RecognizeAndPolish(wav, options, entry.App, null, null, null, null, null,
+            var result = entry.PendingCleanup
+                ? await Client.PolishAsync(entry.Raw, request.Language, request.Strength, options.Route, null, request.Variants, operation.Token,
+                    profile: History.Profile, protectedTerms: Vocabulary.ProtectedTerms(Settings.VocabularyRules, Settings.VocabularyHotwords))
+                : await RecognizeAndPolish(wav!, options, entry.App, null, null, null, null, null,
                 host.SpeechConfiguration(providerOverride: request.SpeechProvider), null, operation.Token);
             if (!operations.IsCurrent(operation)) return;
             targetWindow = Native.GetForegroundWindow(); targetApp = entry.App; targetField = null; recordingContext = null;
+            if (options.TranslateTo is null && options.Strength != "promptbeta" && (result.Fallback || result.Text.Length == 0))
+            {
+                bar.ShowResult(L10n.T("整理未完成，未输入。"), true);
+                return;
+            }
             var output = result.InsertableText;
             if (result.NoiseSuspected || result.QualityReview is not null)
             {
@@ -510,6 +518,16 @@ internal sealed class DictationController
         Log.Write("operation.complete", new DiagnosticEvent(result.Translated is null ? "dictation" : "translation", "complete",
             result.FallbackReason, result.Ms?.Total, Characters: result.Text.Length).Format());
         {
+            if (options.TranslateTo is null && options.Strength != "promptbeta" && !result.NoiseSuspected
+                && result.QualityReview is null && (result.Fallback || (result.Text.Length == 0 && result.Raw.Length > 0)))
+            {
+                History.Add(new HistoryEntry { Task = "dictation", Raw = result.Raw, App = targetApp,
+                    Fallback = true, Reason = result.FallbackReason ?? "cleanup-unavailable", Seconds = seconds,
+                    Request = new HistoryRequest(options.Language, options.Strength, null, options.Variants, speechProvider) });
+                PruneAudio();
+                bar.ShowResult(L10n.T("整理未完成，未输入。"), true);
+                return;
+            }
             var output = result.InsertableText;
             if (result.NoiseSuspected || result.QualityReview is not null)
             {

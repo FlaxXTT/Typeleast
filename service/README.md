@@ -35,6 +35,8 @@ The state directory contains the access token in `api-token`, the active port in
 
 ## Optional configuration
 
+Dictation delivers the model’s edited text directly. The optional DeepSeek editing pass can revise a draft. If that pass is unavailable, the first draft is delivered.
+
 Most installations can use the defaults. An example `config.json` follows.
 
 ```json
@@ -46,7 +48,7 @@ Most installations can use the defaults. An example `config.json` follows.
 | `timeoutMs` | `300000` | Upper limit for a single model request. Each cleanup or translation task has a five-minute budget and falls back when it times out. |
 | `maxOutputTokens` | `800` | Maximum length of the cleanup result. |
 | `temperature` | `0.8` | The temperature used to tune the prompts. |
-| `strength` | `prompt` | `off` bypasses the model. `conservative`, `prompt`, and `maximal` affect validation strictness. |
+| `strength` | `prompt` | `off`, `conservative`, and `maximal` are legacy settings. Ordinary dictation uses the full cleanup prompt. |
 | `language` | `auto` | Recognition language. Options include `auto`, `zh`, `en`, `yue`, `ja`, and `ko`. |
 | `numThreads` | `2` | CPU threads used for recognition. |
 | `redactSecrets` | `true` | Redact text that looks like a key or password before sending it to the model. |

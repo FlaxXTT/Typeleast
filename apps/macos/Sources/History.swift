@@ -40,6 +40,7 @@ struct LocalHistoryEntry: Codable, Equatable, Identifiable {
 
     var canRetryCleanup: Bool {
         guard fallback, task == "dictation", qualityReview == nil, !raw.isEmpty, let reason = fallbackReason else { return false }
+        if text.isEmpty && !inserted && !["suspected-noise", "recognition-repetition", "quantity-conflict"].contains(reason) { return true }
         return ["cleanup-unavailable", "local-service-unavailable", "no-api-key", "fact-check-unavailable"].contains(reason)
             || reason.hasPrefix("model-error:")
     }
@@ -57,7 +58,7 @@ struct LocalHistoryEntry: Codable, Equatable, Identifiable {
         return String(flat.prefix(42)) + "…"
     }
 
-    var displayText: String { text.isEmpty ? raw : text }
+    var displayText: String { fallback && !inserted && text.isEmpty ? "" : (text.isEmpty ? raw : text) }
 }
 
 /// Numbers shown on the Home page.

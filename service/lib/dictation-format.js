@@ -26,7 +26,6 @@ export function dictationFormatInstruction(markdown) {
   return (markdown ? markdownInstruction : plainInstruction) + spokenSymbolInstruction;
 }
 
-export const numberedOutlineInstruction = "Group nonadjacent remarks by subject before writing. Keep every detail with the screen, person, topic, or task the speaker actually attached it to, even when it was mentioned late. For distinct viewpoints, requests, or steps, start each main line with 1., 2., 3. Use • lines for separately checkable details, indented under their task or standing alone for one topic. Honor the requested format. Use each label only at the start of its line. For a single continuous thought, use natural prose.";
 
 // Only a standalone closing direction controls layout. Keep quoted directions and
 // utterances consisting solely of a direction available for verbatim dictation.
@@ -280,4 +279,30 @@ function removeNearbyRepeats(line, refrains) {
 export function removeMechanicalRepeats(text, source = text) {
   const refrains = new Set(requestedRefrains(source).map(({ key }) => key));
   return mapOutsideLiterals(text, part => part.split("\n").map(line => removeNearbyRepeats(line, refrains)).join("\n"));
+}
+
+/** Space the model's semantic breaks without splitting on individual conjunctions. */
+export function spaceDictationParagraphs(text, format) {
+  if (format === "bullets" || format === "prose") return text;
+  // Expand a real inline enumeration, leaving decimals, URLs and quoted examples intact.
+  text = mapOutsideLiterals(text, part => {
+    const marker = /(?:^|[：:；;。])[ \t]*(\d+)[.、][ \t]*(?=[^\d\s])/gmu;
+    const matches = [...part.matchAll(marker)];
+    if (matches.length < 2 || !matches.every((m, i) => Number(m[1]) === i + 1)) return part;
+    return part.replace(marker, (prefix, number) => {
+      const lead = prefix.trimStart()[0];
+      return (/[：:]/u.test(lead) ? lead : "") + "\n" + number + ". ";
+    }).trimStart();
+  });
+  let item = 0;
+  let previous = "";
+  return text.split(/\n+/u).map((line, index) => {
+    const nested = /^[ \t]+|^(?:[a-z]\)|\([a-z]\))/u.test(line);
+    const topBullet = /^[•*-] +/u.test(line);
+    if (topBullet && !format) line = line.replace(/^[•*-] +/u, () => (++item) + ". ");
+    else if (!nested) item = 0;
+    const separator = !index ? "" : nested || (topBullet && format) ? "\n" : "\n\n";
+    previous = line.trimEnd();
+    return separator + previous;
+  }).join("");
 }

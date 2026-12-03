@@ -28,7 +28,8 @@ test("the DeepSeek intent-review setting applies identically to short and extend
   const note = "请把会议记录里的意见按内容整理，先讲大家的看法，然后写安排。";
   for (const rawText of [short, note, note.repeat(5)]) {
     for (const [config, route, expectedCalls] of [
-      [{}, llm, 1],
+      [{}, llm, 2],
+      [{ deepSeekIntentReview: false }, llm, 1],
       [{ deepSeekIntentReview: true }, llm, 2],
       [{ deepSeekIntentReview: true }, { ...llm, baseURL: "https://example.com" }, 1],
     ]) {
@@ -74,7 +75,6 @@ test("audit keeps usable drafts on keep, unchanged or malformed replies, without
     JSON.stringify({ decision: "revise", text: "  " + draft + "\n" }),
     '{"decision":"revise","text":" "}',
     '{"decision":"revise","text":["partial"]}',
-    '{"decision":"revise","text":"new","extra":"unexpected"}',
     '{"text":"missing decision"}',
     '{invalid',
   ];
@@ -106,4 +106,44 @@ test("audit propagates caller cancellation before or during review", async t => 
   await assert.rejects(auditIntentDraft(ctx, task, "source", "draft"), error => error === reason);
   await assert.rejects(auditIntentDraft(ctx, task, "source", "draft"), error => error === reason);
   assert.equal(ctx.reviewComplete.mock.callCount(), 1);
+});
+
+test("an unavailable or unusable second edit delivers the first draft", async t => {
+  const rawText = "Do we have seats? Can we bring two guests?";
+  const draft = "Are there seats for us and two guests?";
+  const llm = { baseURL: "https://api.deepseek.com", model: "deepseek-flash", apiKey: "fixture" };
+  for (const problem of ["timeout", "empty"]) {
+    const service = new VoicePolishService({ config: {} });
+    const calls = t.mock.method(service, "complete", async ({ user }) => {
+      if (!Object.hasOwn(JSON.parse(user), "draft")) return { text: JSON.stringify({ text: draft }), attempts: 1 };
+      if (problem === "timeout") throw new ModelCallError("timeout", "timed out");
+      return { text: '{"decision":"revise","text":""}', attempts: 1 };
+    });
+    const result = await service.polish({ rawText, llm });
+    assert.equal(result.text, draft);
+    assert.equal(result.fallback, false);
+    assert.equal(calls.mock.callCount(), 2);
+  }
+});
+
+test("audit matches review prompt language to the source and accepts leading aside metadata", async t => {
+  const zhRevised = "上午由林老师值班，午饭前要交钥匙。\n\n下午是王老师。";
+  const zh = fixture(t, async () => ({
+    text: JSON.stringify({ aside: "这个归到上午的安排里", aside_still_in_draft: true, decision: "revise", text: zhRevised }),
+  }));
+  assert.equal(
+    await auditIntentDraft(zh.ctx, zh.task, "上午由林老师值班，下午是王老师。午饭前要交钥匙，这个归到上午的安排里。", "上午由林老师值班，下午是王老师。午饭前要交钥匙。"),
+    zhRevised,
+  );
+  assert.match(zh.ctx.reviewComplete.mock.calls[0].arguments[0].system, /aside_still_in_draft/);
+
+  const enRevised = "Alex handles onboarding—send the welcome guide before Tuesday—and Sam owns billing.";
+  const en = fixture(t, async () => ({
+    text: JSON.stringify({ aside: "put that under Alex’s part", aside_unresolved: true, decision: "revise", text: enRevised }),
+  }));
+  assert.equal(
+    await auditIntentDraft(en.ctx, en.task, "Alex handles onboarding and Sam owns billing. Send the welcome guide before Tuesday—put that under Alex’s part.", "Alex handles onboarding and Sam owns billing."),
+    enRevised,
+  );
+  assert.match(en.ctx.reviewComplete.mock.calls[0].arguments[0].system, /aside_unresolved/);
 });

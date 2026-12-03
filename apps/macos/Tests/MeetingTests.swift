@@ -95,8 +95,8 @@ func meetingTests() {
     checkEq("cleanup preserves the exact spelling and casing of recognized identifiers",
             DictationSpelling.preserving(["RAG", "Next.js"], in: "先验证 rag。\n\n再测试 next.js.", recognized: "先谈 RAG，然后说 Next.js。"),
             "先验证 RAG。\n\n再测试 Next.js.")
-    check("dropping a recognized term invalidates the cleanup draft",
-          DictationSpelling.preserving(["RAG"], in: "先验证模型。", recognized: "先验证 RAG。") == nil)
+    check("a missing term leaves the edited draft available",
+          DictationSpelling.preserving(["RAG"], in: "先验证模型。", recognized: "先验证 RAG。") == "先验证模型。")
     let dictationTiming = OnlineASR.doubaoRequest(language: "auto", meeting: false, speechSmoothing: true,
                                                   includeWordTimings: true)["request"] as? [String: Any]
     checkEq("dictation requests word timing without meeting diarization", dictationTiming?["show_utterances"] as? Bool, true)
@@ -191,13 +191,10 @@ private func onlineMeetingTest(importURL: URL) {
     defer { defaults.removePersistentDomain(forName: suite) }
     let settings = Settings(defaults: defaults)
     checkEq("existing settings keep Doubao smoothing on", settings.doubaoSpeechSmoothing, true)
-    checkEq("existing settings keep AI cleanup on", settings.dictationCleanupEnabled, true)
     settings.doubaoHotwords = "TypeLeast"
     checkEq("the user's Doubao hotwords persist", Settings(defaults: defaults).doubaoHotwords, "TypeLeast")
     settings.doubaoSpeechSmoothing = false
-    settings.dictationCleanupEnabled = false
     checkEq("Doubao smoothing choice persists", Settings(defaults: defaults).doubaoSpeechSmoothing, false)
-    checkEq("AI cleanup choice persists", Settings(defaults: defaults).dictationCleanupEnabled, false)
     checkEq("existing installations keep on-device meeting recognition", settings.meetingASRProvider, .local)
     settings.meetingASRProvider = .doubao
     checkEq("the meeting model keeps its own setting", Settings(defaults: defaults).meetingASRProvider, .doubao)

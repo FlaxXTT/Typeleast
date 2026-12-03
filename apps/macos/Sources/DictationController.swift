@@ -273,7 +273,7 @@ final class DictationController {
             let scene = settings.doubaoASRContext
             let tables = settings.doubaoVocabularyTables
             let maxSeconds = recorder.maxSeconds
-            let includeWordTimings = !pendingAssistant && pendingTranslate == nil && settings.dictationCleanupEnabled
+            let includeWordTimings = !pendingAssistant && pendingTranslate == nil
             let result = Task.detached(priority: .userInitiated) {
                 let key = KeychainStore.read(account: OnlineASRProvider.doubao.keychainAccount) ?? ""
                 let config = OnlineASRConfiguration(provider: .doubao, apiKey: key, workspaceID: "",
@@ -533,12 +533,11 @@ final class DictationController {
         phase = .thinking
         registerEscape()
         let ordinaryDictation = translateTo == nil && strength != VoiceStrength.promptbeta.rawValue
-        let skipCleanup = ordinaryDictation && !settings.dictationCleanupEnabled && recognizedText == nil
         // The field's text goes to the model's provider only when the user turned that on.
-        let context = !skipCleanup && settings.readFieldContext ? field?.context.encoded() : nil
+        let context = settings.readFieldContext ? field?.context.encoded() : nil
         // Read on the main thread, where Settings lives; the key comes from the Keychain.
         let previousBeta = betaSession == nil ? nil : betaPending
-        let llm = skipCleanup ? nil : (ordinaryDictation ? settings.cleanupLLMRoute : previousBeta?.llm ?? settings.activeLLMRoute)
+        let llm = ordinaryDictation ? settings.cleanupLLMRoute : previousBeta?.llm ?? settings.activeLLMRoute
         let activity = Self.thinkingActivity(strength: strength, translateTo: translateTo)
         if let take { take.processing(activity: activity) }
         else { recordingBar.showThinking(detail: "", activity: activity) }
@@ -547,13 +546,13 @@ final class DictationController {
         let canFailOver = llm != nil && settings.hasConfiguredBackupProviders
         let effectiveLanguage = previousBeta?.language ?? language
         let variants = previousBeta == nil ? settings.variantsHeader : previousBeta?.variants
-        let profile = skipCleanup ? "" : history.profile
+        let profile = history.profile
         let ownPrompt = translateTo == nil ? nil : settings.customTranslatePrompt
         let asrProvider = liveDoubao == nil ? settings.onlineASRProvider : .doubao
         let hotwords = asrProvider == .doubao ? settings.doubaoHotwords : ""
         let scene = asrProvider == .doubao ? (doubaoScene ?? settings.doubaoASRContext) : ""
         let spellingTerms: [String]
-        if ordinaryDictation && !skipCleanup {
+        if ordinaryDictation {
             let spellingContext = settings.readFieldContext ? field?.context : nil
             let nearby = spellingContext.map { [$0.after, $0.selected, $0.before].joined(separator: "\n") } ?? ""
             let saved = Vocabulary.hotwords(from: hotwords) + settings.vocabularyReplacements.map(\.replacement)
@@ -593,21 +592,14 @@ final class DictationController {
                                         baseline: baseline, appBundleId: appBundleId, translatePrompt: ownPrompt,
                                         currentRoute: llm, betaSession: betaSession, preserveTranscriptOnFailure: ordinaryDictation,
                                         spellingTerms: spellingTerms) { resolved, usedRoute in
-                let protectedResult = resolved.map { result in
+                let formatted = resolved.map { result in
                     var response = result
-                    guard !spellingTerms.isEmpty, response.qualityReview == nil, !response.noiseSuspected,
-                          !response.raw.isEmpty, !response.insertableText.isEmpty else { return response }
-                    if let checked = DictationSpelling.preserving(spellingTerms, in: response.insertableText,
-                                                                  recognized: response.raw) {
-                        response.text = checked
-                    } else {
-                        response.text = response.raw
-                        response.fallback = true
-                        response.fallbackReason = "term-spelling-unverified"
+                    if !spellingTerms.isEmpty, !response.fallback, !response.text.isEmpty {
+                        response.text = DictationSpelling.preserving(spellingTerms, in: response.text, recognized: response.raw)
                     }
                     return response
                 }
-                self.finishRequest(protectedResult, appBundleId: appBundleId, language: recognizedLanguage, strength: strength,
+                self.finishRequest(formatted, appBundleId: appBundleId, language: recognizedLanguage, strength: strength,
                                    audioPath: keepAudioPath, seconds: seconds, field: field, insert: insert, llm: usedRoute ?? llm, variants: variants,
                                    betaSession: betaSession, betaInfo: previousBeta?.info, translateTo: translateTo, baseline: baseline,
                                    reviewContext: context, reviewProfile: profile, reviewTranslatePrompt: ownPrompt,
@@ -631,7 +623,7 @@ final class DictationController {
                     try client.dictateSync(wav: readAudio(), language: effectiveLanguage, appBundleId: appBundleId,
                         strength: strength, fieldContext: context, llm: llm, betaSession: betaSession,
                         translateTo: translateTo, variants: variants, profile: profile, baseline: baseline,
-                        translatePrompt: ownPrompt, hasConfiguredBackups: canFailOver, skipCleanup: skipCleanup,
+                        translatePrompt: ownPrompt, hasConfiguredBackups: canFailOver,
                         generationTicket: ticket,
                         onProgress: onProgress, onCleanupStart: onCleanupStart)
                 }, effectiveLanguage)
@@ -723,7 +715,6 @@ final class DictationController {
                         llm: llm, translateTo: translateTo, variants: variants, profile: profile,
                         fieldContext: context, betaSession: betaSession, translatePrompt: ownPrompt, baseline: baseline,
                         appHint: appBundleId, generationTicket: ticket, hasConfiguredBackups: canFailOver,
-                        skipCleanup: skipCleanup,
                         protectedTerms: DictationSpelling.anchors(spellingTerms, in: spoken), onCleanupStart: onCleanupStart)
                     if response.model == nil { response.model = recognized.model ?? origin }
                     if ordinaryDictation, response.qualityReview == nil, !response.noiseSuspected {
@@ -742,8 +733,8 @@ final class DictationController {
                 } catch where ordinaryDictation && !spoken.isEmpty {
                     try Task.checkCancellation()
                     var fallback = recognized
-                    fallback.fallback = !skipCleanup || variants != nil
-                    if fallback.fallback { fallback.fallbackReason = "cleanup-unavailable" }
+                    fallback.fallback = true
+                    fallback.fallbackReason = "cleanup-unavailable"
                     complete(.success(fallback), recognizedLanguage)
                 }
             } catch {
@@ -1132,7 +1123,9 @@ final class DictationController {
                 if pending.copyResult { insert = false; copied = true }
                 beta.clear()
             }
-            let spoken = resp.insertableText
+            let heldCleanup = keepsHistory && translateTo == nil && resp.beta == nil
+                && strength != VoiceStrength.promptbeta.rawValue && (resp.fallback || (resp.text.isEmpty && !resp.raw.isEmpty))
+            let spoken = heldCleanup ? "" : resp.insertableText
             let text = keepsHistory && strength != VoiceStrength.promptbeta.rawValue && resp.beta == nil
                 ? Vocabulary.applying(settings.vocabularyReplacements, to: spoken)
                 : spoken
@@ -1148,7 +1141,19 @@ final class DictationController {
             entry.intention = resp.intention
             entry.variants = variants
             entry.task = resp.task
+            if heldCleanup {
+                entry.fallback = true
+                entry.task = "dictation"
+                entry.fallbackReason = resp.fallbackReason ?? "cleanup-unavailable"
+            }
             let historyID = saveToHistory(entry)
+            if heldCleanup {
+                let notice = L10n.text("整理未完成，未输入。")
+                showRequestResult(notice, true)
+                setHint(notice, warning: true)
+                applyState()
+                return
+            }
             if let preview {
                 let state = TranslationPreview.result(outcome)
                 if case .failed(let message, _) = state {

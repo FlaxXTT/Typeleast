@@ -31,7 +31,7 @@ import { TRANSLATE_LANGUAGES } from "./prompts/translate.js";
 import { applyVariants, parseVariants } from "./variants.js";
 import { dictationFallback, runDictation } from "./tasks/dictation.js";
 import { resolveSelfCorrections } from "./self-correction.js";
-import { keepsSpokenSymbols, renderSpokenSymbols } from "./spoken-symbols.js";
+import { renderSpokenSymbols } from "./spoken-symbols.js";
 import { runTranslation } from "./tasks/translation.js";
 import { AssistantSessions } from "./tasks/assistant.js";
 import { buildProfile } from "./tasks/profile.js";
@@ -305,15 +305,6 @@ export class VoicePolishService {
 
   /** Finish one polish attempt: every exit path of polish() goes through here. */
   async recordAndReturn(request, result) {
-    const symbols = request.spokenSymbols;
-    if (symbols && !result.qualityReview && !keepsSpokenSymbols(result.text, symbols.required)) {
-      // Explicit formatting survives a model that rewrites or drops it.
-      result.text = symbols.text;
-      result.fallback = true;
-      result.reason ??= "spoken-symbols";
-      delete result.corrections;
-      delete result.intention;
-    }
     // The written variant (繁體) is the last step, so the history and the inserted text agree.
     // It is for Chinese only: a translation into another language is never converted.
     const target = Object.hasOwn(TRANSLATE_LANGUAGES, request.translateTo ?? "") ? request.translateTo : null;

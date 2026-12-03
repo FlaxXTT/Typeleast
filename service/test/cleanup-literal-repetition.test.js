@@ -41,7 +41,7 @@ test("requests to repeat a phrase survive mechanical cleanup and keep unrelated 
   }
 });
 
-test("rejects a dropped occurrence when the source identifies the expression or asks for it twice", async () => {
+test("delivers a draft with a dropped occurrence when the source identifies the expression or asks for it twice", async () => {
   for (const [source, draft] of [
     ["我说两遍，注意安全，注意安全。", "我说两遍，注意安全。"],
     ["I'll say it twice: stay here, stay here.", "I'll say it twice: stay here."],
@@ -50,8 +50,8 @@ test("rejects a dropped occurrence when the source identifies the expression or 
     ["歌名叫我我，周三发行。", "歌名叫我，周三发行。"],
   ]) {
     const result = await polish(source, draft);
-    assert.equal(result.reason, "literal-repetition");
-    assert.equal(result.text, source);
+    assert.equal(result.fallback, false);
+    assert.equal(result.text, draft);
   }
 });
 

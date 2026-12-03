@@ -71,7 +71,7 @@ function learned(parsed) {
  * @param {string} raw - the model's reply.
  * @returns {{ok: boolean, text: string, reason: string|null, mode: "json"|"regex"|"plain"|"none", failure?: string}}
  */
-export function parsePolishOutput(raw, { source, allowParagraphs = false } = {}) {
+export function parsePolishOutput(raw, { source, allowParagraphs = false, acceptDraft = false } = {}) {
   const original = String(raw ?? "").trim();
   const stripped = stripFence(original);
   if (stripped.length === 0) return { ok: false, text: "", reason: null, mode: "none", failure: "empty" };
@@ -82,7 +82,7 @@ export function parsePolishOutput(raw, { source, allowParagraphs = false } = {})
     if (parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)) {
       const status = typeof parsed.status === "string" ? parsed.status : undefined;
       const reason = typeof parsed.reason === "string" ? parsed.reason : null;
-      if (status !== undefined && !["ok", "uncertain", "success"].includes(status)) {
+      if (!acceptDraft && status !== undefined && !["ok", "uncertain", "success"].includes(status)) {
         // The status is the model's own text and may repeat what was dictated: it never
         // goes into the failure code, which reaches the logs, /health and history.
         return { ok: false, text: "", reason, mode: "json", failure: "unexpected-status" };

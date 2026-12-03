@@ -176,7 +176,7 @@ AppSettings LoadSettings(string path) => AppSettings.Load(path, TestHistoryProte
 
     var dir = Path.Combine(Path.GetTempPath(), "typeleast-tests-" + Guid.NewGuid().ToString("N"));
     var file = Path.Combine(dir, "app-settings.json");
-    Eq("independent review defaults off", ServiceReviewSetting.Read(dir), false);
+    Eq("independent review defaults on", ServiceReviewSetting.Read(dir), true);
     Directory.CreateDirectory(dir);
     var serviceConfig = Path.Combine(dir, "config.json");
     File.WriteAllText(serviceConfig, """{"timeoutMs":90000}""");

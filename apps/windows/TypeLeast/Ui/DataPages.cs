@@ -86,8 +86,8 @@ internal sealed class HistoryPage : IPage
                 var actions = Theme.Row(8, Theme.Secondary(L10n.T("复制结果"), () => Paster.SetText(entry.Text)),
                     Theme.Secondary(L10n.T("复制原话"), () => Paster.SetText(entry.Raw.Length > 0 ? entry.Raw : entry.Text)),
                     Theme.Secondary(L10n.T("删除"), () => host.DeleteHistory(entry.Id)));
-                var retry = Theme.Secondary(L10n.T("用录音重试"), () => _ = host.RetryHistory(entry));
-                retry.ToolTip = L10n.T("需要 24 小时内的录音。Beta 记录不能重试。结果复制到剪贴板。");
+                var retry = Theme.Secondary(L10n.T(entry.PendingCleanup ? "重试整理" : "用录音重试"), () => _ = host.RetryHistory(entry));
+                retry.ToolTip = entry.PendingCleanup ? L10n.T("重试整理") : L10n.T("需要 24 小时内的录音。Beta 记录不能重试。结果复制到剪贴板。");
                 var play = Theme.Secondary(L10n.T("播放录音"), () => ToggleAudio(entry));
                 audioButtons.Add((entry, retry, play));
                 actions.Children.Add(play);
@@ -104,7 +104,7 @@ internal sealed class HistoryPage : IPage
                     var mode=CleanupModes.Stored(stored);
                     Badge(CleanupModes.Title(mode),mode=="concise"?Theme.Accent:mode=="promptbeta"?Theme.Style:Theme.Success);
                 }
-                if(entry.Fallback)Badge(L10n.T("已用原文"),Theme.Warning);
+                if(entry.Fallback)Badge(L10n.T(entry.PendingCleanup ? "整理未完成，未输入。" : "已用原文"),Theme.Warning);
                 var details = Theme.Stack(10, Theme.Text(meta, 12, Theme.Grey), SelectableEntry(entry.Text), badges);
                 if (entry.Corrections is { Count: > 0 } corrections)
                 {

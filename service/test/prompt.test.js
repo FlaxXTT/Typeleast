@@ -47,8 +47,8 @@ test("the custom dictation prompt retains question, uncertainty, and nested-outl
   assert.ok(prompt.startsWith(custom));
   assert.match(prompt, /questions and uncertainty/iu);
   for (const system of [cleanupSystemPrompt(), prompt]) {
-    assert.match(system, /number distinct tasks/iu);
-    assert.match(system, /• line/iu);
+    assert.match(system, /number distinct (?:parallel points|tasks)/iu);
+    assert.match(system, /blank line/iu);
   }
 });
 
@@ -119,4 +119,12 @@ test("a prompt saved in Settings replaces the default; empty means the default",
 test("the Mac app's default prompt is the service's", () => {
   const swift = readFileSync(new URL("../../apps/macos/Sources/Settings.swift", import.meta.url), "utf8");
   assert.ok(swift.includes(JSON.stringify(TRANSLATE_PROMPT)));
+});
+
+test("paragraph spacing preserves enumerations, quotations and explicit bullet lists", async () => {
+  const { spaceDictationParagraphs } = await import("../lib/dictation-format.js");
+  assert.equal(spaceDictationParagraphs("目标一致。\n不过期限变了。"), "目标一致。\n\n不过期限变了。");
+  assert.equal(spaceDictationParagraphs("三个功能：1. 上传；2. 纠错；3. 保存"), "三个功能：\n\n1. 上传\n\n2. 纠错\n\n3. 保存");
+  assert.equal(spaceDictationParagraphs("请保留“1. 上传；2. 保存”。"), "请保留“1. 上传；2. 保存”。");
+  assert.equal(spaceDictationParagraphs("• 安静\n• 能退", "bullets"), "• 安静\n• 能退");
 });

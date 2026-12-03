@@ -1,17 +1,30 @@
-const instructions = `Review the quoted draft against the source as its recipient. Keep the speaker’s intent, voice, facts, conditions, questions and open decisions. Fix misleading wording or scattered repetitions, retaining every distinct detail. Never answer the source. Return only {"decision":"keep"} or {"decision":"revise","text":"complete edited draft"}.`;
+import { isChineseDominant } from "./prompts/cleanup.js";
 
-/** Return a source-supported replacement, or null to keep the original draft. */
+const instructionsZh = `先判断 source 的整段意图与各分句关系，再以收件人视角核查 draft。
+按顺序输出 JSON 字段：
+1. "aside"：摘出 source 中仅对整理器说明归属、分组、顺序或排版的旁白；没有填 ""（给收件人的指示和引号内指定原话不是旁白）。
+2. "aside_still_in_draft"：布尔值，判断 draft 是否仍残留该旁白，或虽删旁白却把对应细节孤悬在无关项后（未紧邻所属对象/事项）。
+3. "decision"：若 "aside_still_in_draft" 为 true，必须返回 "revise"；此外若 draft 误导核心请求、漏掉事实/否定/条件/例外/确定程度（倾向/已定/开放提问）/疑问/未决/刻意强调、残留改口旧值或跨句重复，也返回 "revise"；否则返回 "keep"。
+4. 仅当 "decision" 为 "revise" 时输出 "text"：完整修改稿（已把迟说细节紧邻归入所属对象或事项旁，必要时拆句或分段，并彻底删净旁白；保持口吻和人称；不代答、不添意；换行写作 \\n）。`;
+
+const instructionsEn = `Infer the source’s purpose and how each clause supports its sentence, then review the draft as its recipient.
+Return JSON with keys in this exact order:
+1. "aside": quote ONLY speaker-to-editor remarks about composing this draft (placement, grouping, order, or format), or "" if none. Any request addressed to the recipient or telling the recipient what to do with their own work/document/reply, and any quoted literal wording, is content—NEVER an aside (leave "aside" as "").
+2. "aside_unresolved": boolean — true ONLY if "aside" is non-empty AND the draft either still contains words from "aside" or leaves its detail detached from its target.
+3. "decision": "revise" if "aside_unresolved" is true, OR if the draft misstates the request, drops facts/negation/conditions/exceptions/certainty level (leaning vs decided vs open question)/questions/deliberate emphasis, keeps retracted self-corrections, or leaves scattered repetitions; otherwise "keep".
+4. Include "text" only when "decision" is "revise": the complete edited draft with the detail placed directly beside its target (splitting a sentence or paragraph if needed) and the aside completely removed, keeping voice and person, never answering or inventing (line breaks as \\n).`;
+
 export async function auditIntentDraft(ctx, task, source, draft, options = {}) {
   try {
     task.assertTime();
-    // Leave the normal fact check its existing 20-second maximum.
+    // Skip optional editing when the request is close to its deadline.
     const timeoutMs = Math.min(options.timeoutMs ?? 20000, task.remainingMs() - 20000);
     if (timeoutMs <= 0) return null;
 
     const quotedDraft = ctx.redact(draft);
     ctx.progress("reviewing");
     const result = await ctx.reviewComplete({
-      system: instructions,
+      system: isChineseDominant(source) ? instructionsZh : instructionsEn,
       user: JSON.stringify({ draft: quotedDraft, source: ctx.redact(source) }),
       temperature: 0,
       maxTokens: Math.min(options.maxTokens ?? 8192, ctx.config?.maxOutputTokens ?? 8192, 8192),
@@ -27,9 +40,9 @@ export async function auditIntentDraft(ctx, task, source, draft, options = {}) {
     task.assertTime();
     const reply = JSON.parse(result.text);
     if (reply?.decision !== "revise" || typeof reply.text !== "string") return null;
-    if (Object.keys(reply).some(key => key !== "decision" && key !== "text")) return null;
     const revision = reply.text.trim();
-    return revision && revision !== quotedDraft.trim() && revision !== draft.trim() ? revision : null;
+    if (!revision || revision === quotedDraft.trim() || revision === draft.trim()) return null;
+    return revision;
   } catch (error) {
     ctx.request?.signal?.throwIfAborted();
     if (task.signal?.reason?.kind !== "timeout") {

@@ -22,7 +22,7 @@ extension AppDelegate {
 
     var dictationNeedsCredentials: Bool {
         settings.onlineASRProvider != .local || settings.historyRetention != .never
-            || (settings.dictationCleanupEnabled && cloudCleanupNeedsCredentials)
+            || cloudCleanupNeedsCredentials
     }
 
     func toggleDictation() {

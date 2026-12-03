@@ -13,8 +13,8 @@ const service = new VoicePolishService({
     const system = messages.find(message => message.role === 'system')?.content ?? '';
     const user = JSON.parse(messages.find(message => message.role === 'user')?.content ?? '{}');
     requests.push({ body: init.body, system, user, authorization: new Headers(init.headers).get('authorization') });
-    const content = system.includes('Compare the source and candidate')
-      ? '{"ok":true,"issues":[]}'
+    const content = typeof user.draft === 'string'
+      ? '{"decision":"keep"}'
       : '{"status":"ok","text":"My API key is [redacted-key] and the password is [redacted].","reason":"redacted"}';
     return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content }, finish_reason: 'stop' }] }) };
   },
@@ -24,7 +24,7 @@ const service = new VoicePolishService({
 });
 
 const rawText = 'my api key is sk-abcdefghijklmnopqrstuvwxyz and the password is hunter2';
-const route = { baseURL: 'https://api.example.com/v1', model: 'probe-model', apiKey: 'sk-route-key-not-content' };
+const route = { baseURL: 'https://api.deepseek.com', model: 'deepseek-flash', apiKey: 'sk-route-key-not-content' };
 await service.polish({
   rawText,
   strength: 'prompt',
@@ -33,10 +33,10 @@ await service.polish({
 });
 
 const cleanup = requests.find(request => typeof request.user?.raw_asr_transcript === 'string');
-const review = requests.find(request => request.system.includes('Compare the source and candidate'));
+const review = requests.find(request => typeof request.user?.draft === 'string');
 const checks = [
   ['the general cleanup request was sent', Boolean(cleanup)],
-  ['the fact review request was sent', Boolean(review)],
+  ['the intent review request was sent', Boolean(review)],
   ['all outbound requests exclude the dictated API key and password',
     requests.every(({ body }) => !body.includes('sk-abcdefghijklmnopqrstuvwxyz') && !body.includes('hunter2'))],
   ['cleanup and review receive the redacted API key and password',

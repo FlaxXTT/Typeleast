@@ -574,7 +574,7 @@ internal sealed class AppHost : IDictationHost
         catch (System.IO.IOException) { return false; }
     }
 
-    public bool CanRetry(HistoryEntry entry) => entry.Request is { Strength: not "promptbeta" } && AudioAvailable(entry);
+    public bool CanRetry(HistoryEntry entry) => !vault.Locked && entry.Request is { Strength: not "promptbeta" } && (entry.PendingCleanup || AudioAvailable(entry));
 
     public bool StartMicrophoneTest() => onboarding?.PracticeBusy != true && dictation.StartMicrophoneTest();
     public void EndMicrophoneTest() => dictation.EndMicrophoneTest();

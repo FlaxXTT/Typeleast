@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-11-18T17:19:15Z",
-  "updated_at": "2026-12-03T05:02:24Z",
+  "updated_at": "2026-12-03T17:17:24Z",
   "files": {
     ".gitattributes": {
       "role": "index",
@@ -89,9 +89,9 @@
     },
     "aoci.code.txt": {
       "role": "index",
-      "sha256": "7c22de1fd4b191b8f4b3e280121c0ae2b172f1f092a2db895d9011819689d527",
-      "size": 135391,
-      "normalized_sha256": "7c22de1fd4b191b8f4b3e280121c0ae2b172f1f092a2db895d9011819689d527"
+      "sha256": "ea0b7c4eff0c04c006aa1267caab5b08fd5aff153f996897e520b5792a3e30f3",
+      "size": 135200,
+      "normalized_sha256": "ea0b7c4eff0c04c006aa1267caab5b08fd5aff153f996897e520b5792a3e30f3"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -260,9 +260,9 @@
     },
     "apps/macos/Sources/AppDelegate+Dictation.swift": {
       "role": "index",
-      "sha256": "c3a2c5acec65e25bd2c106953348de60f8495c9fa5990f0076efbe18dafb9fde",
-      "size": 2606,
-      "normalized_sha256": "c3a2c5acec65e25bd2c106953348de60f8495c9fa5990f0076efbe18dafb9fde"
+      "sha256": "207a952ff0c7f1d2bbe8fc21e681464bc5c45a5cc7182a6eb4e3bbab57776580",
+      "size": 2568,
+      "normalized_sha256": "207a952ff0c7f1d2bbe8fc21e681464bc5c45a5cc7182a6eb4e3bbab57776580"
     },
     "apps/macos/Sources/AppDelegate+SpeechModels.swift": {
       "role": "index",
@@ -344,15 +344,15 @@
     },
     "apps/macos/Sources/DictationController.swift": {
       "role": "index",
-      "sha256": "5c79d5ab1580761a903b65952a9e2726ef153a620a84644a50f9d80726ec3c84",
-      "size": 85649,
-      "normalized_sha256": "5c79d5ab1580761a903b65952a9e2726ef153a620a84644a50f9d80726ec3c84"
+      "sha256": "bcd185c3edb6eff14867c4e3b2b3be7de413ebb5d3ee0d9c70485f59f5a98874",
+      "size": 85542,
+      "normalized_sha256": "bcd185c3edb6eff14867c4e3b2b3be7de413ebb5d3ee0d9c70485f59f5a98874"
     },
     "apps/macos/Sources/DictationSpelling.swift": {
       "role": "index",
-      "sha256": "f9ac6896260aefdf8377b35c319d99b04401aa65fa14e505e2b608562e3fd54e",
-      "size": 8648,
-      "normalized_sha256": "f9ac6896260aefdf8377b35c319d99b04401aa65fa14e505e2b608562e3fd54e"
+      "sha256": "b446086920b659dd130f90e943a96b59a43b18f7402c0040e484f73de396cd53",
+      "size": 8645,
+      "normalized_sha256": "b446086920b659dd130f90e943a96b59a43b18f7402c0040e484f73de396cd53"
     },
     "apps/macos/Sources/DoubaoMeetingASR.swift": {
       "role": "index",
@@ -392,9 +392,9 @@
     },
     "apps/macos/Sources/History.swift": {
       "role": "index",
-      "sha256": "d4d618c75479fa38d88d59cdae71e6287b513ae086c48c6ba69fbb9f38b1f5d5",
-      "size": 25169,
-      "normalized_sha256": "d4d618c75479fa38d88d59cdae71e6287b513ae086c48c6ba69fbb9f38b1f5d5"
+      "sha256": "b99f0e407f1041d5f74f0c897c94051083691b87d34776b0690b6d30fd49b6df",
+      "size": 25357,
+      "normalized_sha256": "b99f0e407f1041d5f74f0c897c94051083691b87d34776b0690b6d30fd49b6df"
     },
     "apps/macos/Sources/HistoryDatabase.swift": {
       "role": "index",
@@ -428,9 +428,9 @@
     },
     "apps/macos/Sources/HubPages.swift": {
       "role": "index",
-      "sha256": "6a0a8915780f68576350a8794999816d9aa3f93f2423b8ce42e9ef01d307b860",
-      "size": 43476,
-      "normalized_sha256": "6a0a8915780f68576350a8794999816d9aa3f93f2423b8ce42e9ef01d307b860"
+      "sha256": "9f927cc2d2d73ffa83b0eef9b2e11c110265b12c9c44aaa6e729c3c7c229d4e5",
+      "size": 43612,
+      "normalized_sha256": "9f927cc2d2d73ffa83b0eef9b2e11c110265b12c9c44aaa6e729c3c7c229d4e5"
     },
     "apps/macos/Sources/HubScrollView.swift": {
       "role": "index",
@@ -440,9 +440,9 @@
     },
     "apps/macos/Sources/HubSettings.swift": {
       "role": "index",
-      "sha256": "54dad480b376dd670f9b41e2634c9e2c355889ae813756144ad6fba6a57e1de1",
-      "size": 60115,
-      "normalized_sha256": "54dad480b376dd670f9b41e2634c9e2c355889ae813756144ad6fba6a57e1de1"
+      "sha256": "8b2a6142e28de9ffbf0b4e19e09302e175385733f499771712c6830e3b721cf0",
+      "size": 59965,
+      "normalized_sha256": "8b2a6142e28de9ffbf0b4e19e09302e175385733f499771712c6830e3b721cf0"
     },
     "apps/macos/Sources/HubThemeReveal.swift": {
       "role": "index",
@@ -476,9 +476,9 @@
     },
     "apps/macos/Sources/L10n.swift": {
       "role": "index",
-      "sha256": "e3f20fd1f42056050d0c0aa188d3d2f344bd2743c74c34c1b6cbf5c5bbf54168",
-      "size": 79247,
-      "normalized_sha256": "e3f20fd1f42056050d0c0aa188d3d2f344bd2743c74c34c1b6cbf5c5bbf54168"
+      "sha256": "84c6a2c521725dc96c2580ae969a6d663fb8fdd6ab74f2f3fb891056e37ca612",
+      "size": 79334,
+      "normalized_sha256": "84c6a2c521725dc96c2580ae969a6d663fb8fdd6ab74f2f3fb891056e37ca612"
     },
     "apps/macos/Sources/LLMSettings.swift": {
       "role": "index",
@@ -656,9 +656,9 @@
     },
     "apps/macos/Sources/Settings.swift": {
       "role": "index",
-      "sha256": "2749043dd906646de84f39e75ed664d90fc65c7736e92fddc9ee30e93d58b698",
-      "size": 30904,
-      "normalized_sha256": "2749043dd906646de84f39e75ed664d90fc65c7736e92fddc9ee30e93d58b698"
+      "sha256": "bf9b9ca0cfa152ca237607f2b49edf4d9ffffb67b4ad3d85a3d3453a5330feea",
+      "size": 30703,
+      "normalized_sha256": "bf9b9ca0cfa152ca237607f2b49edf4d9ffffb67b4ad3d85a3d3453a5330feea"
     },
     "apps/macos/Sources/SettingsWindow.swift": {
       "role": "index",
@@ -806,9 +806,9 @@
     },
     "apps/macos/Tests/MeetingTests.swift": {
       "role": "index",
-      "sha256": "7aa242ded5275072a880aa065e760118eb483e050766553f158e4294c2177063",
-      "size": 22782,
-      "normalized_sha256": "7aa242ded5275072a880aa065e760118eb483e050766553f158e4294c2177063"
+      "sha256": "9d3a7633746176f29e01b355ba3b25ffc373949b7cca22da541c9ec637a1a091",
+      "size": 22551,
+      "normalized_sha256": "9d3a7633746176f29e01b355ba3b25ffc373949b7cca22da541c9ec637a1a091"
     },
     "apps/macos/Tests/PerformanceRegressionTests.swift": {
       "role": "index",
@@ -836,9 +836,9 @@
     },
     "apps/macos/Tests/main.swift": {
       "role": "index",
-      "sha256": "e7e65c254a32264bd8b28028fe25004e825e2cb48c98e068fb87d5532ed98336",
-      "size": 228993,
-      "normalized_sha256": "e7e65c254a32264bd8b28028fe25004e825e2cb48c98e068fb87d5532ed98336"
+      "sha256": "cf0d9beb2d83e0a34e8d663aa3a257ff88e24c7a1ad000aafb26a71af129237f",
+      "size": 229194,
+      "normalized_sha256": "cf0d9beb2d83e0a34e8d663aa3a257ff88e24c7a1ad000aafb26a71af129237f"
     },
     "apps/macos/Tests/package-names.sh": {
       "role": "index",
@@ -1088,9 +1088,9 @@
     },
     "apps/windows/TypeLeast.Core.Tests/Program.cs": {
       "role": "index",
-      "sha256": "0fb20df2751b7bf5d5701a70a0cb42720323e46b0fd467a0eb09d0579f3cfb34",
-      "size": 78924,
-      "normalized_sha256": "0fb20df2751b7bf5d5701a70a0cb42720323e46b0fd467a0eb09d0579f3cfb34"
+      "sha256": "a90ba593741d4d1534de705fd4fbcf2b35a882336df4050b80bbd3cfcd5e2d9d",
+      "size": 78922,
+      "normalized_sha256": "a90ba593741d4d1534de705fd4fbcf2b35a882336df4050b80bbd3cfcd5e2d9d"
     },
     "apps/windows/TypeLeast.Core.Tests/TypeLeast.Core.Tests.csproj": {
       "role": "index",
@@ -1214,9 +1214,9 @@
     },
     "apps/windows/TypeLeast.Core/L10n.cs": {
       "role": "index",
-      "sha256": "cdca43bb89aecde81bd98994f40a04b3e37522fda94fb1642b92ec1d4de8b569",
-      "size": 43469,
-      "normalized_sha256": "cdca43bb89aecde81bd98994f40a04b3e37522fda94fb1642b92ec1d4de8b569"
+      "sha256": "a05e122979ca1c0a4b5828a02f250abbd30b582b69e111e1146d01e857af8378",
+      "size": 43603,
+      "normalized_sha256": "a05e122979ca1c0a4b5828a02f250abbd30b582b69e111e1146d01e857af8378"
     },
     "apps/windows/TypeLeast.Core/LlmPresets.cs": {
       "role": "index",
@@ -1226,9 +1226,9 @@
     },
     "apps/windows/TypeLeast.Core/LocalHistory.cs": {
       "role": "index",
-      "sha256": "fadb93e0ba788f19dd962ce5c5deece8a174f91a39411e770af348591fbbfbbe",
-      "size": 12319,
-      "normalized_sha256": "fadb93e0ba788f19dd962ce5c5deece8a174f91a39411e770af348591fbbfbbe"
+      "sha256": "e60c59e00a3c6fb9141e677a03f7685a9eab97dc7aaa0df60287f7239d35a2ce",
+      "size": 12485,
+      "normalized_sha256": "e60c59e00a3c6fb9141e677a03f7685a9eab97dc7aaa0df60287f7239d35a2ce"
     },
     "apps/windows/TypeLeast.Core/Messages.cs": {
       "role": "index",
@@ -1304,9 +1304,9 @@
     },
     "apps/windows/TypeLeast.Core/ServiceReviewSetting.cs": {
       "role": "index",
-      "sha256": "5b04bf661ae37fad70a3ecd5e5c76afcbf32292b9ff1891d3fe62d2d7ea36523",
-      "size": 1404,
-      "normalized_sha256": "5b04bf661ae37fad70a3ecd5e5c76afcbf32292b9ff1891d3fe62d2d7ea36523"
+      "sha256": "cd7b20c7ef6f2a4a6e53780f8a8b3e981f98dbb7d23f73a5fac3eeb5c8574dc9",
+      "size": 1403,
+      "normalized_sha256": "cd7b20c7ef6f2a4a6e53780f8a8b3e981f98dbb7d23f73a5fac3eeb5c8574dc9"
     },
     "apps/windows/TypeLeast.Core/TapDetector.cs": {
       "role": "index",
@@ -1358,9 +1358,9 @@
     },
     "apps/windows/TypeLeast/AppHost.cs": {
       "role": "index",
-      "sha256": "07ebff0d319023b2773b93ab5466a791514dcff15a94cfe7ff3544db3ca1db36",
-      "size": 30022,
-      "normalized_sha256": "07ebff0d319023b2773b93ab5466a791514dcff15a94cfe7ff3544db3ca1db36"
+      "sha256": "0ac65a34cfb947a996392915fd1534056853cc8c5c6ae74770577fd4533a26c7",
+      "size": 30065,
+      "normalized_sha256": "0ac65a34cfb947a996392915fd1534056853cc8c5c6ae74770577fd4533a26c7"
     },
     "apps/windows/TypeLeast/AssemblyInfo.cs": {
       "role": "index",
@@ -1393,9 +1393,9 @@
     },
     "apps/windows/TypeLeast/DictationController.cs": {
       "role": "index",
-      "sha256": "2185b7087210b11f76c109d85c94759b4245fa52ecc5b7ea0416eca354738f11",
-      "size": 33767,
-      "normalized_sha256": "2185b7087210b11f76c109d85c94759b4245fa52ecc5b7ea0416eca354738f11"
+      "sha256": "e359469a8327e1518953fca779ff15ca2ec54bf225ccccb4741d0a9c6b6ee7bc",
+      "size": 35138,
+      "normalized_sha256": "e359469a8327e1518953fca779ff15ca2ec54bf225ccccb4741d0a9c6b6ee7bc"
     },
     "apps/windows/TypeLeast/FieldContextReader.cs": {
       "role": "index",
@@ -1593,9 +1593,9 @@
     },
     "apps/windows/TypeLeast/Ui/DataPages.cs": {
       "role": "index",
-      "sha256": "3b7da1abcf438659827bece0c425bca1ed72354132a7e63b2dad91f0c511e54b",
-      "size": 9772,
-      "normalized_sha256": "3b7da1abcf438659827bece0c425bca1ed72354132a7e63b2dad91f0c511e54b"
+      "sha256": "d5864097fa726c0fb2c0df66f4515c54f8851851b915f3ecaf97222985a8c4f4",
+      "size": 9918,
+      "normalized_sha256": "d5864097fa726c0fb2c0df66f4515c54f8851851b915f3ecaf97222985a8c4f4"
     },
     "apps/windows/TypeLeast/Ui/Guide.cs": {
       "role": "index",
@@ -2133,9 +2133,9 @@
     },
     "service/README.md": {
       "role": "index",
-      "sha256": "5fb74ffdd1b873ff495f520f50f87b5d7ea52345d3b8c6b7ee087a51f775aeae",
-      "size": 5490,
-      "normalized_sha256": "5fb74ffdd1b873ff495f520f50f87b5d7ea52345d3b8c6b7ee087a51f775aeae"
+      "sha256": "e622d360036c2651cb50838a7b9adf97654001d6448b87ceaec32633f01a6060",
+      "size": 5671,
+      "normalized_sha256": "e622d360036c2651cb50838a7b9adf97654001d6448b87ceaec32633f01a6060"
     },
     "service/bin/typeleast-agent-library.mjs": {
       "role": "index",
@@ -2193,9 +2193,9 @@
     },
     "service/lib/config.js": {
       "role": "index",
-      "sha256": "03a1b6d6003acb37abf99c36cea79d854742ee35ec61ff5009134224e8495b02",
-      "size": 7374,
-      "normalized_sha256": "03a1b6d6003acb37abf99c36cea79d854742ee35ec61ff5009134224e8495b02"
+      "sha256": "7f755e6494a2b850957aeabb0dbfa1cdf5bfcf3e8a858c0bd514ef3b5d2e1646",
+      "size": 7467,
+      "normalized_sha256": "7f755e6494a2b850957aeabb0dbfa1cdf5bfcf3e8a858c0bd514ef3b5d2e1646"
     },
     "service/lib/context.js": {
       "role": "index",
@@ -2205,9 +2205,9 @@
     },
     "service/lib/dictation-format.js": {
       "role": "index",
-      "sha256": "8c247820aaf102300c2565a5512acdc4abbb9071ce763e9fbfdcd3d307744dec",
-      "size": 16468,
-      "normalized_sha256": "8c247820aaf102300c2565a5512acdc4abbb9071ce763e9fbfdcd3d307744dec"
+      "sha256": "a40e0bc6286773e46d9f0be786bc47ba4b9280c16d6cd3d2f778654119e876f7",
+      "size": 17171,
+      "normalized_sha256": "a40e0bc6286773e46d9f0be786bc47ba4b9280c16d6cd3d2f778654119e876f7"
     },
     "service/lib/dictation-task.js": {
       "role": "index",
@@ -2223,9 +2223,9 @@
     },
     "service/lib/fact-review.js": {
       "role": "index",
-      "sha256": "9486679b50523900fe9644480973ec670877bf66d021aa7cc13f9e033fa8c41c",
-      "size": 7144,
-      "normalized_sha256": "9486679b50523900fe9644480973ec670877bf66d021aa7cc13f9e033fa8c41c"
+      "sha256": "adb642e5ccc499b9608f5e4ba4cdf44f52e6723fb6322b595e5680e3a841ed9e",
+      "size": 3307,
+      "normalized_sha256": "adb642e5ccc499b9608f5e4ba4cdf44f52e6723fb6322b595e5680e3a841ed9e"
     },
     "service/lib/github-library.js": {
       "role": "index",
@@ -2241,9 +2241,9 @@
     },
     "service/lib/intent-audit.js": {
       "role": "index",
-      "sha256": "26d4c17cd3bc7e11f1bcfdb4980020e18ce20e41a23fba45096e24e1626c16cc",
-      "size": 1951,
-      "normalized_sha256": "26d4c17cd3bc7e11f1bcfdb4980020e18ce20e41a23fba45096e24e1626c16cc"
+      "sha256": "a47bb8f01fd607129bf43a07e1b3186257be00ea08cefe2d43f0871233c3aec4",
+      "size": 2057,
+      "normalized_sha256": "a47bb8f01fd607129bf43a07e1b3186257be00ea08cefe2d43f0871233c3aec4"
     },
     "service/lib/llm.js": {
       "role": "index",
@@ -2313,9 +2313,9 @@
     },
     "service/lib/parse-output.js": {
       "role": "index",
-      "sha256": "fa4e1969d633b2b5bf848897eeeab60fddefeb886cf86c35b84ebd66b623dcaa",
-      "size": 6475,
-      "normalized_sha256": "fa4e1969d633b2b5bf848897eeeab60fddefeb886cf86c35b84ebd66b623dcaa"
+      "sha256": "0662c63738a65fea8e976d50edda3a492dfe7599e51c4265a357dcab9cc922dc",
+      "size": 6512,
+      "normalized_sha256": "0662c63738a65fea8e976d50edda3a492dfe7599e51c4265a357dcab9cc922dc"
     },
     "service/lib/paths.js": {
       "role": "index",
@@ -2325,9 +2325,9 @@
     },
     "service/lib/prompt.js": {
       "role": "index",
-      "sha256": "7b966af3fcdca20cd263afbc46bce2307dd2ea81eb483c36c32bede69616b056",
-      "size": 3162,
-      "normalized_sha256": "7b966af3fcdca20cd263afbc46bce2307dd2ea81eb483c36c32bede69616b056"
+      "sha256": "a2cc93531c578146fced2f36986816a5cce05f4e89712e41324e706be83ed6c4",
+      "size": 3215,
+      "normalized_sha256": "a2cc93531c578146fced2f36986816a5cce05f4e89712e41324e706be83ed6c4"
     },
     "service/lib/prompts-chat.js": {
       "role": "index",
@@ -2355,27 +2355,27 @@
     },
     "service/lib/prompts/cleanup-zh.md": {
       "role": "index",
-      "sha256": "7f269ee6c6982adcbe85b8e9077ba229c18afb0898341de5c32896a44ff68b7e",
-      "size": 283,
-      "normalized_sha256": "7f269ee6c6982adcbe85b8e9077ba229c18afb0898341de5c32896a44ff68b7e"
+      "sha256": "a2ed01df8041465ba18121ad8c939d0df239d56f9052d7881627d35910df4d8e",
+      "size": 616,
+      "normalized_sha256": "a2ed01df8041465ba18121ad8c939d0df239d56f9052d7881627d35910df4d8e"
     },
     "service/lib/prompts/cleanup.js": {
       "role": "index",
-      "sha256": "d679bc202c8619f773d4dde1bc2b5e7f43737c4fcc2096445fb5b66014f4c170",
-      "size": 3557,
-      "normalized_sha256": "d679bc202c8619f773d4dde1bc2b5e7f43737c4fcc2096445fb5b66014f4c170"
+      "sha256": "7e748f10db6b5c7bbef3a8495698083290c8929357938c59599df56354a7021c",
+      "size": 3324,
+      "normalized_sha256": "7e748f10db6b5c7bbef3a8495698083290c8929357938c59599df56354a7021c"
     },
     "service/lib/prompts/cleanup.md": {
       "role": "index",
-      "sha256": "af00e444ce6fae659990cfb00baba1e087d1b5dcd1b37234ae3e4e2b2d640fe8",
-      "size": 770,
-      "normalized_sha256": "af00e444ce6fae659990cfb00baba1e087d1b5dcd1b37234ae3e4e2b2d640fe8"
+      "sha256": "9bb05d8497e0d5f66eb61ab0c4dd609594fd77c1be054ca5494082dfee9e903e",
+      "size": 1128,
+      "normalized_sha256": "9bb05d8497e0d5f66eb61ab0c4dd609594fd77c1be054ca5494082dfee9e903e"
     },
     "service/lib/prompts/default-revisions.json": {
       "role": "index",
-      "sha256": "a3606f4bdfc647bc9f641b96c8dc110352d5cf6815028caa1255b6ed96a1ef1c",
-      "size": 3043,
-      "normalized_sha256": "a3606f4bdfc647bc9f641b96c8dc110352d5cf6815028caa1255b6ed96a1ef1c"
+      "sha256": "5cdf1ce042ed58cf69f53e59632d16f2ade1bc5464ba58b354dbd509fee88b72",
+      "size": 3331,
+      "normalized_sha256": "5cdf1ce042ed58cf69f53e59632d16f2ade1bc5464ba58b354dbd509fee88b72"
     },
     "service/lib/prompts/minimal-cleanup.md": {
       "role": "index",
@@ -2457,9 +2457,9 @@
     },
     "service/lib/service.js": {
       "role": "index",
-      "sha256": "cd059a5f2e8c2299dee145663121aed961aa2e8ce0723a9832799480c36296e0",
-      "size": 24412,
-      "normalized_sha256": "cd059a5f2e8c2299dee145663121aed961aa2e8ce0723a9832799480c36296e0"
+      "sha256": "3cd9fb1061d36367bbf78508e75513a66ac03c3255594da91b0ced981475d928",
+      "size": 24002,
+      "normalized_sha256": "3cd9fb1061d36367bbf78508e75513a66ac03c3255594da91b0ced981475d928"
     },
     "service/lib/skill-archive.js": {
       "role": "index",
@@ -2499,15 +2499,15 @@
     },
     "service/lib/spelling.js": {
       "role": "index",
-      "sha256": "6b2089d1b085c1a0633504f9fa38822f9ffaf36604d53d52df2ea34db84da399",
-      "size": 4492,
-      "normalized_sha256": "6b2089d1b085c1a0633504f9fa38822f9ffaf36604d53d52df2ea34db84da399"
+      "sha256": "13debaf8693f41671f7ab710123b3d90833a696644dd7bbdaf8d10716802efd5",
+      "size": 2330,
+      "normalized_sha256": "13debaf8693f41671f7ab710123b3d90833a696644dd7bbdaf8d10716802efd5"
     },
     "service/lib/spoken-symbols.js": {
       "role": "index",
-      "sha256": "f50ab9ee1ec8d35358172ae09d0befe2f1545567cdd8aaf3547f13c5432651f3",
-      "size": 4919,
-      "normalized_sha256": "f50ab9ee1ec8d35358172ae09d0befe2f1545567cdd8aaf3547f13c5432651f3"
+      "sha256": "b3ef64156ba4145e2a00faa0466f059e8ec3602ad5bcc82cb2a9b86b3f0d315c",
+      "size": 4292,
+      "normalized_sha256": "b3ef64156ba4145e2a00faa0466f059e8ec3602ad5bcc82cb2a9b86b3f0d315c"
     },
     "service/lib/tasks/assistant.js": {
       "role": "index",
@@ -2517,9 +2517,9 @@
     },
     "service/lib/tasks/dictation.js": {
       "role": "index",
-      "sha256": "43248425dec56ed6d83e31c548b8c868c01c0aa6835ac99542087e382ebf0c5b",
-      "size": 29690,
-      "normalized_sha256": "43248425dec56ed6d83e31c548b8c868c01c0aa6835ac99542087e382ebf0c5b"
+      "sha256": "647e36add42e657a8f2c19d68493a42ac888ada5f0a761860f032d2b159ee2ec",
+      "size": 10702,
+      "normalized_sha256": "647e36add42e657a8f2c19d68493a42ac888ada5f0a761860f032d2b159ee2ec"
     },
     "service/lib/tasks/meeting.js": {
       "role": "index",
@@ -2715,15 +2715,15 @@
     },
     "service/test/cleanup-intent-acceptance.test.js": {
       "role": "observe",
-      "sha256": "bc04c35327151415ad3a9d79d962d9c2cb17db720978c7ff8ff17680b7972b34",
-      "size": 17272,
-      "normalized_sha256": "bc04c35327151415ad3a9d79d962d9c2cb17db720978c7ff8ff17680b7972b34"
+      "sha256": "50a5ec37bf99753dad5ed30e09b6def2cf889b3e0c9c8bd6b754d6f16c152ee4",
+      "size": 3717,
+      "normalized_sha256": "50a5ec37bf99753dad5ed30e09b6def2cf889b3e0c9c8bd6b754d6f16c152ee4"
     },
     "service/test/cleanup-literal-repetition.test.js": {
       "role": "observe",
-      "sha256": "e07fcf3f4360f9b79ab4fe917fb18f770f980b9aa9602d91c8ae3cfd3e5f2f79",
+      "sha256": "480b03aa1c0bbe5943e77e7c78326c1445ed37d359014b0f67429a83f9ebcd80",
       "size": 4356,
-      "normalized_sha256": "e07fcf3f4360f9b79ab4fe917fb18f770f980b9aa9602d91c8ae3cfd3e5f2f79"
+      "normalized_sha256": "480b03aa1c0bbe5943e77e7c78326c1445ed37d359014b0f67429a83f9ebcd80"
     },
     "service/test/cleanup-reliability.test.js": {
       "role": "observe",
@@ -2733,9 +2733,9 @@
     },
     "service/test/config.test.js": {
       "role": "observe",
-      "sha256": "b148ed879af6373883481ec6ef33ddd8334f01ffcbe73a088919c93f368e4ccc",
-      "size": 4351,
-      "normalized_sha256": "b148ed879af6373883481ec6ef33ddd8334f01ffcbe73a088919c93f368e4ccc"
+      "sha256": "52a2543779b89ac9a9ca4cacf74bf8fee513d8d33af3381dfe1017c90bc32388",
+      "size": 4350,
+      "normalized_sha256": "52a2543779b89ac9a9ca4cacf74bf8fee513d8d33af3381dfe1017c90bc32388"
     },
     "service/test/context.test.js": {
       "role": "observe",
@@ -2751,9 +2751,9 @@
     },
     "service/test/intent-audit.test.js": {
       "role": "observe",
-      "sha256": "cf4d83b6f479fcc61fff34ad1cbc36ad0080b3e7077bb3cf9ba608574ba0025b",
-      "size": 5456,
-      "normalized_sha256": "cf4d83b6f479fcc61fff34ad1cbc36ad0080b3e7077bb3cf9ba608574ba0025b"
+      "sha256": "17e0df9f7121cec8834160b065dc7405f1c40eff6cdb1baea73574c41bef5edf",
+      "size": 6402,
+      "normalized_sha256": "17e0df9f7121cec8834160b065dc7405f1c40eff6cdb1baea73574c41bef5edf"
     },
     "service/test/llm.test.js": {
       "role": "observe",
@@ -2829,9 +2829,9 @@
     },
     "service/test/prompt.test.js": {
       "role": "observe",
-      "sha256": "08cf54b9d4644125c0d57b9bc813b1960e86ca206c9c687502f8943551ad9472",
-      "size": 7030,
-      "normalized_sha256": "08cf54b9d4644125c0d57b9bc813b1960e86ca206c9c687502f8943551ad9472"
+      "sha256": "56ece68f130bbef9215090f8ae0a814c497ff9955fe60a4bfce631581c463e01",
+      "size": 7754,
+      "normalized_sha256": "56ece68f130bbef9215090f8ae0a814c497ff9955fe60a4bfce631581c463e01"
     },
     "service/test/prompts-chat.test.js": {
       "role": "observe",
@@ -2841,9 +2841,9 @@
     },
     "service/test/quantity-review.test.js": {
       "role": "observe",
-      "sha256": "68ed9333abf3a7767c72d49fd43b528b2a5d2950a672eff20f9e418fa683c4b1",
-      "size": 11499,
-      "normalized_sha256": "68ed9333abf3a7767c72d49fd43b528b2a5d2950a672eff20f9e418fa683c4b1"
+      "sha256": "927227f7480dddf41fe1e3f992cf3785dcb5995886af87c95b799b14c1c35a32",
+      "size": 7629,
+      "normalized_sha256": "927227f7480dddf41fe1e3f992cf3785dcb5995886af87c95b799b14c1c35a32"
     },
     "service/test/runtime.test.js": {
       "role": "observe",
@@ -2859,9 +2859,9 @@
     },
     "service/test/service.test.js": {
       "role": "observe",
-      "sha256": "a6f513ffcec51fcb3c8033b4a3606260b7627728cbe0cc2b659df66e80af21e2",
-      "size": 72263,
-      "normalized_sha256": "a6f513ffcec51fcb3c8033b4a3606260b7627728cbe0cc2b659df66e80af21e2"
+      "sha256": "b3f80147bd7b39195044704cad392fc994fea59cc4409154f64904666b85d3cd",
+      "size": 68031,
+      "normalized_sha256": "b3f80147bd7b39195044704cad392fc994fea59cc4409154f64904666b85d3cd"
     },
     "service/test/speech-models-startup.test.js": {
       "role": "observe",

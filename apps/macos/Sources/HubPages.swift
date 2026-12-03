@@ -703,7 +703,7 @@ struct HistoryRow: View {
                     }
                 } else if entry.displayText.isEmpty || compact {
                     Text(entry.qualityReview != nil ? L10n.text("待确认")
-                         : entry.displayText.isEmpty ? L10n.text("（没有识别到内容）") : entry.displayText)
+                         : entry.canRetryCleanup && entry.text.isEmpty ? L10n.text("整理未完成，未输入。") : entry.displayText.isEmpty ? L10n.text("（没有识别到内容）") : entry.displayText)
                         .font(Theme.rowFont)
                         .foregroundColor(entry.qualityReview == nil ? Theme.ink : Theme.warning)
                         .lineLimit(compact ? 1 : (expanded ? nil : 4))
@@ -746,7 +746,7 @@ struct HistoryRow: View {
                     if let task = entry.task { Badge(text:L10n.text(task == "assistant" ? "提示词模式" : task == "translation" ? "翻译" : "听写"),tint:task == "assistant" ? Theme.style : Theme.accent).fixedSize() }
                     else if let mode { Badge(text: mode.label, tint: modeTint).fixedSize() }
                     if entry.fallback && entry.qualityReview == nil {
-                        let held = ["suspected-noise", "recognition-repetition", "quantity-conflict"].contains(entry.fallbackReason ?? "") && !entry.inserted
+                        let held = entry.canRetryCleanup && !entry.inserted || ["suspected-noise", "recognition-repetition", "quantity-conflict"].contains(entry.fallbackReason ?? "") && !entry.inserted
                         Badge(text: held ? L10n.text("未自动输入") : L10n.text("已用原文"), tint: Theme.warning).fixedSize()
                     }
                 }

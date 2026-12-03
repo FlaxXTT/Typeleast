@@ -8,7 +8,7 @@ import { createHash } from "node:crypto";
 import { join } from "node:path";
 
 /** Bump when what the model receives changes meaningfully. */
-export const PROMPT_VERSION = "2026-12-02.2-dictation+assistant+translate";
+export const PROMPT_VERSION = "2026-12-03.4-dictation+assistant+translate";
 
 const previousCleanupHash = "8cf928f110167c30c9ed8d2ccbcf47823ac9335a5fa487a34524825c3a76f85b";
 
@@ -63,5 +63,8 @@ export function systemPromptFor({ fieldContext, appHint, profile, cleanupOverrid
 
 /** The quoted transcript supplied to the system prompt. */
 export function buildUserMessage(input) {
-  return JSON.stringify({ raw_asr_transcript: String(input?.rawText ?? "") }, null, 2);
+  return JSON.stringify({
+    raw_asr_transcript: String(input?.rawText ?? ""),
+    requested_format: input?.requestedFormat,
+  }, null, 2);
 }

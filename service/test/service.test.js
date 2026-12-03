@@ -338,12 +338,12 @@ test("explicit spoken symbols render locally and ordinary mentions remain text",
   assert.equal(model.calls.length, 0);
 });
 
-test("cleanup preserves explicitly dictated symbols even when the model drops them", async () => {
+test("spoken symbols reach the model and its draft is delivered", async () => {
   const rawText = "井号空格 发布说明\n逻辑或\n逻辑或";
   const model = fakeModel(JSON.stringify({ text: "发布说明\n∨" }));
   const service = makeService({ model, recognizer: fakeRecognizer(rawText) });
   const result = await service.transcribeAndPolish({ audio: wavOfSilence(), llm: ROUTE });
-  assert.equal(result.text, "# 发布说明\n∨\n∨");
+  assert.equal(result.text, "发布说明\n\n∨");
   assert.equal(result.raw, rawText);
   assert.match(model.calls[0].body.messages[0].content, /clearly dictates a symbol/u);
   assert.match(model.calls[0].body.messages[1].content, /# 发布说明/u);
@@ -368,12 +368,12 @@ test("ordinary dictation strips generated Markdown from the Harness eq requireme
   assert.ok(model.calls[0].body.messages[0].content.startsWith(CLEANUP_ZH_PROMPT));
   assert.equal(result.text, [
     "扫描界面的展示与交互", "",
-    "1. 来源标识：用图标展示来源。",
-    "2. 列表形式：保留长滚动列表。",
+    "1. 来源标识：用图标展示来源。", "",
+    "2. 列表形式：保留长滚动列表。", "",
     "3. 页面调整：放大左下角元素。", "",
-    "Harness EQ 导入",
-    "• 具体修改：删除拖入 Skill、Markdown 和 MCP 配置下方的小字。",
-    "• 用 2 * 3 做计算示例。",
+    "Harness EQ 导入", "",
+    "1. 具体修改：删除拖入 Skill、Markdown 和 MCP 配置下方的小字。", "",
+    "2. 用 2 * 3 做计算示例。",
   ].join("\n"));
   const handoff = await service.polish({ rawText: rawText + "请整理后发给另一个 AI。", llm: ROUTE });
   assert.match(handoff.text, /[*][*]来源标识[*][*]/);
@@ -422,55 +422,6 @@ test("a long dictation retries invalid formatting from the source before falling
   });
 });
 
-test("a transcript repeated before its numbered rewrite is retried as one finished version", async () => {
-  const items = [
-    "现有的工单仍由当前负责人跟进，交接只涉及以后新收到的工单，先核对应答模板是否齐全。",
-    "文档中的负责人要和值班表一致，检查附件有没有重复并记录文件生成时间。",
-    "备份仍放在各自项目的指定目录里，周五由负责交接的同事核对全部内容。",
-  ];
-  const source = "先说一下交接工作的安排。" + items.join("");
-  const list = items.map((item, index) => `${index + 1}. ${item}`).join("\n");
-  const model = fakeModel(({ messages }) => {
-    const input = JSON.parse(messages[1].content);
-    return JSON.stringify({ text: input.formatting_problem ? list : source + "\n\n" + list });
-  });
-  const result = await makeService({ model }).polish({ rawText: source, llm: ROUTE });
-  assert.equal(result.text, list);
-  assert.equal(result.fallback, false);
-  assert.equal(model.calls.length, 2);
-  assert.equal(JSON.parse(model.calls[1].body.messages[1].content).formatting_problem, "transcript-repeated-before-list");
-});
-
-test("a flattened spoken outline is retried with late conditions under their own points", async () => {
-  const rawText = "有两件事。第一，发布先在测试环境做，正式上线等我确认。第二，客服准备回复。发布那部分还要先跑回滚，客服这边只说还在核查。";
-  const expected = [
-    "1. 发布",
-    "   (a) 先在测试环境验证回滚。",
-    "   (b) 正式上线等我确认。",
-    "2. 客服",
-    "   (a) 准备回复，只说还在核查。",
-  ].join("\n");
-  const model = fakeModel(({ messages }) => {
-    const payload = JSON.parse(messages[1].content);
-    if (payload.formatting_problem) return JSON.stringify({
-      text: expected.replace(/^   \(a\)/gmu, "(a)").replace(/^   \(b\)/gmu, "(b)"),
-    });
-    return JSON.stringify({ text: "发布先在测试环境做，正式上线等我确认。客服准备回复。发布先跑回滚，客服只说还在核查。" });
-  });
-  const result = await makeService({ model }).polish({
-    rawText, llm: ROUTE,
-    shortCleanup: { maxUnits: 25, fullAbove: 120, semanticRouting: true },
-  });
-  assert.equal(result.text, expected);
-  assert.equal(result.fallback, false);
-  assert.equal(model.calls.length, 2);
-  assert.deepEqual(JSON.parse(model.calls[1].body.messages[1].content), {
-    raw_asr_transcript: rawText,
-    formatting_problem: "missing-numbered-points",
-  });
-  assert.match(model.calls[1].body.messages[0].content, /Group nonadjacent remarks by subject/);
-});
-
 test("dense checklists preserve standalone and nested bullets on the first cleanup call", async () => {
   const source = "导出用PDF保留页码隐去姓名图片别压缩文件名带日期";
   const checklist = "• 导出为 PDF\n• 保留页码\n• 隐去姓名\n• 图片别压缩\n• 文件名带日期";
@@ -478,7 +429,9 @@ test("dense checklists preserve standalone and nested bullets on the first clean
   for (const [rawText, expected] of [[source, checklist], ["导出用 PDF，图片别压缩。把预览链接发给设计组。", nested]]) {
     const model = fakeModel(JSON.stringify({ text: expected.replaceAll("•", "-") }));
     const result = await makeService({ model }).polish({ rawText, llm: ROUTE });
-    assert.equal(result.text, expected);
+    assert.equal(result.text, expected === checklist
+      ? checklist.split("\n").map((line, i) => line.replace("•", (i + 1) + ".")).join("\n\n")
+      : nested.replace("\n2.", "\n\n2."));
     assert.equal(result.fallback, false);
     assert.equal(model.calls.length, 1);
   }
@@ -552,8 +505,8 @@ test("a status the model made up stays out of /health and the log", async () => 
   const service = makeService({ model: fakeModel(JSON.stringify({ status: "send the wednesday report", text: "x" })) });
   service.logger = { info: () => {}, warn: (...args) => warnings.push(args.join(" ")), debug: () => {} };
   const result = await service.polish({ rawText: RAW, strength: "prompt", llm: ROUTE });
-  assert.ok(result.fallback || result.uncertain, 'not a clean pass');
-  assert.equal(result.detail, "output-format:unexpected-status");
+  assert.equal(result.fallback, false);
+  assert.equal(result.text, "x");
   const everywhere = JSON.stringify([service.snapshot(), warnings]);
   assert.ok(!everywhere.includes("wednesday report"), everywhere);
 });
@@ -644,7 +597,7 @@ test("a successful polish records no failure detail", async () => {
   const result = await service.polish({ rawText: RAW, strength: "prompt", llm: ROUTE });
   assert.equal(result.fallback, false);
   assert.equal(result.detail ?? null, null);
-  assert.equal(service.snapshot().stats.modelCalls, 2);
+  assert.equal(service.snapshot().stats.modelCalls, 1);
   assert.equal(service.snapshot().stats.modelFallbacks, 0);
   assert.deepEqual(service.snapshot().recentFailures, []);
 });
@@ -731,14 +684,15 @@ test("the primary model receives full reasoning and prompt context across former
   const passage = "开会之前请整理好昨天大家交来的会议记录并把它们放进指定文件夹以备查阅";
   for (const units of [24, 25, 26, 99, 100, 101, 120, 121]) {
     const rawText = passage.repeat(Math.ceil(units / passage.length)).slice(0, units) + "。";
-    const model = fakeModel(JSON.stringify({ text: rawText }));
+    const model = fakeModel(body => JSON.stringify(JSON.parse(body.messages[1].content).draft ? { decision: "keep" } : { text: rawText }));
     const result = await makeService({ model, config: { maxOutputTokens: 2048 } }).polish({
       rawText, llm, shortCleanup, appHint: "com.example.editor", profile: "test profile",
       fieldContext: { before: "cursor evidence" },
     });
     assert.equal(result.fallback, false);
     assert.equal(result.text, rawText);
-    assert.equal(model.calls.length, 1);
+    assert.equal(model.calls.length, 2);
+    assert.equal(JSON.parse(model.calls[1].body.messages[1].content).draft, rawText);
     const body = model.calls[0].body;
     assert.equal(body.model, llm.model);
     assert.equal(body.thinking.type, "enabled");
@@ -752,11 +706,12 @@ test("the primary model receives full reasoning and prompt context across former
   }
 });
 
-test("enabling DeepSeek review in config.json delivers only the revised dictation and discards first-draft metadata", async t => {
+test("DeepSeek review with the default config delivers only the revised dictation and discards first-draft metadata", async t => {
   const stateDir = await mkdtemp(join(tmpdir(), "typeleast-intent-config-"));
   t.after(() => rm(stateDir, { recursive: true, force: true }));
+  await writeFile(join(stateDir, "config.json"), JSON.stringify({ deepSeekIntentReview: false }));
   assert.equal((await loadConfig(stateDir)).value.deepSeekIntentReview, false);
-  await writeFile(join(stateDir, "config.json"), JSON.stringify({ deepSeekIntentReview: true }));
+  await writeFile(join(stateDir, "config.json"), "{}");
   const { value: config, issues } = await loadConfig(stateDir);
   assert.deepEqual(issues, []);
   assert.equal(config.deepSeekIntentReview, true);
@@ -765,6 +720,7 @@ test("enabling DeepSeek review in config.json delivers only the revised dictatio
   const revised = "We need someone to collect the figures for the report. The owner has yet to be chosen.";
   const model = fakeModel(body => {
     const data = JSON.parse(body.messages[1].content);
+    if (data.layout) return JSON.stringify({ decision: "keep" });
     return JSON.stringify(Object.hasOwn(data, "draft")
       ? { decision: "revise", text: revised }
       : { text: wrong, reason: "first draft note", intention: "Maya was chosen" });
@@ -854,7 +810,7 @@ test("the full prompt uses nearby terminology even in a short mixed-language rew
   }
 });
 
-test("explicit letters survive cleanup in either direction, regardless of the app", async () => {
+test("a spelling difference does not reject the model draft", async () => {
   const shortCleanup = { maxUnits: 25, fullAbove: 100 };
   const continuation = "这里是前面已经说过的解释。";
   for (const repeat of [0, 3, 10]) {
@@ -866,7 +822,7 @@ test("explicit letters survive cleanup in either direction, regardless of the ap
       ["Δ-Ε-Λ-Τ-Α", "ΔΕΛΤΑ", "ΔΕΛΤΑΣ"],
     ]) {
       const rawText = "这个词拼成" + spelled + suffix;
-      for (const [term, expected] of [[correct, "这个词拼成" + correct + suffix], [wrong, rawText]]) {
+      for (const [term, expected] of [[correct, "这个词拼成" + correct + suffix], [wrong, "这个词拼成" + wrong + suffix]]) {
         const model = fakeModel(JSON.stringify({ text: "这个词拼成" + term + suffix, corrections: [] }));
         const result = await makeService({ model }).polish({ rawText, llm: ROUTE, shortCleanup, appHint: "com.example.terminal" });
         assert.equal(result.text, expected);
@@ -1204,41 +1160,12 @@ test("explicit schedule correction removes the old time without removing a separ
   assert.match(result.text, /周三还是要发清单/);
 });
 
-test("cleanup rejects greedy line-level repetition loops", async () => {
-  const rawText = "我们需要在测试环境验证回滚、锁等待和数据一致性三个验收点。";
-  const looped = ("- 不能把锁等待、旧版写入的数据一致性与回滚分成三个验收点。\n").repeat(5);
-  const model = fakeModel(JSON.stringify({ text: looped }));
-  const result = await makeService({ model }).polish({ rawText, llm: ROUTE });
-  assert.equal(result.fallback, true);
-  assert.equal(result.reason, "repetition-loop");
-});
-
-test("cleanup retries when a question is turned into a directive", async () => {
-  for (const question of ["如果测试不过，能不能先推迟？", "难道测试没过也要上线吗？"]) {
-    const model = fakeModel(body => JSON.stringify({ text: body.messages[0].content.startsWith("Repair the specified defects")
-      ? "先核对发布计划。" + question : "先核对发布计划。请推迟发布。" }));
-    const result = await makeService({ model }).polish({ rawText: "先核对发布计划。" + question, llm: ROUTE });
-    assert.equal(result.text, "先核对发布计划。" + question);
-    assert.equal(model.calls.length, 2);
+test("repeated lines and missing question marks do not suppress the draft", async () => {
+  for (const draft of ["请推迟发布。", "先检查发布计划。\n".repeat(5).trim()]) {
+    const model = fakeModel(JSON.stringify({ text: draft }));
+    const result = await makeService({ model }).polish({ rawText: "计划要推迟吗？", llm: ROUTE });
+    assert.equal(result.fallback, false);
+    assert.ok(result.text.startsWith(draft.split("\n")[0]));
+    assert.equal(model.calls.length, 1);
   }
-});
-
-test("cleanup keeps the original question if correction still loses it", async () => {
-  const rawText = "如果测试不过，能不能先推迟？";
-  const model = fakeModel('{"text":"请推迟发布。"}');
-  const result = await makeService({ model }).polish({ rawText, llm: ROUTE });
-  assert.equal(result.text, rawText);
-  assert.equal(result.reason, "question-fidelity");
-});
-
-test("cleanup asks the model to merge a recap without deleting a distinct failure condition", async () => {
-  const rawText = "重试上限两次，不算第一次。两次都失败就显示手动按钮。刚说的两次就是第一次失败后额外重试两次。";
-  const model = fakeModel(body => {
-    if (!body.messages[0].content.startsWith("Repair the specified defects")) return JSON.stringify({ text: rawText });
-    assert.match(JSON.parse(body.messages[1].content).repeated_limit_recap, /刚说的两次/);
-    return JSON.stringify({ text: "第一次失败后额外重试两次。两次都失败就显示手动按钮。" });
-  });
-  const result = await makeService({ model }).polish({ rawText, llm: ROUTE });
-  assert.equal(result.text, "第一次失败后额外重试两次。两次都失败就显示手动按钮。");
-  assert.equal(model.calls.length, 2);
 });

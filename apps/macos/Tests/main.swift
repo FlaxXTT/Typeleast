@@ -2390,7 +2390,7 @@ do {
     defaults.set("custom", forKey: "voice.shortDictationProvider")
     let settings = Settings(defaults: defaults, promptDirectory: folder)
     settings.onlineASRProvider = .doubao
-    settings.dictationCleanupEnabled = false
+    defaults.set(false, forKey: "voice.dictationCleanupEnabled") // legacy preference must not bypass cleanup
     settings.keepAudio24h = true
     let history = HistoryStore(defaults: defaults, databaseURL: testHistoryDB(suite))
     let model = AppModel(loadCacheImmediately: false)
@@ -2464,7 +2464,7 @@ do {
     checkEq("all attempts use the same recording and service", lock.withLock { replayedExactAudio && replays == [.doubao, .doubao, .doubao] }, true)
     checkEq("the recovered transcript replaces the failure in the same History row", history.last?.id, failedEntry.id)
     checkEq("a recovered row is no longer marked failed", history.last?.recognitionFailure, nil)
-    checkEq("the successful manual retry returns the recovered transcript", copies.last, "Recovered from the original recording.")
+    checkEq("the successful manual retry returns the cleaned result", copies.last, "Polish done.")
     checkEq("retrying never creates duplicate entries", history.entries.count, 1)
 
     try recorded.write(to: audio)
@@ -2480,7 +2480,7 @@ do {
     check("the unknown provider error does not auto-replay", lock.withLock { replays.count == 3 })
 
     settings.onlineASRProvider = .local
-    settings.dictationCleanupEnabled = true
+    let copiesBeforeFailedCleanup = copies.count
     state.mode = "recovery-cleanup-fails"
     defer { state.mode = "health" }
     model.health = try JSONDecoder().decode(HealthResponse.self, from:
@@ -2490,7 +2490,9 @@ do {
                            strength: "prompt", keepAudioPath: nil, seconds: 48, field: nil,
                            insert: false, deleteWhenDone: true)
     check("local recognition followed by a cleanup error completes", settled())
-    checkEq("the local raw transcript survives an unavailable cleanup", history.last?.displayText, "Original local transcript.")
+    checkEq("failed cleanup leaves clipboard unchanged", copies.count, copiesBeforeFailedCleanup)
+    checkEq("failed cleanup holds the deliverable", history.last?.displayText, "")
+    checkEq("the local raw transcript survives for retry only", history.last?.raw, "Original local transcript.")
     checkEq("the recognized language is carried to History", history.last?.language, "en")
     check("a saved local transcript can retry cleanup without audio", history.last?.canRetryCleanup == true)
     if let id = history.last?.id {
@@ -3112,7 +3114,7 @@ do {
     let settings = Settings(defaults: defaults, promptDirectory: directory)
     let config = directory.appendingPathComponent("config.json")
     let initialReview = try settings.readDeepSeekReview()
-    checkEq("DeepSeek independent review starts off", initialReview, false)
+    checkEq("DeepSeek independent review starts on", initialReview, true)
     try settings.saveDeepSeekReview(true)
     let savedReview = try settings.readDeepSeekReview()
     checkEq("DeepSeek review is saved to the service config", savedReview, true)
