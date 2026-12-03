@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-11-18T17:19:15Z",
-  "updated_at": "2026-12-03T04:55:42Z",
+  "updated_at": "2026-12-03T05:02:24Z",
   "files": {
     ".gitattributes": {
       "role": "index",
@@ -11,15 +11,15 @@
     },
     ".github/release-notes-windows.md": {
       "role": "index",
-      "sha256": "e5c81bc9d424da1078f6e75a392e6f3ae16243dcddef3bb9ffe20a2290766396",
-      "size": 1586,
-      "normalized_sha256": "e5c81bc9d424da1078f6e75a392e6f3ae16243dcddef3bb9ffe20a2290766396"
+      "sha256": "fca962d51f58e6055007c3c63a431cc73f30acb958fd28240b649ff21e773a98",
+      "size": 904,
+      "normalized_sha256": "fca962d51f58e6055007c3c63a431cc73f30acb958fd28240b649ff21e773a98"
     },
     ".github/release-notes.md": {
       "role": "index",
-      "sha256": "720e7cb1c1780269a78fcc282fadf7266b8814ad7a88034d10d37e92cc28cf62",
-      "size": 3272,
-      "normalized_sha256": "720e7cb1c1780269a78fcc282fadf7266b8814ad7a88034d10d37e92cc28cf62"
+      "sha256": "48ae3f6c8cec8a08c506766ab979d98137825997f9c4cc54c133cedf5ce5964e",
+      "size": 2106,
+      "normalized_sha256": "48ae3f6c8cec8a08c506766ab979d98137825997f9c4cc54c133cedf5ce5964e"
     },
     ".github/workflows/ci.yml": {
       "role": "index",
@@ -29,9 +29,9 @@
     },
     ".github/workflows/release-windows.yml": {
       "role": "index",
-      "sha256": "7164d5ba4ea574f7e4604a32433b8e405f8db25251155e236c49eb083bc1080d",
-      "size": 6845,
-      "normalized_sha256": "7164d5ba4ea574f7e4604a32433b8e405f8db25251155e236c49eb083bc1080d"
+      "sha256": "14857252146cfff358df65cd719cbf40301e8e97f1ebea89f60c2d2ebb8f3fd9",
+      "size": 7146,
+      "normalized_sha256": "14857252146cfff358df65cd719cbf40301e8e97f1ebea89f60c2d2ebb8f3fd9"
     },
     ".github/workflows/release.yml": {
       "role": "index",
@@ -53,9 +53,9 @@
     },
     "CHANGELOG.md": {
       "role": "index",
-      "sha256": "939d23f072db0b83c590eb21c7e41c0a7687dcb3d41faef19270a0ab1d788957",
-      "size": 97381,
-      "normalized_sha256": "939d23f072db0b83c590eb21c7e41c0a7687dcb3d41faef19270a0ab1d788957"
+      "sha256": "834dd0b4eb4e9ae13503f03b789cb1ade56beb96aec164c818ad6a4174a526ab",
+      "size": 97581,
+      "normalized_sha256": "834dd0b4eb4e9ae13503f03b789cb1ade56beb96aec164c818ad6a4174a526ab"
     },
     "LICENSE": {
       "role": "index",
@@ -71,15 +71,15 @@
     },
     "README.md": {
       "role": "index",
-      "sha256": "b460bc40d726a59d837bbbd8fd29438810f11db624d3358a978ecbb467889cf4",
+      "sha256": "b661dd951a7ef56f061f5865678ff93cda28675a9e5d65b70f4c81f03720fe47",
       "size": 5895,
-      "normalized_sha256": "b460bc40d726a59d837bbbd8fd29438810f11db624d3358a978ecbb467889cf4"
+      "normalized_sha256": "b661dd951a7ef56f061f5865678ff93cda28675a9e5d65b70f4c81f03720fe47"
     },
     "README.zh-CN.md": {
       "role": "index",
-      "sha256": "5d76d129b43226e9a9a3850cab9d97f45f29cba7bb9accb5852bb221f136f080",
+      "sha256": "d745bac888524c739e40dce343daae7af7411ca6139000974e21da5e513c4d13",
       "size": 6357,
-      "normalized_sha256": "5d76d129b43226e9a9a3850cab9d97f45f29cba7bb9accb5852bb221f136f080"
+      "normalized_sha256": "d745bac888524c739e40dce343daae7af7411ca6139000974e21da5e513c4d13"
     },
     "THIRD-PARTY-NOTICES.md": {
       "role": "index",
@@ -89,9 +89,9 @@
     },
     "aoci.code.txt": {
       "role": "index",
-      "sha256": "aae1a05138b2f936045432b09d1c484a48e0aa400757caf90faa14834f3c1629",
-      "size": 135518,
-      "normalized_sha256": "aae1a05138b2f936045432b09d1c484a48e0aa400757caf90faa14834f3c1629"
+      "sha256": "7c22de1fd4b191b8f4b3e280121c0ae2b172f1f092a2db895d9011819689d527",
+      "size": 135391,
+      "normalized_sha256": "7c22de1fd4b191b8f4b3e280121c0ae2b172f1f092a2db895d9011819689d527"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -107,9 +107,9 @@
     },
     "apps/macos/Info.plist": {
       "role": "index",
-      "sha256": "737b224d9e21515c1c2282a5abf36c0f440dce9b8effda4dd032f8233bc8a8a4",
+      "sha256": "fcef538c835df575a11f0690fe182533816bb65b1e89f2a03ed37207c47a19b4",
       "size": 1332,
-      "normalized_sha256": "737b224d9e21515c1c2282a5abf36c0f440dce9b8effda4dd032f8233bc8a8a4"
+      "normalized_sha256": "fcef538c835df575a11f0690fe182533816bb65b1e89f2a03ed37207c47a19b4"
     },
     "apps/macos/MLXWorker/Package.resolved": {
       "role": "index",
@@ -1046,9 +1046,9 @@
     },
     "apps/windows/Directory.Build.props": {
       "role": "index",
-      "sha256": "191ef94ee7f80461d1fa998141f06926df1bfcca7d4e1229af087d55e27e0d63",
+      "sha256": "e31a7b538808389dd39aee7f2b61e4f4e3018ce4a47ddac1e0d4ad2841e3dbc8",
       "size": 588,
-      "normalized_sha256": "191ef94ee7f80461d1fa998141f06926df1bfcca7d4e1229af087d55e27e0d63"
+      "normalized_sha256": "e31a7b538808389dd39aee7f2b61e4f4e3018ce4a47ddac1e0d4ad2841e3dbc8"
     },
     "apps/windows/README.md": {
       "role": "index",
@@ -1058,9 +1058,9 @@
     },
     "apps/windows/Tools/MediaRenderer/Program.cs": {
       "role": "index",
-      "sha256": "ac616ebbc07388f6fdcf4c529b5bd7da85dbf0781344c8a8b2451c932d81e46e",
-      "size": 23041,
-      "normalized_sha256": "ac616ebbc07388f6fdcf4c529b5bd7da85dbf0781344c8a8b2451c932d81e46e"
+      "sha256": "cd5cadae560f0400fd13373d963bd99eff3426d08a2865507396ed318b4a1efb",
+      "size": 24032,
+      "normalized_sha256": "cd5cadae560f0400fd13373d963bd99eff3426d08a2865507396ed318b4a1efb"
     },
     "apps/windows/Tools/MediaRenderer/TypeLeast.MediaRenderer.csproj": {
       "role": "index",
@@ -1214,9 +1214,9 @@
     },
     "apps/windows/TypeLeast.Core/L10n.cs": {
       "role": "index",
-      "sha256": "69934e32a543c01633e9034bb1e086263742bba88fc42ffcd434ec29de891d53",
-      "size": 43437,
-      "normalized_sha256": "69934e32a543c01633e9034bb1e086263742bba88fc42ffcd434ec29de891d53"
+      "sha256": "cdca43bb89aecde81bd98994f40a04b3e37522fda94fb1642b92ec1d4de8b569",
+      "size": 43469,
+      "normalized_sha256": "cdca43bb89aecde81bd98994f40a04b3e37522fda94fb1642b92ec1d4de8b569"
     },
     "apps/windows/TypeLeast.Core/LlmPresets.cs": {
       "role": "index",
@@ -1593,9 +1593,9 @@
     },
     "apps/windows/TypeLeast/Ui/DataPages.cs": {
       "role": "index",
-      "sha256": "e1ff8f88ca91fc4d8d3de0c3af22fa6e22d86b2679bf29f2f240d1ecb4003279",
-      "size": 9533,
-      "normalized_sha256": "e1ff8f88ca91fc4d8d3de0c3af22fa6e22d86b2679bf29f2f240d1ecb4003279"
+      "sha256": "3b7da1abcf438659827bece0c425bca1ed72354132a7e63b2dad91f0c511e54b",
+      "size": 9772,
+      "normalized_sha256": "3b7da1abcf438659827bece0c425bca1ed72354132a7e63b2dad91f0c511e54b"
     },
     "apps/windows/TypeLeast/Ui/Guide.cs": {
       "role": "index",
@@ -1635,9 +1635,9 @@
     },
     "apps/windows/TypeLeast/Ui/MainWindow.cs": {
       "role": "index",
-      "sha256": "78cc4f9e81c443772293fc7edd3175c9cb989be6ecdd3a16f72a9f7a71fe212d",
-      "size": 23664,
-      "normalized_sha256": "78cc4f9e81c443772293fc7edd3175c9cb989be6ecdd3a16f72a9f7a71fe212d"
+      "sha256": "2ae02c9010439d963f7c927199175b71f0caf3d05821560afab6fbbb70ad9bc0",
+      "size": 23758,
+      "normalized_sha256": "2ae02c9010439d963f7c927199175b71f0caf3d05821560afab6fbbb70ad9bc0"
     },
     "apps/windows/TypeLeast/Ui/MeetingPage.cs": {
       "role": "index",
@@ -1761,9 +1761,9 @@
     },
     "apps/windows/TypeLeast/app.manifest": {
       "role": "index",
-      "sha256": "e086c78b9885104e15813c507630f604dfd0a98f9fe9ae561c17c7b7b3ce280d",
+      "sha256": "b1348774ba210824cc94eb7ae9e14b9318c96699fe6e5dfa9509caaf6726741d",
       "size": 1233,
-      "normalized_sha256": "e086c78b9885104e15813c507630f604dfd0a98f9fe9ae561c17c7b7b3ce280d"
+      "normalized_sha256": "b1348774ba210824cc94eb7ae9e14b9318c96699fe6e5dfa9509caaf6726741d"
     },
     "apps/windows/installer/TypeLeast.iss": {
       "role": "index",
@@ -2937,9 +2937,9 @@
     },
     "site/index.html": {
       "role": "index",
-      "sha256": "f44ffd36119b3d6d00dcbbebf5227322508910fae5f1768426e237bd1c1f0c70",
+      "sha256": "556da028eb6d9c78e8aabddd9497319eb3b9cf5e5ac10fca2ce5dd6c7c77eb52",
       "size": 48623,
-      "normalized_sha256": "f44ffd36119b3d6d00dcbbebf5227322508910fae5f1768426e237bd1c1f0c70"
+      "normalized_sha256": "556da028eb6d9c78e8aabddd9497319eb3b9cf5e5ac10fca2ce5dd6c7c77eb52"
     },
     "site/record-film.mjs": {
       "role": "index",
