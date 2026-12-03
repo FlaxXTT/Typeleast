@@ -321,8 +321,8 @@ private struct SidebarItem: View {
         let ink = homePalette ? Theme.homeInk : Theme.ink
         let label = homePalette ? Theme.homeLabel : Theme.secondary
         let selection = homePalette ? Theme.homeSelection : Theme.selection
-        let initial = Text(verbatim: String(page.title.prefix(1))).font(.custom("AvenirNext-DemiBold", size: 17))
-        let remainder = Text(verbatim: String(page.title.dropFirst())).font(.custom("AvenirNext-Medium", size: 13))
+        let initial = Text(verbatim: String(page.sidebarTitle.prefix(1))).font(.custom("AvenirNext-DemiBold", size: 17))
+        let remainder = Text(verbatim: String(page.sidebarTitle.dropFirst())).font(.custom("AvenirNext-Medium", size: 13))
         Button {
             model.navigate(to: page)
         } label: {
@@ -333,7 +333,7 @@ private struct SidebarItem: View {
                 if L10n.language == "en" {
                     Text("\(initial)\(remainder)")
                 } else {
-                    Text(verbatim: page.title).font(Theme.rowFont)
+                    Text(verbatim: page.sidebarTitle).font(Theme.rowFont)
                 }
                 Spacer()
             }
@@ -345,7 +345,7 @@ private struct SidebarItem: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(FlatActionButtonStyle(feedback: .compact))
-        .accessibilityLabel(Text(verbatim: page.title))
+        .accessibilityLabel(Text(verbatim: page.sidebarTitle))
     }
 }
 

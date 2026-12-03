@@ -138,7 +138,7 @@ struct InsightsPanel: View {
             let tileHeight = max(0, (contentHeight - activityHeight - tileGap) / 2)
             VStack(alignment: .leading, spacing: spacing) {
                 HStack {
-                    Text(verbatim: "Instinct")
+                    Text(verbatim: L10n.language == "en" ? "Instinct" : HubPage.home.title)
                         .font(.system(size: 36, weight: .medium, design: .serif))
                         .tracking(-0.65)
                         .foregroundColor(Theme.homeLabel)

@@ -3,17 +3,11 @@ TypeLeast：按一下，说话。再按一下，文字写到光标处。
 ## 本次更新 / What is new
 
 <!-- typeleast-update:zh -->
-- 短句里的并列要求也能逐项分行。一个主题下用圆点，不同任务分组编号，后来补充的条件归回对应事项。内置整理提示词更短。
-- 中文侧栏和页面标题使用中文，语音模型下载选项默认折叠，点击即可展开。
-- Effort 提示按目标应用识别，微信群名或 Slack 窗口标题里提到 Agent 时也不会误触发。切换应用时收起浮标。
-- 在「设置 → 模型 → 整理模型」可开启 DeepSeek 独立复审。默认关闭，修改后重启生效；使用官方 DeepSeek 和内置提示词时，会额外调用模型核对原意。
+- 中文侧栏显示「首页、历史、词表、提示词、会议」，这五个页面的标题保留英文。
 <!-- /typeleast-update -->
 
 <!-- typeleast-update:en -->
-- Dictation can turn several requirements in a short phrase into a bulleted list. Separate tasks get numbered groups, and later conditions stay with the task they qualify. The built-in cleanup prompts are shorter.
-- The Chinese interface now has localized sidebar and page titles and a collapsible list of speech model downloads.
-- Effort hints use the destination app to recognize agents. Mentioning an agent in a WeChat or Slack window title no longer triggers a hint, and switching apps dismisses it.
-- Enable optional DeepSeek independent review in Settings → Model → Cleanup model. Restart TypeLeast after changing it. With official DeepSeek and the built-in cleanup prompt, it makes an extra model call to check the draft against the dictation.
+- Chinese navigation labels are confined to the sidebar. The five page headings remain in English.
 <!-- /typeleast-update -->
 
 ## 安装 / Installation

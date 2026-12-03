@@ -42,7 +42,7 @@ internal sealed class VocabularyPage : IPage
             Theme.SettingRow(L10n.T("替换为"), null, replacement), Theme.SettingRow(L10n.T("同句条件"), null, context),
             Theme.Row(8, Theme.Primary(L10n.T("保存规则"), SaveRule), Theme.Secondary(L10n.T("取消"), ClearEditor)));
         original.MaxLength = replacement.MaxLength = context.MaxLength = 120;
-        root = Theme.Stack(12, Theme.Text(L10n.T("词汇表"), 36),
+        root = Theme.Stack(12, Theme.Text("Vocabulary", 36),
             Theme.Card(Theme.Stack(8, Theme.SectionTitle(L10n.T("热词")), Theme.Text(L10n.T("每行一个热词。"), 13, Theme.Grey), hotwords, save)),
             Theme.Card(Theme.Stack(8, Theme.SectionTitle(L10n.T("文本替换")), editor, rules)), status);
         RenderRules();

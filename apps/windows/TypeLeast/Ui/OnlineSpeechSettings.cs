@@ -34,7 +34,7 @@ internal sealed class OnlineSpeechSettings
         body.Children.Add(Theme.SettingRow(L10n.T("听写识别来源"), null, source));
         body.Children.Add(credentials);
         body.Children.Add(status);
-        body.Children.Add(Theme.SectionTitle(L10n.T("会议")));
+        body.Children.Add(Theme.SectionTitle("Conference"));
         var engine = Theme.Choice(190);
         engine.Items.Add(L10n.T("本地识别"));
         engine.Items.Add("豆包 ASR 2.0");

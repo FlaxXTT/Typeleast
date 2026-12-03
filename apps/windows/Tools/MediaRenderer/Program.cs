@@ -63,7 +63,7 @@ class P
     static void CheckHomeViewport(FrameworkElement layout)
     {
         var texts = Visuals(layout).OfType<TextBlock>().ToArray();
-        foreach (var label in new[] { "Instinct", "Cadence", L10n.T("当前连续天数"), L10n.T("检查更新") })
+        foreach (var label in new[] { L10n.Language == "en" ? "Instinct" : "Home", "Cadence", L10n.T("当前连续天数"), L10n.T("检查更新") })
         {
             var text = texts.SingleOrDefault(candidate => candidate.Text == label)
                 ?? throw new InvalidOperationException("Home did not render " + label);
@@ -207,7 +207,19 @@ class P
             var prefix = $"{language}-{mode}-{dpi}";
             foreach (var page in Enum.GetValues<MainWindow.Page>().Where(page => page != MainWindow.Page.Settings))
                 Save(Page(host, page), Path.Combine(dir, $"{prefix}-{page}.png"), 940, 640,
-                    validate: page == MainWindow.Page.Home ? CheckHomeViewport : null);
+                    validate: layout =>
+                    {
+                        var chinese = L10n.Language != "en";
+                        var labels = chinese ? new[] { "首页", "历史", "词表", "提示词", "会议" }
+                                             : new[] { "Home", "History", "Vocabulary", "Prompts", "Conference" };
+                        var buttons = Visuals(layout).OfType<Button>().Select(b => b.Content as string).ToArray();
+                        if (!labels.All(label => buttons.Contains(label)))
+                            throw new InvalidOperationException("Missing sidebar label on " + page);
+                        if (page == MainWindow.Page.Home) CheckHomeViewport(layout);
+                        else if (page != MainWindow.Page.Harness && !Visuals(layout).OfType<TextBlock>()
+                            .Any(t => t.Text == page.ToString() && t.FontSize >= 24))
+                            throw new InvalidOperationException("Missing English page heading on " + page);
+                    });
             foreach (var tab in Enum.GetValues<SettingsTab>())
                 Save(Page(host, MainWindow.Page.Settings, tab), Path.Combine(dir, $"{prefix}-settings-{tab}.png"), 940, 640,
                     validate: tab == SettingsTab.Models ? CheckThinkingSettings : null);

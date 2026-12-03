@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-11-18T17:19:15Z",
-  "updated_at": "2026-12-02T14:19:06Z",
+  "updated_at": "2026-12-03T04:55:42Z",
   "files": {
     ".gitattributes": {
       "role": "index",
@@ -89,9 +89,9 @@
     },
     "aoci.code.txt": {
       "role": "index",
-      "sha256": "dcf42c1736bfce0e7f340019c4688d4dee200386a3dce3086c40019164426146",
-      "size": 135528,
-      "normalized_sha256": "dcf42c1736bfce0e7f340019c4688d4dee200386a3dce3086c40019164426146"
+      "sha256": "aae1a05138b2f936045432b09d1c484a48e0aa400757caf90faa14834f3c1629",
+      "size": 135518,
+      "normalized_sha256": "aae1a05138b2f936045432b09d1c484a48e0aa400757caf90faa14834f3c1629"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -242,9 +242,9 @@
     },
     "apps/macos/Sources/ActivityCard.swift": {
       "role": "index",
-      "sha256": "7c46363ac7e48a4cb4fba8fefea90afb47aff9a2064f6f4ec405ed304fe11254",
-      "size": 49680,
-      "normalized_sha256": "7c46363ac7e48a4cb4fba8fefea90afb47aff9a2064f6f4ec405ed304fe11254"
+      "sha256": "34570b40f107f7afa39435d6ea8b8ff700fc472443ac091354751a0da5a88723",
+      "size": 49725,
+      "normalized_sha256": "34570b40f107f7afa39435d6ea8b8ff700fc472443ac091354751a0da5a88723"
     },
     "apps/macos/Sources/ActivityLog.swift": {
       "role": "index",
@@ -284,9 +284,9 @@
     },
     "apps/macos/Sources/AppModel.swift": {
       "role": "index",
-      "sha256": "8ef60d2f7fe6467dd80d43e98ff6d630135d54c929be797c7806ead21c06a2ab",
-      "size": 14252,
-      "normalized_sha256": "8ef60d2f7fe6467dd80d43e98ff6d630135d54c929be797c7806ead21c06a2ab"
+      "sha256": "32f314f7fe9e9a6dfa95fc255a9b317ded43562f3cc5c1950d4fdb14cd5ffb4a",
+      "size": 14575,
+      "normalized_sha256": "32f314f7fe9e9a6dfa95fc255a9b317ded43562f3cc5c1950d4fdb14cd5ffb4a"
     },
     "apps/macos/Sources/AppWindowStyle.swift": {
       "role": "index",
@@ -452,9 +452,9 @@
     },
     "apps/macos/Sources/HubWindow.swift": {
       "role": "index",
-      "sha256": "6f9c449093a692ccaa9b561e8ef810c4b1a9037ebe827b1c89d6f3e75e7a2559",
-      "size": 16222,
-      "normalized_sha256": "6f9c449093a692ccaa9b561e8ef810c4b1a9037ebe827b1c89d6f3e75e7a2559"
+      "sha256": "e3509b6a937c98c7d2abbb8d046ef6a178acc929f05639a9e4fbefdd696b0383",
+      "size": 16250,
+      "normalized_sha256": "e3509b6a937c98c7d2abbb8d046ef6a178acc929f05639a9e4fbefdd696b0383"
     },
     "apps/macos/Sources/IdleBar.swift": {
       "role": "index",
@@ -806,9 +806,9 @@
     },
     "apps/macos/Tests/MeetingTests.swift": {
       "role": "index",
-      "sha256": "e35ab367866f9ffc521d3baeda12299c1dec782fce50808a2211f1e14e78ee07",
-      "size": 22622,
-      "normalized_sha256": "e35ab367866f9ffc521d3baeda12299c1dec782fce50808a2211f1e14e78ee07"
+      "sha256": "7aa242ded5275072a880aa065e760118eb483e050766553f158e4294c2177063",
+      "size": 22782,
+      "normalized_sha256": "7aa242ded5275072a880aa065e760118eb483e050766553f158e4294c2177063"
     },
     "apps/macos/Tests/PerformanceRegressionTests.swift": {
       "role": "index",
@@ -1569,9 +1569,9 @@
     },
     "apps/windows/TypeLeast/Ui/ActivityView.cs": {
       "role": "index",
-      "sha256": "a27b5f719f63c53cc316a8236da19d2d9d139e9a1b68356588899593b17f992b",
-      "size": 10536,
-      "normalized_sha256": "a27b5f719f63c53cc316a8236da19d2d9d139e9a1b68356588899593b17f992b"
+      "sha256": "9f56803bade6497b2f4ecba4a22051b9833967b805f3f07c333d60ea1ae5e9f5",
+      "size": 10569,
+      "normalized_sha256": "9f56803bade6497b2f4ecba4a22051b9833967b805f3f07c333d60ea1ae5e9f5"
     },
     "apps/windows/TypeLeast/Ui/AgentToolLibraryPage.cs": {
       "role": "index",
@@ -1641,9 +1641,9 @@
     },
     "apps/windows/TypeLeast/Ui/MeetingPage.cs": {
       "role": "index",
-      "sha256": "cb4de067391ad35cdbc9fe011c5b15417ffead2a42674b0bdaa0507e2081ed65",
-      "size": 11049,
-      "normalized_sha256": "cb4de067391ad35cdbc9fe011c5b15417ffead2a42674b0bdaa0507e2081ed65"
+      "sha256": "8ccf45263543977147b9bc466a2ef2f3cce99d95605e71a7915d0f5296d0a07d",
+      "size": 11045,
+      "normalized_sha256": "8ccf45263543977147b9bc466a2ef2f3cce99d95605e71a7915d0f5296d0a07d"
     },
     "apps/windows/TypeLeast/Ui/MicrophoneTestPanel.cs": {
       "role": "index",
@@ -1677,9 +1677,9 @@
     },
     "apps/windows/TypeLeast/Ui/OnlineSpeechSettings.cs": {
       "role": "index",
-      "sha256": "4a5f915b1a6d3b3d76d1bb96d1488c44a2bee21bd35057b977c89070ef6ab196",
-      "size": 7521,
-      "normalized_sha256": "4a5f915b1a6d3b3d76d1bb96d1488c44a2bee21bd35057b977c89070ef6ab196"
+      "sha256": "ba67e19a8b89f04b9663015bfdc63db9a003363ea3f2b5ae2fc5226726e5aa07",
+      "size": 7517,
+      "normalized_sha256": "ba67e19a8b89f04b9663015bfdc63db9a003363ea3f2b5ae2fc5226726e5aa07"
     },
     "apps/windows/TypeLeast/Ui/RecordingBar.cs": {
       "role": "index",
@@ -1737,9 +1737,9 @@
     },
     "apps/windows/TypeLeast/Ui/VocabularyPage.cs": {
       "role": "index",
-      "sha256": "97cc0a7f0b1bea87980a907685ba120cc81c73b39b62ecb920177d1325375a9d",
-      "size": 4116,
-      "normalized_sha256": "97cc0a7f0b1bea87980a907685ba120cc81c73b39b62ecb920177d1325375a9d"
+      "sha256": "53a1704323c2573c7644f5e3e55800b50c7b1d9d27b745a0aed45fdbb5161f17",
+      "size": 4109,
+      "normalized_sha256": "53a1704323c2573c7644f5e3e55800b50c7b1d9d27b745a0aed45fdbb5161f17"
     },
     "apps/windows/TypeLeast/UpdateController.cs": {
       "role": "index",

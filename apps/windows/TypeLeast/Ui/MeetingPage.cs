@@ -44,7 +44,7 @@ internal sealed class MeetingPage : IPage
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(12), MinHeight = 270, MaxHeight = 680,
         };
         System.Windows.Automation.AutomationProperties.SetName(transcript, L10n.T("会议转写"));
-        root = Theme.Stack(12, Theme.Text(L10n.T("会议"), 36),
+        root = Theme.Stack(12, Theme.Text("Conference", 36),
             Theme.Card(Theme.Stack(8, engine, state, Theme.Row(8, record, import, cancel, copy))), transcript);
         timer.Tick += (_, _) =>
         {

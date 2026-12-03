@@ -175,9 +175,10 @@ func meetingTests() {
     let sidebarPages: [HubPage] = [.home, .history, .vocabulary, .prompts, .meetings]
     let originalLanguage = L10n.language
     L10n.language = "zh-Hans"
-    checkEq("Chinese sidebar titles", sidebarPages.map(\.title), ["首页", "历史", "词表", "提示词", "会议"])
+    checkEq("Chinese sidebar titles", sidebarPages.map(\.sidebarTitle), ["首页", "历史", "词表", "提示词", "会议"])
+    checkEq("Chinese interface keeps English page titles", sidebarPages.map(\.title), ["Home", "History", "Vocabulary", "Prompts", "Conference"])
     L10n.language = "en"
-    checkEq("English sidebar titles", sidebarPages.map(\.title), ["Home", "History", "Vocabulary", "Prompts", "Conference"])
+    checkEq("English sidebar titles", sidebarPages.map(\.sidebarTitle), ["Home", "History", "Vocabulary", "Prompts", "Conference"])
     L10n.language = originalLanguage
     checkEq("the client's limit matches the service's", MeetingLimits.maxSeconds, 600)
     checkEq("a missing model is explained", MeetingController.explain(code: "model-not-installed"), "还没有下载 MOSS 模型。")

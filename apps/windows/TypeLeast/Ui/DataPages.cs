@@ -11,6 +11,13 @@ using TypeLeast.Core;
 
 namespace TypeLeast.Ui;
 
+internal sealed class PromptsPage : IPage
+{
+    public UIElement View { get; } = Theme.Stack(12, Theme.Text("Prompts", 36),
+        Theme.Secondary("prompts.chat ↗", () => Shell.Open("https://prompts.chat/")));
+    public void Refresh() { }
+}
+
 internal sealed class HistoryPage : IPage
 {
     private readonly AppHost host;
@@ -28,7 +35,7 @@ internal sealed class HistoryPage : IPage
     public HistoryPage(AppHost host)
     {
         this.host = host;
-        root.Children.Add(Theme.Text(L10n.T("历史"), 28, bold: true));
+        root.Children.Add(Theme.Text("History", 28, bold: true));
         var retention = Controls.Retention(host);
         foreach (var label in new[] { "全部", "已整理", "已用原文" }) filter.Items.Add(L10n.T(label));
         filter.SelectedIndex = 0;

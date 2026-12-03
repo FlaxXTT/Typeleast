@@ -19,7 +19,7 @@ namespace TypeLeast.Ui;
 /// </summary>
 internal sealed class MainWindow : Window
 {
-    public enum Page { Home, History, Vocabulary, Conference, Harness, Settings }
+    public enum Page { Home, History, Vocabulary, Prompts, Conference, Harness, Settings }
 
     private readonly AppHost host;
     private readonly Grid overlay = new();
@@ -72,7 +72,7 @@ internal sealed class MainWindow : Window
         brand.Margin = new Thickness(20, 22, 0, 18);
         DockPanel.SetDock(brand, Dock.Top);
         side.Children.Add(brand);
-        foreach (var (page, label) in new[] { (Page.Home, L10n.T("首页")), (Page.History, L10n.T("历史")), (Page.Vocabulary, L10n.T("词汇表")), (Page.Conference, L10n.T("会议")), (Page.Harness, "Harness EQ") })
+        foreach (var (page, label) in new[] { (Page.Home, L10n.T("首页")), (Page.History, L10n.T("历史")), (Page.Vocabulary, L10n.T("词表")), (Page.Prompts, L10n.T("提示词")), (Page.Conference, L10n.T("会议")), (Page.Harness, "Harness EQ") })
         {
             var b = NavButton(label, () => ShowPage(page));
             DockPanel.SetDock(b, Dock.Top);
@@ -229,6 +229,7 @@ internal sealed class MainWindow : Window
                 Page.Home => new HomePage(host, this),
                 Page.History => new HistoryPage(host),
                 Page.Vocabulary => new VocabularyPage(host),
+                Page.Prompts => new PromptsPage(),
                 Page.Conference => new MeetingPage(host),
                 Page.Harness => new AgentToolLibraryPage(host),
                 _ => new SettingsPage(host),

@@ -42,7 +42,7 @@ internal static class ActivityView
 
         var activity = Activity(log, today);
         activity.Margin = new Thickness(0, 0, 14, 0);
-        var title = Theme.Text("Instinct", 38, Theme.HomeLabel);
+        var title = Theme.Text(L10n.Language == "en" ? "Instinct" : "Home", 38, Theme.HomeLabel);
         title.FontFamily = Theme.SerifFont;
         var stack = Theme.Stack(0, title, grid, activity);
         title.Margin = new Thickness(0, 0, 0, 12);

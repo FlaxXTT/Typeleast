@@ -13,6 +13,11 @@ on:
         type: boolean
         default: false
 
+      draft:
+        description: Keep the Windows release private until the companion macOS build is ready
+        type: boolean
+        default: false
+
 permissions:
   contents: read
 
@@ -168,6 +173,7 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
+          CREATE_DRAFT: ${{ inputs.draft }}
         shell: bash
         run: |
           set -euo pipefail
@@ -176,5 +182,7 @@ jobs:
             echo "Windows release $tag already exists" >&2
             exit 1
           fi
-          gh release create "$tag" release-assets/* --target "$GITHUB_SHA" --latest=false \
+          flags=()
+          if [[ "$CREATE_DRAFT" == true ]]; then flags+=(--draft); fi
+          gh release create "$tag" "${flags[@]}" release-assets/* --target "$GITHUB_SHA" --latest=false \
             --title "TypeLeast $VERSION for Windows 11 x64" --notes-file .github/release-notes-windows.md
