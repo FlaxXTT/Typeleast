@@ -12,7 +12,7 @@
 
 <p align="center">
   <a href="https://github.com/FlaxXTT/Typeleast/releases/latest"><strong>下载 macOS 版</strong></a> ·
-  <a href="https://github.com/FlaxXTT/Typeleast/releases/tag/windows-v2.1.46"><strong>下载 Windows 11 x64 版</strong></a> ·
+  <a href="https://github.com/FlaxXTT/Typeleast/releases/tag/windows-v2.1.47"><strong>下载 Windows 11 x64 版</strong></a> ·
   <a href="https://typeleast.promptking.workers.dev/">官网</a> ·
   <a href="https://www.bilibili.com/video/BV1eQnH6zESN/">B 站视频</a>
 </p>

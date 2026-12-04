@@ -6,8 +6,8 @@
 AGENTS.md[SC4S]: F:约定 Codex 使用 AOCI 及整理效果的验收方式 | R:- | A:AGENTS.md托管区块 | S:真实模型的整理回放限定 DeepSeek 官方 API，样例记录成稿和回退原因。
 CHANGELOG.md[SV4L]: F:按版本记录 TypeLeast 变更，含 2.1.47 双端靛蓝热力图及 macOS 显现和翻页修复 | R:code:.github/release-notes.md | A:版本历史、Releases 下载入口 | S:-
 LICENSE[SS4M]: F:保存项目的GPL第三版许可原文 | R:code:THIRD-PARTY-NOTICES.md | A:GNU GPL v3 | S:-
-README.md[SG5T]: F:用英文介绍双端安装、听写、Quick Translate 与 Harness EQ，并在页首链接简体中文版 | R:code:README.zh-CN.md,code:apps/windows/README.md,code:docs/user-guide.en.md,code:apps/macos/README.md,code:service/lib/agent-library.js | A:语言切换、Windows 11 x64 2.1.46 下载、双端快捷键、划词译入语、Skill 归档提示词 | S:归档副本能独立调用并获授权后才移动指定原件。
-README.zh-CN.md[SU5T]: F:用简体中文介绍双端下载、听写、划词翻译和 Harness EQ，在页首链接英文主文档 | R:code:README.md,code:docs/user-guide.md,code:apps/windows/README.md,code:service/lib/agent-library.js | A:语言切换、Windows 11 x64 2.1.46 下载、macOS 下载、中文演示、默认快捷键、Skill 归档提示词 | S:只有验证归档副本可独立调用并获授权，才将指定原件移至废纸篓。
+README.md[SG5T]: F:用英文介绍双端安装、听写、Quick Translate 与 Harness EQ，并在页首链接简体中文版 | R:code:README.zh-CN.md,code:apps/windows/README.md,code:docs/user-guide.en.md,code:apps/macos/README.md,code:service/lib/agent-library.js | A:语言切换、Windows 11 x64 2.1.47 下载、双端快捷键、划词译入语、Skill 归档提示词 | S:归档副本能独立调用并获授权后才移动指定原件。
+README.zh-CN.md[SU5T]: F:用简体中文介绍双端下载、听写、划词翻译和 Harness EQ，在页首链接英文主文档 | R:code:README.md,code:docs/user-guide.md,code:apps/windows/README.md,code:service/lib/agent-library.js | A:语言切换、Windows 11 x64 2.1.47 下载、macOS 下载、中文演示、默认快捷键、Skill 归档提示词 | S:只有验证归档副本可独立调用并获授权，才将指定原件移至废纸篓。
 THIRD-PARTY-NOTICES.md[SS4T]: F:汇总双端随包组件、各厂Windows加速包及按需模型的来源和许可 | R:code:LICENSE,code:service/package.json,code:apps/windows/package-asr-runtimes.ps1 | A:Windows CPU语音基线、CUDA、DirectML、OpenVINO、嵌入字体 | S:-
 wrangler.jsonc[OV4T]: F:为Cloudflare部署声明静态资源输出 | R:code:site/build.sh | A:Workers静态站配置 | S:-
 README.en.md[SU5T]: F:为旧英文地址提供英文和简体中文 README 的跳转入口 | R:code:README.md,code:README.zh-CN.md | A:English、简体中文 | S:-
@@ -463,7 +463,7 @@ setup-models.mjs[XV4T]: F:从远程清单或现有目录安装默认识别模型
 _headers[FS4T]: F:定义官网安全响应头及资源缓存 | R:code:site/index.html,code:wrangler.jsonc | A:Content-Security-Policy、Permissions-Policy、Cache-Control | S:官网禁用相机和麦克风请求
 build.sh[OV5T]: F:汇集静态页面、媒体和兼容插件目录到部署产物 | R:code:wrangler.jsonc,code:site/index.html | A:bash site/build.sh、site/dist | S:从文档媒体复制资源，旧客户端仍可读取存在的插件目录
 film.js[DU4M]: F:在官网绘制适配语言和主题的演示短片 | R:code:site/index.html,code:site/record-film.mjs | A:TypeLeastFilm.mount、setLang | S:同一渲染逻辑供在线浏览和离线录制
-index.html[EU6L]: F:呈现官网演示、双语产品说明和分平台下载入口 | R:code:site/film.js,code:site/build.sh,code:.github/workflows/release.yml | A:SITE.downloads、SITE.versions、applyLang | S:下载固定到发布文件。Windows 11 x64 的 Setup 与 Portable 对应 windows-v2.1.46；Apple 芯片版为 v2.1.46，Intel 为 v1.17.1。
+index.html[EU6L]: F:呈现官网演示、双语产品说明和分平台下载入口 | R:code:site/film.js,code:site/build.sh,code:.github/workflows/release.yml | A:SITE.downloads、SITE.versions、applyLang | S:下载固定到发布文件。Windows 11 x64 的 Setup 与 Portable 对应 windows-v2.1.47；Apple 芯片版为 v2.1.47，Intel 为 v1.17.1。
 record-film.mjs[XV3T]: F:用浏览器捕获演示帧并编码README媒体 | R:code:site/film.js | A:Playwright Chromium与ffmpeg录制入口 | S:-
 
 ===/<repository>/tools/recognition/===
