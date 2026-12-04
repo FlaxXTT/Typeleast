@@ -56,7 +56,7 @@ internal static class Theme
         HomeTile = Token("#F9F9F8"), HomeTileEdge = Token("#F6F6F7"), HomeInk = Token("#26262D"),
         HomeLabel = Token("#656570"), HomeMetricBorder = Token("#E9E9EE"), HomeDot = Token("#D7D7DF"),
         HomeSelection = Token("#E6E6EB"), HeatEmpty = Token("#E8E8E8"), HeatBorder = Token("#D6D6E0"),
-        HeatLow = Token("#ECF0FE"), HeatMedium = Token("#C6D2FC"), HeatHigh = Token("#A0B4FB"), HeatPeak = Token("#1746C8");
+        HeatLow = Token("#E5E8FC"), HeatMedium = Token("#B9C4F1"), HeatHigh = Token("#8194D9"), HeatPeak = Token("#3D53A6");
     private static bool initialized;
 
     public static bool IsDark { get; private set; }
@@ -111,9 +111,9 @@ internal static class Theme
             (HomeInk, "#26262D", "#F2F1F0"), (HomeLabel, "#656570", "#B6B2B2"),
             (HomeMetricBorder, "#E9E9EE", "#16F2F1F0"), (HomeDot, "#D7D7DF", "#444040"),
             (HomeSelection, "#E6E6EB", "#21D8CFC4"), (HeatEmpty, "#E8E8E8", "#2C2B2B"),
-            (HeatBorder, "#D6D6E0", "#1AF2F1F0"), (HeatLow, "#ECF0FE", "#26304F"),
-            (HeatMedium, "#C6D2FC", "#34458A"), (HeatHigh, "#A0B4FB", "#4A63C9"),
-            (HeatPeak, "#1746C8", "#6E8BF5"),
+            (HeatBorder, "#D6D6E0", "#1AF2F1F0"), (HeatLow, "#E5E8FC", "#333D61"),
+            (HeatMedium, "#B9C4F1", "#4F6094"), (HeatHigh, "#8194D9", "#8599D8"),
+            (HeatPeak, "#3D53A6", "#B8C5F4"),
         })
             Colors[token].Value = (Color)ColorConverter.ConvertFromString(dark ? night : light);
         if (Application.Current is { } app)

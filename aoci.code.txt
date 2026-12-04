@@ -4,17 +4,17 @@
 .gitattributes[FV4T]: F:固定文本换行以便跨平台打包并保护二进制资源 | R:code:.github/workflows/release.yml | A:Git text eol及binary规则 | S:二进制资源不参与换行转换
 .gitignore[FC4T]: F:排除构建、依赖、音频和本机宿主配置 | R:- | A:Git路径规则 | S:-
 AGENTS.md[SC4S]: F:约定 Codex 使用 AOCI 及整理效果的验收方式 | R:- | A:AGENTS.md托管区块 | S:真实模型的整理回放限定 DeepSeek 官方 API，样例记录成稿和回退原因。
-CHANGELOG.md[SV4L]: F:按版本记录 TypeLeast 变更，含 2.1.45 双端导航和页标题修订 | R:code:.github/release-notes.md | A:版本历史、Releases 下载入口 | S:-
+CHANGELOG.md[SV4L]: F:按版本记录 TypeLeast 变更，含 2.1.47 双端靛蓝热力图及 macOS 显现和翻页修复 | R:code:.github/release-notes.md | A:版本历史、Releases 下载入口 | S:-
 LICENSE[SS4M]: F:保存项目的GPL第三版许可原文 | R:code:THIRD-PARTY-NOTICES.md | A:GNU GPL v3 | S:-
-README.md[SG5T]: F:用英文介绍双端安装、听写、Quick Translate 与 Harness EQ，并在页首链接简体中文版 | R:code:README.zh-CN.md,code:apps/windows/README.md,code:docs/user-guide.en.md,code:apps/macos/README.md,code:service/lib/agent-library.js | A:语言切换、Windows 11 x64 2.1.45 下载、双端快捷键、划词译入语、Skill 归档提示词 | S:归档副本能独立调用并获授权后才移动指定原件。
-README.zh-CN.md[SU5T]: F:用简体中文介绍双端下载、听写、划词翻译和 Harness EQ，在页首链接英文主文档 | R:code:README.md,code:docs/user-guide.md,code:apps/windows/README.md,code:service/lib/agent-library.js | A:语言切换、Windows 11 x64 2.1.45 下载、macOS 下载、中文演示、默认快捷键、Skill 归档提示词 | S:只有验证归档副本可独立调用并获授权，才将指定原件移至废纸篓。
+README.md[SG5T]: F:用英文介绍双端安装、听写、Quick Translate 与 Harness EQ，并在页首链接简体中文版 | R:code:README.zh-CN.md,code:apps/windows/README.md,code:docs/user-guide.en.md,code:apps/macos/README.md,code:service/lib/agent-library.js | A:语言切换、Windows 11 x64 2.1.46 下载、双端快捷键、划词译入语、Skill 归档提示词 | S:归档副本能独立调用并获授权后才移动指定原件。
+README.zh-CN.md[SU5T]: F:用简体中文介绍双端下载、听写、划词翻译和 Harness EQ，在页首链接英文主文档 | R:code:README.md,code:docs/user-guide.md,code:apps/windows/README.md,code:service/lib/agent-library.js | A:语言切换、Windows 11 x64 2.1.46 下载、macOS 下载、中文演示、默认快捷键、Skill 归档提示词 | S:只有验证归档副本可独立调用并获授权，才将指定原件移至废纸篓。
 THIRD-PARTY-NOTICES.md[SS4T]: F:汇总双端随包组件、各厂Windows加速包及按需模型的来源和许可 | R:code:LICENSE,code:service/package.json,code:apps/windows/package-asr-runtimes.ps1 | A:Windows CPU语音基线、CUDA、DirectML、OpenVINO、嵌入字体 | S:-
 wrangler.jsonc[OV4T]: F:为Cloudflare部署声明静态资源输出 | R:code:site/build.sh | A:Workers静态站配置 | S:-
 README.en.md[SU5T]: F:为旧英文地址提供英文和简体中文 README 的跳转入口 | R:code:README.md,code:README.zh-CN.md | A:English、简体中文 | S:-
 
 ===/<repository>/.github/===
-release-notes-windows.md[SV4T]: F:向 Windows 更新器和发布页提供 2.1.45 的侧栏标签与英文页标题双语说明 | R:code:.github/workflows/release-windows.yml,code:apps/windows/TypeLeast.Core/ReleaseSummary.cs | A:typeleast-update双语摘要、Setup、Portable、SHA256SUMS.txt | S:更新器按语言标记取摘要，发布页保留完整安装和加速包说明。
-release-notes.md[SV5T]: F:提供 macOS 2.1.45 的中英文侧栏修订摘要和安装说明 | R:code:apps/macos/Sources/ReleaseSummary.swift,code:.github/workflows/release.yml,code:CHANGELOG.md | A:typeleast-update:zh、typeleast-update:en、安装与 Touch ID 迁移 | S:Windows 11 x64 使用独立更新渠道。应用先读当前语言的标记区块，GitHub 发布使用完整正文。
+release-notes-windows.md[SV4T]: F:向 Windows 更新器和发布页提供 2.1.47 靛蓝热力图和统一边框的双语说明 | R:code:.github/workflows/release-windows.yml,code:apps/windows/TypeLeast.Core/ReleaseSummary.cs | A:typeleast-update双语摘要、Setup、Portable、SHA256SUMS.txt | S:更新器按语言标记取摘要，发布页保留完整安装和加速包说明。
+release-notes.md[SV5T]: F:提供 macOS 2.1.47 靛蓝热力图、显现边缘与翻页修复的中英文摘要和安装说明 | R:code:apps/macos/Sources/ReleaseSummary.swift,code:.github/workflows/release.yml,code:CHANGELOG.md | A:typeleast-update:zh、typeleast-update:en、安装与 Touch ID 迁移 | S:Windows 11 x64 使用独立更新渠道。应用先读当前语言的标记区块，GitHub 发布使用完整正文。
 
 ===/<repository>/.github/workflows/===
 ci.yml[OQ6M]: F:手动调度服务、原生客户端与模型验证任务 | R:code:.github/workflows/release.yml,code:apps/macos/test.sh | A:workflow_dispatch | S:自动触发会与官网部署的跳过规则发生耦合
@@ -22,7 +22,7 @@ release-windows.yml[OV8S]: F:验证 Windows 安装、升级、界面与加速包
 release.yml[OV8S]: F:构建并发布已签名的Apple芯片安装包与更新包 | R:code:apps/macos/package.sh,code:.github/release-notes.md | A:workflow_dispatch的tag、draft、signing_mode参数 | S:要求UTC标注标签匹配当前main，拒绝替换已发布版本，旧临时签名只限v2.1.6。
 
 ===/<repository>/apps/macos/===
-Info.plist[FV6T]: F:声明 macOS 应用标识、版本、支持语言、系统要求和麦克风用途 | R:code:apps/macos/package.sh,code:apps/macos/Sources/Updater.swift | A:CFBundleShortVersionString 2.1.45、CFBundleVersion 289、CFBundleDevelopmentRegion en、LSMinimumSystemVersion 14.0 | S:发布资产命名和软件更新依赖短版本号。
+Info.plist[FV6T]: F:声明 macOS 应用标识、版本、支持语言、系统要求和麦克风用途 | R:code:apps/macos/package.sh,code:apps/macos/Sources/Updater.swift | A:CFBundleShortVersionString 2.1.47、CFBundleVersion 291、CFBundleDevelopmentRegion en、LSMinimumSystemVersion 14.0 | S:发布资产命名和软件更新依赖短版本号。
 README.md[SV4M]: F:用英文说明 macOS 构建、服务定位、会议、诊断和权限 | R:code:apps/macos/build.sh,code:apps/macos/package.sh,code:apps/macos/Sources/HubSettings.swift | A:构建与打包、Node.js 手动选择、状态目录与系统权限 | S:-
 TypeLeast.entitlements[FS5T]: F:声明硬化运行时下Mac应用麦克风权限 | R:code:apps/macos/package.sh,code:apps/macos/Info.plist | A:com.apple.security.device.audio-input | S:随包Node使用独立签名
 build.sh[OV7S]: F:编译原生客户端、打包语音进程与资源并签名或安装 | R:code:apps/macos/package.sh,code:apps/macos/Info.plist,code:service/package.json | A:--no-install、--test、TYPELEAST_RELEASE | S:安装前校验现有签名要求，失败保留原安装。复制依赖后裁掉 Mac 不用的 ONNX 及 OpenCC 和 YAML 的多余分发文件。
@@ -52,7 +52,7 @@ InfoPlist.strings[FL2T]: F:为系统麦克风权限请求提供英语说明 | R:
 InfoPlist.strings[FL2T]: F:为系统麦克风权限请求提供简体中文说明 | R:code:apps/macos/Info.plist | A:NSMicrophoneUsageDescription | S:-
 
 ===/<repository>/apps/macos/Sources/===
-ActivityCard.swift[DU7L]: F:展示首页统计、分享及 Cadence 周格，中文界面标题显示 Home | R:code:apps/macos/Sources/ActivityLog.swift,code:apps/macos/Sources/AppModel.swift,code:apps/macos/Sources/Theme.swift,code:apps/macos/Sources/Motion.swift,code:apps/macos/Sources/WindowHoverEffects.swift | A:InsightsPanel、Figure、ActivityCard、CadenceIdleWords、HeatmapMotion | S:统计格尺寸由容器分配，读数整行缩放。外侧留空，边框和悬停高光共用开边路径。活动按周平移，悬停只改变单格绘制；闲日同格不重抽，跨轮避开重复。
+ActivityCard.swift[DU7L]: F:展示首页统计、分享及 Cadence 周格，中文界面标题显示 Home | R:code:apps/macos/Sources/ActivityLog.swift,code:apps/macos/Sources/AppModel.swift,code:apps/macos/Sources/Theme.swift,code:apps/macos/Sources/Motion.swift,code:apps/macos/Sources/WindowHoverEffects.swift | A:InsightsPanel、Figure、ActivityCard、CadenceIdleWords、CadenceSquare、HeatmapMotion | S:统计格尺寸由容器分配，读数整行缩放。外侧留空，边框和悬停高光共用开边路径。活动按周平移，悬停只改变单格绘制；闲日同格不重抽，跨轮避开重复。 范围外首周格留白，标题行翻页。实色先在边框内合成，覆盖时整格中性。
 ActivityLog.swift[PD7S]: F:持久化每日口述次数、字数与耗时并从字数推算 Token | R:code:apps/macos/Sources/ActivityCard.swift,code:apps/macos/Sources/History.swift,code:apps/macos/Sources/DictationController.swift | A:ActivityLog.record、seedIfNeeded、clear、ActivityDay.estimatedTokens | S:新录音只在原活动记录附带英文词数，旧记录缺字段时按中日韩系数。没有独立用量账本，清空活动直接清空派生数字。
 AppDelegate+Dictation.swift[EB4T]: F:区分翻译快捷键的语音和选区动作，并按凭据条件转发听写 | R:code:apps/macos/Sources/AppDelegate.swift,code:apps/macos/Sources/SelectionTranslator.swift,code:apps/macos/Sources/DictationController.swift | A:TranslationShortcutAction.resolve、toggleDictation、dictationNeedsCredentials | S:空白选区走语音目标。选区跳过同语浮钮时，显式快捷键可改用不同的语音目标。凭据门控仅在开始时触发。 普通整理需要云端凭据时也走解锁流程。
 AppDelegate+SpeechModels.swift[AB5T]: F:转发语音模型下载、取消和本机存储清理并刷新完整目录 | R:code:apps/macos/Sources/ServiceClient.swift,code:apps/macos/Sources/AppDelegate.swift | A:manageSpeechModel、clearSpeechModelStorage、refreshHealth | S:繁忙时只接受取消；清理失败仍刷新目录以重对状态。
@@ -118,7 +118,7 @@ SigningAccess.swift[IS6T]: F:收紧指定本机签名身份的钥匙串访问权
 SpeechModelOptions.swift[DU5S]: F:展示本地语音模型下载、启用、取消和存储清理入口 | R:code:apps/macos/Sources/AppDelegate+SpeechModels.swift,code:apps/macos/Sources/ServiceClient.swift,code:apps/macos/Sources/Theme.swift | A:SpeechModelOptions | S:使用中的模型及繁忙操作受禁用门控；模型文件删除和取消使用固定悬停位置。中文下载项默认折叠，当前模型仍可见；英语沿用原列表。
 StartChime.swift[KH3T]: F:合成录音启停使用的轻量PCM提示音 | R:code:apps/macos/Sources/DictationController.swift | A:StartChime.pcm、stopPCM | S:-
 TerminalGuard.swift[DS7T]: F:过滤终端目标中的换行和可执行控制字符 | R:code:apps/macos/Sources/Delivery.swift,code:apps/macos/Sources/Inserter.swift | A:TerminalGuard.isTerminal、safeText | S:保留单行粘贴，避免模型产出的换行触发终端执行
-Theme.swift[CU5M]: F:定义日夜色板、云层白首页、活动色阶和按钮样式入口 | R:code:apps/macos/Sources/Typography.swift,code:apps/macos/Sources/HubPages.swift,code:apps/macos/Sources/ActivityCard.swift,code:apps/macos/Sources/Motion.swift | A:Theme、homeTileSurface、homeMetricBorder、heatEmptyShades、PrimaryButtonStyle、SecondaryButtonStyle | S:统计框使用浅色与深色独立的淡边，热力图空格边色与活动色阶独立。按钮共用悬停反馈，破坏性操作固定位置。
+Theme.swift[CU5M]: F:定义日夜色板、云层白首页、活动色阶和按钮样式入口 | R:code:apps/macos/Sources/Typography.swift,code:apps/macos/Sources/HubPages.swift,code:apps/macos/Sources/ActivityCard.swift,code:apps/macos/Sources/Motion.swift | A:Theme、homeTileSurface、homeMetricBorder、heatEmptyShades、PrimaryButtonStyle、SecondaryButtonStyle | S:统计框使用浅色与深色独立的淡边，白格边色由全部日期和图例共用，靛蓝四档分别适配明暗外观。按钮共用悬停反馈，破坏性操作固定位置。
 TranslationSunset.swift[DU3T]: F:绘制羊皮纸描边、浓黑基线和抹茶绿的无底五柱余晖图标 | R:code:apps/macos/Sources/SelectionTranslator.swift,code:apps/macos/Sources/AppIconArtwork.swift | A:TranslationSunset.displaySize、artworkSize | S:绘制14点、命中18点，悬停只抬图形半点。
 Typography.swift[CU4T]: F:集中提供界面、数字与原生文字字体 | R:code:apps/macos/Sources/Theme.swift,code:apps/macos/Sources/ActivityCard.swift | A:InterfaceTypography.localized、localizedAppKit、figure | S:-
 UpdateController.swift[AV7S]: F:协调手动和后台更新发现、下载与重启 | R:code:apps/macos/Sources/Updater.swift,code:apps/macos/Sources/UpdateProgressWindow.swift | A:check、scheduleChecks、blockingReason | S:后台检查不主动弹窗；忙于录音或提示词时阻断安装
@@ -152,7 +152,7 @@ PerformanceRegressionTests.swift[TP4L]: F:验证首页入场、统计渲染、�
 SettingsScrollTests.swift[TU4M]: F:验证设置分类切换与重开时真实滚动视图的行为 | R:code:apps/macos/Sources/HubSettings.swift,code:apps/macos/Sources/HubScrollView.swift | A:settingsScrollTests | S:系统状态隔离，等待后台反馈提交后才断言；测试不注册系统登录项。
 StubServer.swift[TN4S]: F:给客户端契约测试提供最小回环HTTP桩 | R:code:apps/macos/Sources/ServiceClient.swift | A:StubServer、Request、Response | S:-
 build-mlx.sh[TV4T]: F:验证MLX构建脚本选择当前Xcode生成的Metal库 | R:code:apps/macos/scripts/build-mlx.sh | A:独立脚本入口 | S:-
-main.swift[TQ5L]: F:运行 macOS 服务通信、录音重试、粘贴、设置迁移和窗口交互回归 | R:code:apps/macos/Sources/DictationController.swift,code:apps/macos/Sources/Inserter.swift,code:apps/macos/Sources/Settings.swift,code:apps/macos/Sources/ServiceClient.swift,code:apps/macos/Sources/History.swift | A:macOS 证明测试入口、回环服务与录音夹具 | S:旧的小模型偏好不能改变历史重整的主模型，两个旧短档提示词文件须原样保留。剪贴板回归使用独立粘贴板并要求桌面会话和显式测试开关。同一服务配置需保留未知键并拒绝覆盖损坏文件。 整理失败时原文只供重试，成稿和剪贴板保持空置或原状。
+main.swift[TQ5L]: F:运行 macOS 服务通信、录音重试、粘贴、设置迁移和窗口交互回归 | R:code:apps/macos/Sources/DictationController.swift,code:apps/macos/Sources/Inserter.swift,code:apps/macos/Sources/Settings.swift,code:apps/macos/Sources/ServiceClient.swift,code:apps/macos/Sources/History.swift | A:macOS 证明测试入口、回环服务与录音夹具 | S:旧的小模型偏好不能改变历史重整的主模型，两个旧短档提示词文件须原样保留。剪贴板回归使用独立粘贴板并要求桌面会话和显式测试开关。同一服务配置需保留未知键并拒绝覆盖损坏文件。 整理失败时原文只供重试，成稿和剪贴板保持空置或原状。 显现回归逐像素核对四档蓝色在两种外观、三种缩放下的边缘与初帧。
 package-names.sh[TV4T]: F:覆盖安全发布文件名和已有输出保护 | R:code:apps/macos/scripts/package-names.sh,code:apps/macos/package.sh | A:打包命名回归入口 | S:-
 package-runtime.mjs[TV4T]: F:用包内 Node 在隔离状态目录验证原生引擎、中文转换词典和服务启动 | R:code:apps/macos/package.sh,code:service/lib/variants.js,code:service/lib/server.js | A:安装包运行时冒烟检查 | S:校验包内 ESM 词典并用 applyVariants 实测简转繁。无已下载语音模型时健康请求仍返回 HTTP 200，ok 为 false。
 publisher-setup.py[TV4S]: F:以模拟下载和鉴权覆盖Mac发布证书安装脚本 | R:code:apps/macos/scripts/setup-release-signing.sh | A:Python夹具入口 | S:-
@@ -198,7 +198,7 @@ setup-publisher-on-mac.sh[OS5T]: F:引导所有者在Mac完成发布身份配置
 setup-release-signing.sh[OS7T]: F:将长期发布证书导入托管CI临时钥匙串 | R:code:.github/workflows/release.yml,code:apps/macos/scripts/cleanup-release-signing.sh | A:发布Secrets、TYPELEAST_SIGN_IDENTITY | S:正式发布不能临时生成另一发布身份
 
 ===/<repository>/apps/windows/===
-Directory.Build.props[FV4T]: F:共享 Windows 项目的 C# 编译选项与 2.1.45 程序集版本，规范可复现构建 | R:code:apps/windows/package.ps1,code:.github/workflows/release-windows.yml | A:LangVersion、Nullable、Version、PathMap | S:-
+Directory.Build.props[FV4T]: F:共享 Windows 项目的 C# 编译选项与 2.1.47 程序集版本，规范可复现构建 | R:code:apps/windows/package.ps1,code:.github/workflows/release-windows.yml | A:LangVersion、Nullable、Version、PathMap | S:-
 README.md[SV4T]: F:说明Windows 11 x64的构建、加速包、存储和交互验收 | R:code:apps/windows/package.ps1,code:apps/windows/package-asr-runtimes.ps1,code:docs/windows-parity.md | A:Setup、Portable、本机状态目录、Windows Hello | S:与 macOS 发同一版本时同步程序集及 manifest 版本，在 main 提交启动 Windows 独立发布流程。-
 package-asr-runtimes.ps1[OV8M]: F:打包CUDA、AMD DirectML和Intel OpenVINO的Windows x64语音运行时与许可证 | R:code:.github/workflows/release-windows.yml,code:service/lib/windows-asr-runtimes.js,code:THIRD-PARTY-NOTICES.md | A:TypeLeast-ASR-Runtime-win-x64包、runtime.json、abi、sherpa | S:上游下载绑定固定版本和哈希，AMD/Intel构建与推理ABI一致。拒绝覆盖同名产物和超发布平台大小限制的包。
 package.ps1[OV8S]: F:构建并验证Windows x64自包含应用、Setup和便携ZIP | R:code:apps/windows/installer/TypeLeast.iss,code:apps/windows/Directory.Build.props,code:service/scripts/setup-models.mjs,code:.github/workflows/release-windows.yml | A:NodeVersion、OutDir、CPU INT8模型、Setup、Portable | S:随包Node核对官方SHA256，服务与CPU模型可离线启动。三个厂商加速包单独构建。
@@ -287,7 +287,7 @@ TypeLeast.csproj[FV6T]: F:配置以Windows 11为目标的WPF客户端、WinForms
 UpdateController.cs[AV7S]: F:协调Windows更新发现、用户确认、进度与安装前状态复核 | R:code:apps/windows/TypeLeast/Updater.cs,code:apps/windows/TypeLeast/Ui/UpdateOfferWindow.cs,code:apps/windows/TypeLeast/Ui/UpdateProgressWindow.cs | A:AutoCheck、Check、Install、Available | S:本次运行选择稍后不再自动重复提醒同版本；下载后仍复核是否录音或提示词任务正在运行。
 Updater.cs[IV7S]: F:发现Windows发行版、下载并校验安装包，按安装形态完成更新 | R:code:apps/windows/TypeLeast.Core/WindowsRelease.cs,code:apps/windows/installer/TypeLeast.iss,code:apps/windows/TypeLeast/UpdateController.cs | A:CurrentVersion、IsInstalledCopy、NewestAsync、DownloadAsync、RunInstaller | S:校验清单来自GitHub；安装包源卡顿、失败或校验错误时可尝试下一源。便携版使用下载页。
 WindowsHelloVault.cs[IS8T]: F:以Windows Hello验证控制本机历史与凭据的应用内解锁 | R:code:apps/windows/TypeLeast/AppHost.cs,code:apps/windows/TypeLeast.Core/DpapiCredentialStore.cs,code:apps/windows/TypeLeast.Core/LocalHistory.cs | A:Locked、Verifying、UnlockAsync、Lock | S:只有系统报告无设备或未配置才回退当前用户DPAPI；验证拒绝或旧代次结果保持锁定。
-app.manifest[FV5T]: F:声明 2.1.45 Windows 应用身份、系统兼容性、按用户运行和每屏 DPI 感知 | R:code:apps/windows/TypeLeast/TypeLeast.csproj,code:apps/windows/TypeLeast/Ui/RecordingBar.cs | A:asInvoker、PerMonitorV2、longPathAware | S:-
+app.manifest[FV5T]: F:声明 2.1.47 Windows 应用身份、系统兼容性、按用户运行和每屏 DPI 感知 | R:code:apps/windows/TypeLeast/TypeLeast.csproj,code:apps/windows/TypeLeast/Ui/RecordingBar.cs | A:asInvoker、PerMonitorV2、longPathAware | S:-
 
 ===/<repository>/apps/windows/TypeLeast/Fonts/===
 Inter-OFL.txt[SS2T]: F:随Windows Inter字体保存开放字体许可 | R:- | A:OFL 1.1 | S:-
@@ -295,7 +295,7 @@ LibreCaslonText-OFL.txt[SS2T]: F:保存Windows内置Libre Caslon Text字体的�
 NotoSansSC-OFL.txt[SS2T]: F:随Windows Noto Sans SC字体保存开放字体许可 | R:- | A:OFL 1.1 | S:-
 
 ===/<repository>/apps/windows/TypeLeast/Ui/===
-ActivityView.cs[DU6S]: F:绘制 Windows 首页统计与分享入口，中文首页显示 Home | R:code:apps/windows/TypeLeast.Core/ActivityLog.cs,code:apps/windows/TypeLeast/Ui/MainWindow.cs,code:apps/windows/TypeLeast/Ui/Theme.cs | A:ActivityView.Insights、ShareButton | S:统计值和单位等比缩小，Cadence依据宽度重算周数，并在日期方格保留逐日悬停详情。
+ActivityView.cs[DU6S]: F:绘制 Windows 首页统计与分享入口，中文首页显示 Home | R:code:apps/windows/TypeLeast.Core/ActivityLog.cs,code:apps/windows/TypeLeast/Ui/MainWindow.cs,code:apps/windows/TypeLeast/Ui/Theme.cs | A:ActivityView.Insights、ShareButton | S:统计值和单位等比缩小，Cadence依据宽度重算周数，并在日期方格保留逐日悬停详情。 日期与图例共用圆角 Border，将靛蓝底色限定在边框内。
 AgentToolLibraryPage.cs[DU7S]: F:呈现Windows Harness EQ的本机扫描、选项确认、文件及GitHub导入、搜索和预览 | R:code:apps/windows/TypeLeast/AppHost.cs,code:apps/windows/TypeLeast.Core/ServiceClient.cs,code:service/lib/agent-library.js,code:apps/windows/TypeLeast/Ui/HarnessWheel.cs | A:AgentToolLibraryPage、Refresh | S:扫描与导入使用预览令牌二次确认，GitHub同时绑定修订。导入和可见性变化后刷新转盘条目。
 BetaPanel.cs[DU5S]: F:在Windows置顶浮层显示澄清问题、跳过和继续入口 | R:code:apps/windows/TypeLeast/BetaController.cs | A:ShowQuestions、SetBusy、Resume | S:非激活窗口保留原听写焦点
 Controls.cs[CU3T]: F:共享历史保留周期的设置选择控件 | R:code:apps/windows/TypeLeast.Core/AppSettings.cs | A:Controls.Retention | S:-
@@ -319,7 +319,7 @@ SettingsPage.cs[DU7L]: F:管理 Windows 设置页、统一整理提示词和模�
 SkiaLabel.cs[CU5T]: F:集中测量和绘制胶囊普通与Effort衬线文字 | R:code:apps/windows/TypeLeast/Ui/RecordingBar.cs,code:apps/windows/TypeLeast/Ui/IdleBar.cs,code:apps/windows/TypeLeast/TypeLeast.csproj | A:SkiaLabel.Measure、Draw | S:-
 SkiaSurface.cs[IU6T]: F:在WPF托管DPI感知的Skia图层并在图形上下文不可用时回退栅格 | R:code:apps/windows/TypeLeast/Ui/RecordingBar.cs,code:apps/windows/TypeLeast/Ui/IdleBar.cs | A:SkiaSurface、Redraw、Dispose | S:每种画布以同一布局坐标绘制，不把设备像素当作DIP。
 SpeechModelsPanel.cs[DU6S]: F:展示语音模型、推荐GPU及驱动资料、实际推理后端，以及加速包下载、切换和重试 | R:code:apps/windows/TypeLeast/AppHost.cs,code:apps/windows/TypeLeast.Core/GpuProbe.cs,code:apps/windows/TypeLeast.Core/Models.cs,code:apps/windows/TypeLeast.Core/Messages.cs | A:SpeechModelsPanel.View、Refresh | S:推荐显卡与传给切换请求的适配器共用排序。选择GPU后落回CPU允许重试；正在工作的已选包保持无操作。
-Theme.cs[CU6L]: F:集中提供Windows明暗色板、内嵌正文及衬线字体和共享WPF控件样式 | R:code:apps/windows/TypeLeast/Ui/MainWindow.cs,code:apps/windows/TypeLeast/Ui/ActivityView.cs,code:apps/windows/TypeLeast/Ui/HubMotion.cs,code:apps/windows/TypeLeast/Ui/SettingsPage.cs,code:apps/windows/TypeLeast/TypeLeast.csproj | A:Theme、ResolveDark、Apply、Font、SerifFont、HomeTileSurface、SettingRow | S:色板通过共享资源切换；界面使用定制Inter与Noto Sans SC，首页标题使用Libre Caslon Text并可回退Georgia。
+Theme.cs[CU6L]: F:集中提供Windows明暗色板、内嵌正文及衬线字体和共享WPF控件样式 | R:code:apps/windows/TypeLeast/Ui/MainWindow.cs,code:apps/windows/TypeLeast/Ui/ActivityView.cs,code:apps/windows/TypeLeast/Ui/HubMotion.cs,code:apps/windows/TypeLeast/Ui/SettingsPage.cs,code:apps/windows/TypeLeast/TypeLeast.csproj | A:Theme、ResolveDark、Apply、Font、SerifFont、HomeTileSurface、SettingRow | S:色板通过共享资源切换；界面使用定制Inter与Noto Sans SC，首页标题使用Libre Caslon Text并可回退Georgia。 四档活动靛蓝只映射热力图，并随主题切换。
 TrayMenu.cs[DU4S]: F:按指针和任务栏位置显示含服务状态的托盘菜单 | R:code:apps/windows/TypeLeast/Tray.cs,code:apps/windows/TypeLeast/AppHost.cs | A:TrayMenu.ShowAt | S:-
 UpdateOfferWindow.cs[DU4T]: F:询问是否立即安装已发现的Windows版本 | R:code:apps/windows/TypeLeast/UpdateController.cs | A:UpdateOfferWindow、UpdateNow | S:用户确认之前不下载或安装
 UpdateProgressWindow.cs[DU4S]: F:显示Windows下载、校验和安装各阶段进度 | R:code:apps/windows/TypeLeast/UpdateController.cs | A:Start、SetVersion、Report | S:-
@@ -378,7 +378,7 @@ dictation-task.js[DB4T]: F:识别独立听写、翻译和助手任务码 | R:cod
 effort-hint.js[KB7S]: F:识别 AI 目标应用和角色，构造模型推理档位问题并映射原生标签 | R:code:service/lib/service.js,code:service/lib/tasks/dictation.js,code:service/lib/parse-output.js | A:detectWindowsAgentId、detectAgentTarget、isTrivialAck、agentEffortAddendum、formatEffortLabel、recommendEffortHint | S:档位来自本次模型返回，缺档不推断；非 Agent 和纯确认不出标签，也不按口述长短分档。只有受支持宿主才根据明确的产品标题识别；普通聊天应用的标题不能触发推荐。
 fact-review.js[KB6S]: F:为翻译筛选事实复核并核对模型引用的证据 | R:code:service/lib/tasks/dictation.js,code:service/lib/tasks/translation.js | A:needsFactReview、changesCleanupConstraints、reviewFacts | S:只在翻译路径使用；核对数量、条件和遗漏，区分冲突和未验证。
 http.js[EN9L]: F:验证回环 HTTP 请求并分发听写、整理、模型管理、会议和社区操作 | R:code:service/lib/server.js,code:service/lib/service.js,code:service/lib/secure-channel.js,code:service/lib/prompts-chat.js,code:service/lib/tasks/speak.js | A:ROUTE_PREFIX、createHandler、hostAllowed、MAX_JSON_BYTES、MAX_META_BYTES | S:先查 Host 和认证并约束请求大小。音频及文字请求保留显式 skipCleanup、目标窗口标题和词表，不传旧短句分流策略。
-intent-audit.js[DB6T]: F:按来源与成稿意图进行可选二次编辑 | R:code:service/lib/tasks/dictation.js,code:service/lib/fact-review.js | A:auditIntentDraft | S:无改动、异常或超时保留现稿；使用成功路由且传播用户取消。
+intent-audit.js[DB6T]: F:按来源与成稿意图进行可选二次编辑 | R:code:service/lib/tasks/dictation.js,code:service/lib/fact-review.js | A:auditIntentDraft | S:按口述语言切换中英文编辑指令。复审可先定位编排旁白和迟说细节，有修订才替换初稿。用户取消要传播。
 llm.js[CR6S]: F:共享模型请求取消、截止时间和脱敏错误分类 | R:code:service/lib/openai-compat.js,code:service/lib/cleanup-task.js | A:ModelCallError、createDeadline、failureReason、failureDetail | S:区分用户取消和超时，超大定时器须限制到平台合法范围
 local-models.js[DS6T]: F:检查本地ONNX模型目录并生成受限识别配置 | R:code:service/lib/onnx-files.js,code:service/lib/local-recognizer.js | A:LOCAL_MODEL_TEMPLATES、inspectLocalModel、localConfig | S:外部模型描述只当数据，不接受任意原生配置
 local-recognizer.js[IS7S]: F:在独立子进程运行导入的识别模型或随包Windows GPU运行时 | R:code:service/lib/local-models.js,code:service/lib/asr.js,code:service/lib/windows-asr-runtimes.js | A:LocalModelProcess、modelEnvironment、loadRuntime | S:子进程只继承白名单环境；厂商原生addon仅在worker加载。提供方报告CPU回退时使尝试失败，便于上层统一回退。
@@ -463,7 +463,7 @@ setup-models.mjs[XV4T]: F:从远程清单或现有目录安装默认识别模型
 _headers[FS4T]: F:定义官网安全响应头及资源缓存 | R:code:site/index.html,code:wrangler.jsonc | A:Content-Security-Policy、Permissions-Policy、Cache-Control | S:官网禁用相机和麦克风请求
 build.sh[OV5T]: F:汇集静态页面、媒体和兼容插件目录到部署产物 | R:code:wrangler.jsonc,code:site/index.html | A:bash site/build.sh、site/dist | S:从文档媒体复制资源，旧客户端仍可读取存在的插件目录
 film.js[DU4M]: F:在官网绘制适配语言和主题的演示短片 | R:code:site/index.html,code:site/record-film.mjs | A:TypeLeastFilm.mount、setLang | S:同一渲染逻辑供在线浏览和离线录制
-index.html[EU6L]: F:呈现官网演示、双语产品说明和分平台下载入口 | R:code:site/film.js,code:site/build.sh,code:.github/workflows/release.yml | A:SITE.downloads、SITE.versions、applyLang | S:下载固定到发布文件。Windows 11 x64 的 Setup 与 Portable 对应 windows-v2.1.45；Apple 芯片版为 v2.1.45，Intel 为 v1.17.1。
+index.html[EU6L]: F:呈现官网演示、双语产品说明和分平台下载入口 | R:code:site/film.js,code:site/build.sh,code:.github/workflows/release.yml | A:SITE.downloads、SITE.versions、applyLang | S:下载固定到发布文件。Windows 11 x64 的 Setup 与 Portable 对应 windows-v2.1.46；Apple 芯片版为 v2.1.46，Intel 为 v1.17.1。
 record-film.mjs[XV3T]: F:用浏览器捕获演示帧并编码README媒体 | R:code:site/film.js | A:Playwright Chromium与ffmpeg录制入口 | S:-
 
 ===/<repository>/tools/recognition/===

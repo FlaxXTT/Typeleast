@@ -4,7 +4,6 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
-using System.Windows.Shapes;
 using TypeLeast.Core;
 
 namespace TypeLeast.Ui;
@@ -159,7 +158,7 @@ internal static class ActivityView
             {
                 var date = weekStart.AddDays(row);
                 FrameworkElement square;
-                if (date > today.Date) square = new Rectangle { Width = Cell, Height = Cell, RadiusX = 5, RadiusY = 5, Stroke = Theme.HeatBorder, StrokeThickness = 1 };
+                if (date > today.Date) square = Square(null);
                 else
                 {
                     var day = log.Day(date);
@@ -178,10 +177,10 @@ internal static class ActivityView
         return canvas;
     }
 
-    private static Rectangle Square(int level) => new()
+    private static Border Square(int? level) => new()
     {
-        Width = Cell, Height = Cell, RadiusX = 5, RadiusY = 5,
-        Fill = level == 0 ? Theme.HeatEmpty : Heat(level),
-        Stroke = Theme.HeatBorder, StrokeThickness = 1,
+        Width = Cell, Height = Cell, CornerRadius = new CornerRadius(4.5),
+        Background = level switch { null => null, 0 => Theme.HeatEmpty, int value => Heat(value) },
+        BorderBrush = Theme.HeatBorder, BorderThickness = new Thickness(1),
     };
 }

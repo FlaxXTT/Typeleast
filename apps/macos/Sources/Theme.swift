@@ -16,13 +16,6 @@ enum Theme {
                 blue: CGFloat(value & 0xFF) / 255, alpha: alpha)
     }
 
-    /// The Home reference is tagged Display P3. Keep its sampled colours in that space.
-    private static func referenceColour(_ value: UInt32) -> NSColor {
-        NSColor(displayP3Red: CGFloat((value >> 16) & 0xFF) / 255,
-                green: CGFloat((value >> 8) & 0xFF) / 255,
-                blue: CGFloat(value & 0xFF) / 255, alpha: 1)
-    }
-
     static let window = dynamic(hex(0xFFFFFF), hex(0x242121))
     static let sidebarLightRGB: UInt32 = 0xF7F6F5
     static let sidebarDarkRGB: UInt32 = 0x1D1A1A
@@ -101,9 +94,12 @@ enum Theme {
         homeTile,
     ]
     static let heatWhiteBorder = dynamic(hex(0xD6D6E0), hex(0xF2F1F0, 0.10))
-    static let heatHatch = dynamic(hex(0xC5C5C5), hex(0xF2F1F0, 0.06))
-    static let heat = [dynamic(referenceColour(0xECF0FE), hex(0x26304F)), dynamic(referenceColour(0xC6D2FC), hex(0x34458A)),
-                       dynamic(referenceColour(0xA0B4FB), hex(0x4A63C9)), dynamic(royalCobalt, hex(0x6E8BF5))]
+    static let heat = [
+        dynamic(hex(0xE5E8FC), hex(0x333D61)),
+        dynamic(hex(0xB9C4F1), hex(0x4F6094)),
+        dynamic(hex(0x8194D9), hex(0x8599D8)),
+        dynamic(hex(0x3D53A6), hex(0xB8C5F4)),
+    ]
 }
 
 struct InitialHeading: View {

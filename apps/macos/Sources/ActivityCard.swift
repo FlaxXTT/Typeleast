@@ -528,13 +528,17 @@ struct ActivityCard: View {
         let range = ActivityRange(endingOn: Date(), calendar: calendar)
         let reveal = Reveal(ready: revealReady, reduced: reduceMotion, presentation: model.homePresentationID)
         VStack(alignment: .leading, spacing: 0) {
-            Text(verbatim: "Cadence")
-                .font(.system(size: 24, weight: .medium, design: .serif))
-                .tracking(-0.45)
-                .foregroundColor(Theme.homeInk)
-                .frame(height: 28)
-                .padding(.horizontal, 7)
-                .accessibilityAddTraits(.isHeader)
+            HStack {
+                Text(verbatim: "Cadence")
+                    .font(.system(size: 24, weight: .medium, design: .serif))
+                    .tracking(-0.45)
+                    .foregroundColor(Theme.homeInk)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
+                navigation(log: log, range: range, calendar: calendar)
+            }
+            .frame(height: 28)
+            .padding(.horizontal, 7)
             GeometryReader { geo in
                 let weeks = range.weekCount
                 let availableWidth = max(0, geo.size.width - dayColumn)
@@ -565,9 +569,6 @@ struct ActivityCard: View {
                     .clipped()
                     .padding(.top, -ActivityTrack.revealHeadroom)
                     .offset(x: dayColumn)
-                    navigation(log: log, range: range, calendar: calendar)
-                        .frame(width: dayColumn + width)
-                        .offset(y: navigationY)
                     if let hover, let log, revealReady, !model.settingsPresented {
                         hoverTip(for: hover, log: log,
                                  size: CGSize(width: dayColumn + width, height: geo.size.height))
@@ -604,21 +605,10 @@ struct ActivityCard: View {
 
     private func weekdays(cell: CGFloat, rowStep: CGFloat) -> some View {
         let weekdays = ["S", "M", "T", "W", "T", "F", "S"]
-        let hatchWidth: CGFloat = 7
         return ForEach(0..<7, id: \.self) { row in
             Text(weekdays[row]).font(InterfaceTypography.localized(11)).foregroundColor(Theme.homeLabel)
                 .frame(width: 14, height: cell)
                 .offset(y: CGFloat(row) * rowStep)
-            Path { path in
-                for y in stride(from: -cell, through: cell, by: 5) {
-                    path.move(to: CGPoint(x: 0, y: y + hatchWidth))
-                    path.addLine(to: CGPoint(x: hatchWidth, y: y))
-                }
-            }
-            .stroke(Theme.heatHatch, lineWidth: 1)
-            .frame(width: hatchWidth, height: cell).clipped()
-            .offset(x: 16, y: CGFloat(row) * rowStep)
-            .accessibilityHidden(true)
         }
     }
 
@@ -679,13 +669,12 @@ struct ActivityCard: View {
     private func navigation(log: ActivityLog?, range: ActivityRange, calendar: Calendar) -> some View {
         let first = calendar.date(byAdding: .day, value: 7 * weekOffset, to: range.firstDay) ?? range.firstDay
         let earliest = log?.days.keys.min().flatMap { ActivityLog.parse($0, calendar: calendar) }
-        return HStack {
+        return HStack(spacing: 5) {
             Button { move(-ActivityTrack.scrollWeeks) } label: {
                 Image(systemName: "chevron.left").frame(width: navigationHeight, height: navigationHeight)
             }
             .disabled(earliest.map { first <= $0 } ?? true)
             .help(L10n.text("较早的活动"))
-            Spacer()
             Button { move(ActivityTrack.scrollWeeks) } label: {
                 Image(systemName: "chevron.right").frame(width: navigationHeight, height: navigationHeight)
             }
@@ -877,7 +866,6 @@ struct ActiveDaysReadout: View {
 }
 
 private struct ActivityTrack: View, Animatable {
-    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     static let scrollWeeks = 4
     static let preferredColumnStep: CGFloat = 22
@@ -899,7 +887,6 @@ private struct ActivityTrack: View, Animatable {
     var hoverEnabled: Bool
 
     private var faceSize: CGFloat { cell * 0.82 }
-    private var outlineWidth: CGFloat { colorScheme == .light ? 1 : 0.75 }
 
     var animatableData: Double {
         get { position }
@@ -936,10 +923,12 @@ private struct ActivityTrack: View, Animatable {
                     }
                 }
                 .overlay(alignment: .topLeading) {
-                    if week <= 0, let label = monthLabel(weekStart: date, calendar: calendar) {
+                    if !offscreen, week <= 0, let label = monthLabel(weekStart: date, calendar: calendar) {
                         InterfaceTypography.text(label, size: 11).foregroundColor(Theme.homeLabel)
                             .fixedSize()
-                            .offset(y: navigationY + 2)
+                            .frame(width: 29, alignment: .leading)
+                            .offset(x: min(max(0, x), max(0, CGFloat(weeks) * columnStep - Self.columnGap - 29)) - x,
+                                    y: navigationY + 2)
                     }
                 }
                 .offset(x: x)
@@ -961,41 +950,26 @@ private struct ActivityTrack: View, Animatable {
 
     @ViewBuilder
     private func cellView(date: Date, calendar: Calendar, region: String?, motion: HeatmapMotion.Sample, depth: Double) -> some View {
-        if let log {
+        if position == 0 && date < range.firstDay {
+            Color.clear.frame(width: faceSize, height: faceSize).accessibilityHidden(true)
+        } else if let log {
             let face = Group {
-                if date <= range.today && (position < 0 || date >= range.firstDay) {
+                if date <= range.today {
                     let day = log.day(date)
                     let description = Self.dateLabel(date) + " · " + Self.activityLabel(day)
                         + (day.dictations > 0 ? " · " + Self.tokenLabel(day) : "")
                     let level = ActivityLog.level(day.dictations)
                     let shade = level == 0 ? range.emptyShade(for: date, calendar: calendar, region: region) : 0
-                    let firstOutlinedShade = Theme.heatEmptyShades.count - (colorScheme == .light ? 2 : 1)
                     let hovering = date == hoveredDate
-                    Self.square(level, size: faceSize, emptyShade: shade)
-                        .shadow(color: .black.opacity(hovering ? 0.18 : level > 0 ? 0.12 : 0), radius: 1, y: 1)
-                        .overlay {
-                            if hovering || (level == 0 && shade >= firstOutlinedShade) {
-                                let rim = level > 0 ? Theme.homeInk.opacity(0.30) : Theme.accent.opacity(0.45)
-                                RoundedRectangle(cornerRadius: Theme.heatCellRadius, style: .continuous)
-                                    .strokeBorder(hovering ? rim : Theme.heatWhiteBorder, lineWidth: outlineWidth)
-                                    .allowsHitTesting(false)
-                            }
-                        }
+                    Self.square(level, size: faceSize, emptyShade: shade, cover: motion.cover)
+                        .shadow(color: .black.opacity((hovering ? 0.18 : level > 0 ? 0.12 : 0) * (1 - motion.cover)), radius: 1, y: 1)
                         .scaleEffect(hovering && !reduceMotion ? 1.07 : 1)
                         .offset(y: hovering && !reduceMotion ? -0.75 : 0)
                         .animation(reduceMotion ? nil : .easeOut(duration: hovering ? 0.11 : 0.14), value: hovering)
                         .accessibilityLabel(description)
                 } else {
-                    RoundedRectangle(cornerRadius: Theme.heatCellRadius, style: .continuous)
-                        .strokeBorder(Theme.heatWhiteBorder, lineWidth: outlineWidth)
-                        .frame(width: faceSize, height: faceSize)
+                    Self.square(nil, size: faceSize, cover: motion.cover)
                         .accessibilityHidden(true)
-                }
-            }
-            .overlay {
-                if motion.cover > 0 {
-                    Self.square(0, size: faceSize).opacity(motion.cover)
-                        .allowsHitTesting(false).accessibilityHidden(true)
                 }
             }
             .scaleEffect(motion.scale)
@@ -1020,10 +994,9 @@ private struct ActivityTrack: View, Animatable {
         }
     }
 
-    static func square(_ level: Int, size: CGFloat, emptyShade: Int = 0) -> some View {
-        RoundedRectangle(cornerRadius: Theme.heatCellRadius, style: .continuous)
-            .fill(level == 0 ? Theme.heatEmptyShades[emptyShade] : Theme.heat[min(3, level - 1)])
-            .frame(width: size, height: size)
+    static func square(_ level: Int?, size: CGFloat, emptyShade: Int = 0, cover: Double = 0) -> some View {
+        let fill = level.map { $0 == 0 ? Theme.heatEmptyShades[emptyShade] : Theme.heat[min(3, $0 - 1)] } ?? .clear
+        return CadenceSquare(fill: fill, cover: cover).frame(width: size, height: size)
     }
 
     private func monthLabel(weekStart: Date, calendar: Calendar) -> String? {
@@ -1048,6 +1021,30 @@ private struct ActivityTrack: View, Animatable {
         let tokens = day.estimatedTokens
         let count = L10n.formattedNumber(NSNumber(value: tokens), language: "en")
         return count + (tokens == 1 ? " token" : " tokens")
+    }
+}
+
+/// Clip the revealed face once, inside the rim, so antialiasing cannot expose
+/// an underlying activity colour at the outer edge of a covered cell.
+struct CadenceSquare: View {
+    @Environment(\.colorScheme) private var scheme
+    let fill: Color
+    var cover: Double = 0
+
+    var body: some View {
+        let rim: CGFloat = scheme == .light ? 1 : 0.75
+        let shape = RoundedRectangle(cornerRadius: Theme.heatCellRadius, style: .continuous)
+        ZStack {
+            if cover >= 1 {
+                Theme.heatEmpty
+            } else {
+                fill
+                if cover > 0 { Theme.heatEmpty.opacity(cover) }
+            }
+        }
+        .compositingGroup()
+        .clipShape(shape.inset(by: rim))
+        .overlay { shape.strokeBorder(Theme.heatWhiteBorder, lineWidth: rim) }
     }
 }
 

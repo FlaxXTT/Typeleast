@@ -95,8 +95,21 @@ if let index = CommandLine.arguments.firstIndex(of: "--cadence-hover-check"), Co
     let y = Int((view.isFlipped ? localPoint.y : view.bounds.height - localPoint.y)
                 / view.bounds.height * CGFloat(bitmap.pixelsHigh))
     let color = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB)
-    check("the day under the pointer is painted at its own position",
-          color.map { $0.blueComponent - $0.redComponent > 0.2 } == true, "pixel=\(x),\(y) color=\(String(describing: color))")
+    // Compare the sampled day to the current palette, including its empty-day shades.
+    let swatches = Theme.heatEmptyShades + Theme.heat
+    var nearest: Int?
+    app.appearance?.performAsCurrentDrawingAppearance {
+        guard let color else { return }
+        func distance(_ swatch: Color) -> CGFloat {
+            guard let rgb = NSColor(swatch).usingColorSpace(.sRGB) else { return .infinity }
+            return pow(rgb.redComponent - color.redComponent, 2)
+                + pow(rgb.greenComponent - color.greenComponent, 2)
+                + pow(rgb.blueComponent - color.blueComponent, 2)
+        }
+        nearest = swatches.indices.min { distance(swatches[$0]) < distance(swatches[$1]) }
+    }
+    check("the day under the pointer is painted at its own position", nearest == swatches.indices.last,
+          "pixel=\(x),\(y) color=\(String(describing: color)), nearest=\(String(describing: nearest))")
     let movement = NSEvent.mouseEvent(with: .mouseMoved, location: point, modifierFlags: [], timestamp: 0,
                                       windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 0, pressure: 0)!
     tracking.mouseMoved(with: movement)
@@ -1937,6 +1950,55 @@ do {
 } catch {
     check("translate decoding", false, String(describing: error))
 }
+
+/// Compare actual antialiased pixels, including rounded corners and fractional cell sizes.
+@MainActor
+func checkCadenceRim() {
+    for scheme in [ColorScheme.light, .dark] {
+        let width: CGFloat = scheme == .light ? 1 : 0.75
+        for scale in [CGFloat(1), 2, 3] {
+            func bitmap<V: View>(_ view: V) -> NSBitmapImageRep {
+                let content = view.frame(width: 16.5, height: 16.5).padding(2)
+                    .background(Color.black).environment(\.colorScheme, scheme)
+                let renderer = ImageRenderer(content: content)
+                renderer.scale = scale
+                return NSBitmapImageRep(cgImage: renderer.cgImage!)
+            }
+            func rgb(_ image: NSBitmapImageRep, _ x: Int, _ y: Int) -> [Int] {
+                var pixel = [Int](repeating: 0, count: 4)
+                image.getPixel(&pixel, atX: x, y: y)
+                return Array(pixel.prefix(3))
+            }
+            let shape = RoundedRectangle(cornerRadius: Theme.heatCellRadius, style: .continuous)
+            let interior = bitmap(shape.inset(by: width).fill(.white))
+            let empty = bitmap(CadenceSquare(fill: Theme.heatEmpty))
+            let label = "\(scheme) at \(scale)x"
+            for (level, color) in Theme.heat.enumerated() {
+                let hidden = bitmap(CadenceSquare(fill: color, cover: 1))
+                let partial = bitmap(CadenceSquare(fill: color, cover: 0.5))
+                let shown = bitmap(CadenceSquare(fill: color))
+                var cleanStart = true, stableRim = true
+                for y in 0..<empty.pixelsHigh {
+                    for x in 0..<empty.pixelsWide {
+                        let neutral = rgb(empty, x, y)
+                        if rgb(hidden, x, y) != neutral { cleanStart = false }
+                        if rgb(interior, x, y)[0] == 0 {
+                            if rgb(partial, x, y) != neutral || rgb(shown, x, y) != neutral { stableRim = false }
+                        }
+                    }
+                }
+                let c = empty.pixelsWide / 2
+                check("Cadence level \(level + 1) starts entirely neutral in \(label)", cleanStart)
+                check("Cadence level \(level + 1) stays inside the rim in \(label)", stableRim)
+                let mid = rgb(partial, c, c)
+                check("Cadence level \(level + 1) reveals its solid face in \(label)",
+                      rgb(hidden, c, c) != mid && mid != rgb(shown, c, c))
+            }
+        }
+    }
+}
+
+MainActor.assumeIsolated { checkCadenceRim() }
 
 // MARK: 26. activity heatmap: counts per day, streaks, levels; never any text
 do {
