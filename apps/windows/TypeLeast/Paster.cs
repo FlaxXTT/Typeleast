@@ -50,7 +50,7 @@ internal static class Paster
             session = Offer(payload, previous, process);
             if (session is null) return Outcome.Failed;
         }
-        else if (!Write(payload))
+        else if (!Write(payload, transient: true))
         {
             if (previous is not null) Discard(previous);
             Log.Write("clipboard.fail");
@@ -150,6 +150,23 @@ internal static class Paster
     private static readonly bool DelayedRendering = true;
     private const uint GMEM_MOVEABLE = 2, WM_RENDERFORMAT = 0x0305, WM_RENDERALLFORMATS = 0x0306, WM_DESTROYCLIPBOARD = 0x0307;
     private static readonly uint HtmlFormat = Native.RegisterClipboardFormatW(ClipboardFormats.Html);
+    private static readonly uint ExcludeMonitorFormat = Native.RegisterClipboardFormatW("ExcludeClipboardContentFromMonitorProcessing");
+    private static readonly uint CanIncludeInHistoryFormat = Native.RegisterClipboardFormatW("CanIncludeInClipboardHistory");
+    private static readonly uint CanUploadToCloudFormat = Native.RegisterClipboardFormatW("CanUploadToCloudClipboard");
+
+    /// <summary>Tell Windows Clipboard History (Win+V), Cloud Clipboard, and clipboard monitors to skip this item.</summary>
+    private static void MarkTransient()
+    {
+        static void PutZeroDword(uint format)
+        {
+            if (format == 0) return;
+            var block = Block([0, 0, 0, 0]);
+            if (block != IntPtr.Zero && Native.SetClipboardData(format, block) == IntPtr.Zero) Native.GlobalFree(block);
+        }
+        PutZeroDword(ExcludeMonitorFormat);
+        PutZeroDword(CanIncludeInHistoryFormat);
+        PutZeroDword(CanUploadToCloudFormat);
+    }
 
     /// <summary>A hidden message-only window: it owns what TypeLeast puts on the clipboard (EmptyClipboard with
     /// no owner window makes SetClipboardData fail) and receives the delayed-rendering requests.</summary>
@@ -268,7 +285,7 @@ internal static class Paster
 
     /// <summary>Write data now. Every block is made before the clipboard is touched: if one cannot be made,
     /// the clipboard stays as it was.</summary>
-    private static bool Write(List<(uint Format, byte[] Data)> data)
+    private static bool Write(List<(uint Format, byte[] Data)> data, bool transient = false)
     {
         var blocks = new List<(uint, IntPtr)>();
         foreach (var (format, bytes) in data)
@@ -278,7 +295,12 @@ internal static class Paster
             blocks.Add((format, block));
         }
         if (!Open(Owner.Handle)) { Discard(blocks); return false; }
-        try { return ClipboardHandover.Commit(blocks, Win32Sink.Instance); }
+        try
+        {
+            if (!ClipboardHandover.Commit(blocks, Win32Sink.Instance)) return false;
+            if (transient) MarkTransient();
+            return true;
+        }
         finally { Native.CloseClipboard(); }
     }
 
@@ -286,7 +308,11 @@ internal static class Paster
     private static void Restore(List<(uint Format, IntPtr Block)> saved)
     {
         if (!Open(Owner.Handle)) { Discard(saved); Log.Write("clipboard.restore.fail"); return; }
-        try { if (!ClipboardHandover.Commit(saved, Win32Sink.Instance)) Log.Write("clipboard.restore.fail"); }
+        try
+        {
+            if (!ClipboardHandover.Commit(saved, Win32Sink.Instance)) Log.Write("clipboard.restore.fail");
+            else MarkTransient();
+        }
         finally { Native.CloseClipboard(); }
     }
 
@@ -302,6 +328,7 @@ internal static class Paster
             var session = new Session(payload, previous, target);
             active = session;
             foreach (var (format, _) in payload) Native.SetClipboardData(format, IntPtr.Zero);
+            MarkTransient();
             return session;
         }
         finally { Native.CloseClipboard(); }

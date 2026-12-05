@@ -2,6 +2,11 @@
 
 每个版本的安装包都在 [Releases](https://github.com/FlaxXTT/Typeleast/releases) 页面。
 
+## 2.1.51（2026-12-05）
+
+- macOS 与 Windows：修复听写临时粘贴及恢复旧剪贴板时仍会被系统剪贴板历史（macOS Spotlight 剪贴板 / Windows `Win + V`）与跨设备云剪贴板记录的问题。
+- 全仓库：移除已废弃的隐藏用户画像（`/profile`）及无引用冗余代码。
+
 ## 2.1.50（2026-12-05）
 
 - macOS：修复云端语音识别或拼写复核 WebSocket 超时后异步回调未恢复，导致听写悬浮胶囊永久卡在 “Mulling” 状态的问题。
