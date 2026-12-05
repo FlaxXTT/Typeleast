@@ -421,7 +421,6 @@ export class VoicePolishService {
         translatePrompt: request.translatePrompt ?? "",
         translateTo: request.translateTo ?? null,
         variants: request.variants ?? null,
-        profile: request.profile ?? "",
       });
       const result = {
         requestId: request.requestId,

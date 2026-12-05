@@ -277,14 +277,13 @@ public sealed class ServiceClient
 
     /// <summary>The body of /dictate: a JSON object (its length in x-voice-meta-bytes), then the WAV.
     /// <paramref name="baseline"/> is 提示词模式's draft: the text selected when it started.</summary>
-    public static (byte[] Body, int MetaBytes) DictateBody(byte[] wav, string? profile, string? baseline = null,
+    public static (byte[] Body, int MetaBytes) DictateBody(byte[] wav, string? baseline = null,
         string? targetWindowTitle = null, IReadOnlyList<string>? protectedTerms = null,
         string? translatePrompt = null)
     {
         var meta = new Dictionary<string, object>();
         if (!string.IsNullOrWhiteSpace(targetWindowTitle)) meta["targetWindowTitle"] = targetWindowTitle[..Math.Min(targetWindowTitle.Length, 200)];
         if (protectedTerms is { Count: > 0 }) meta["protectedTerms"] = protectedTerms;
-        if (!string.IsNullOrEmpty(profile)) meta["profile"] = profile;
         if (!string.IsNullOrEmpty(baseline)) meta["baseline"] = baseline;
         if (!string.IsNullOrEmpty(translatePrompt)) meta["translatePrompt"] = translatePrompt;
         if (meta.Count == 0) return (wav, 0);
@@ -292,11 +291,9 @@ public sealed class ServiceClient
         return ([.. json, .. wav], json.Length);
     }
 
-    /// <param name="profile">The description of the user's work learned from History, sent with every
-    /// dictation; the service keeps no copy.</param>
     public Task<DictateResponse> DictateAsync(byte[] wav, string language, string appHint, string strength,
         LlmRoute? llm, byte[]? fieldContext = null, CancellationToken ct = default, string? betaSession = null,
-        string? translateTo = null, string? variants = null, string? profile = null, Action<TaskProgress>? onProgress = null,
+        string? translateTo = null, string? variants = null, Action<TaskProgress>? onProgress = null,
         string? baseline = null, string? targetWindowTitle = null,
         IReadOnlyList<string>? protectedTerms = null, string? translatePrompt = null) =>
         Once(async () =>
@@ -315,7 +312,7 @@ public sealed class ServiceClient
             if (!string.IsNullOrEmpty(betaSession)) headers["x-voice-beta-session"] = betaSession;
             if (!string.IsNullOrEmpty(translateTo)) headers["x-voice-translate"] = translateTo;
             if (!string.IsNullOrEmpty(variants)) headers["x-voice-variants"] = variants;
-            var (payload, metaBytes) = DictateBody(wav, profile, baseline, targetWindowTitle, protectedTerms, translatePrompt);
+            var (payload, metaBytes) = DictateBody(wav, baseline, targetWindowTitle, protectedTerms, translatePrompt);
             headers["x-voice-meta-bytes"] = metaBytes.ToString(System.Globalization.CultureInfo.InvariantCulture);
             var content = new ByteArrayContent(payload);
             content.Headers.ContentType = new MediaTypeHeaderValue("audio/wav");
@@ -345,14 +342,14 @@ public sealed class ServiceClient
     }
 
     public Task<DictateResponse> PolishAsync(string text, string language, string strength, LlmRoute? llm, string? translateTo,
-        string? variants, CancellationToken ct, byte[]? fieldContext = null, string? profile = null, string? betaSession = null,
+        string? variants, CancellationToken ct, byte[]? fieldContext = null, string? betaSession = null,
         string? source = null, string? baseline = null, string? targetWindowTitle = null,
         IReadOnlyList<string>? protectedTerms = null, string? translatePrompt = null) =>
         Once(async () =>
         {
             using var context = fieldContext is null ? null : JsonDocument.Parse(fieldContext);
             var json = JsonSerializer.Serialize(new { text, language, strength, task = translateTo is not null ? "translation" : strength == "promptbeta" ? "assistant" : "dictation", llm, translateTo, variants,
-                fieldContext = context?.RootElement, profile = profile ?? "", betaSession, source, baseline,
+                fieldContext = context?.RootElement, betaSession, source, baseline,
                 targetWindowTitle, protectedTerms, translatePrompt }, Json.Options);
             var (status, body) = await SendAsync(HttpMethod.Post, "/polish", new StringContent(json, Encoding.UTF8, "application/json"),
                 new Dictionary<string, string>(), DictateTimeout, ct).ConfigureAwait(false);

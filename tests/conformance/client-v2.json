@@ -48,24 +48,21 @@
       "language": "zh",
       "strength": "prompt",
       "translateTo": null,
-      "variants": null,
-      "profile": ""
+      "variants": null
     },
     {
       "id": "translate-variants",
       "language": "zh",
       "strength": "prompt",
       "translateTo": "en",
-      "variants": "zh=tw,en=gb",
-      "profile": "做 CFD 仿真的工程师"
+      "variants": "zh=tw,en=gb"
     },
     {
-      "id": "beta-no-profile",
+      "id": "beta",
       "language": "auto",
       "strength": "promptbeta",
       "translateTo": null,
-      "variants": null,
-      "profile": ""
+      "variants": null
     }
   ],
   "responseCases": [

@@ -78,12 +78,6 @@ test("the service listens on loopback, publishes its port, and serves the contra
       assert.equal(dictated.json.fallback, true);
       assert.equal(dictated.json.fallbackReason, "no-api-key");
       assert.notEqual(dictated.json.text, '', 'a result is inserted, never held');
-      // The learned description rides ahead of the audio in a JSON object.
-      const meta = Buffer.from(JSON.stringify({ profile: "做 CFD 仿真" }));
-      const withMeta = await raw(handle.port, { method: "POST", path: "/api/voice-polish/dictate",
-        headers: { ...auth, "content-type": "audio/wav", "x-voice-meta-bytes": String(meta.length) }, body: Buffer.concat([meta, wav(0.5)]) });
-      assert.equal(withMeta.status, 200);
-      assert.notEqual(withMeta.json.text, "");
       const skip = Buffer.from(JSON.stringify({ skipCleanup: true }));
       const transcription = await raw(handle.port, { method: "POST", path: "/api/voice-polish/dictate",
         headers: { ...auth, "content-type": "audio/wav", "x-voice-meta-bytes": String(skip.length) },

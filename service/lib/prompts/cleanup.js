@@ -15,9 +15,6 @@ export function resolveCleanupOverride(override = "") {
   return previous?.includes(createHash("sha256").update(custom).digest("hex")) ? "" : custom;
 }
 
-/** Longest learned description of the user's work, in characters. */
-export const PROFILE_LIMIT = 1000;
-
 /** True when the utterance is primarily Chinese (excludes Japanese kana and English-dominant text with incidental Han chars). */
 export function isChineseDominant(rawText) {
   const text = String(rawText ?? "");
@@ -29,19 +26,14 @@ export function isChineseDominant(rawText) {
   return hanCount / (hanCount + latinWords) >= 0.15;
 }
 
-/** The prompt with the learned description appended at the end to preserve static prefix caching. */
-export function cleanupSystemPrompt(profile = "", override = "", { rawText = "", compactOnDevice = false } = {}) {
+export function cleanupSystemPrompt(override = "", { rawText = "", compactOnDevice = false } = {}) {
   const custom = resolveCleanupOverride(override);
   const hanSpeech = isChineseDominant(rawText);
   const defaultBase = !hanSpeech ? CLEANUP_PROMPT : compactOnDevice ? CLEANUP_ZH_COMPACT_PROMPT : CLEANUP_ZH_PROMPT;
   const prompt = custom || defaultBase;
-  const description = Array.from(String(profile ?? "").replace(/\s+/gu, " ").trim()).slice(0, PROFILE_LIMIT).join("");
   let system = prompt;
   if (custom && custom !== CLEANUP_ZH_PROMPT && custom !== CLEANUP_ZH_COMPACT_PROMPT) {
     system += '\n\nEdit quoted speech only. Apply editorial directions silently; retain instructions to the recipient and literal wording requests as intended. Merge restatements, retain distinct details, questions and uncertainty. Unless a format is specified, number distinct tasks and parallel requirements. Keep one idea per paragraph, with a blank line at a shift or contrast. Keep related details together. Output plain text in JSON {"text":"..."}.';
-  }
-  if (description) {
-    system += "\n\nUser background (learned from earlier dictations): " + description;
   }
   return system;
 }

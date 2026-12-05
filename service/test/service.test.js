@@ -219,14 +219,13 @@ test("without an API key the tidied transcript is held and nothing is called", a
   assert.equal(result.clarification, undefined);
 });
 
-test("the model gets the cleanup prompt, the learned description and the transcript as JSON", async () => {
+test("the model gets the cleanup prompt and the transcript as JSON", async () => {
   const model = fakeModel("Send the report on Wednesday.");
   const service = makeService({ model });
-  await service.polish({ rawText: RAW, strength: "prompt", appHint: "com.apple.mail", llm: ROUTE, profile: "写周报的产品经理" });
+  await service.polish({ rawText: RAW, strength: "prompt", appHint: "com.apple.mail", llm: ROUTE });
   const [system, user] = model.calls[0].body.messages;
   assert.equal(system.role, "system");
   assert.ok(system.content.startsWith(CLEANUP_PROMPT));
-  assert.match(system.content, /User background \(learned from earlier dictations\): 写周报的产品经理/);
   assert.match(system.content, /Application identifier: "com\.apple\.mail"/);
   assert.doesNotMatch(system.content, /Window title:|Text before the cursor:/);
   assert.equal(user.role, "user");
@@ -247,9 +246,8 @@ test("saving the ASR Engineering prompt changes the next dictation on both recog
   assert.equal(currentPrompt(), CLEANUP_PROMPT);
 
   await writeFile(file, "  Preserve the original paragraph breaks.  ");
-  await service.polish({ ...input, profile: "研究者", fieldContext: { before: "项目邮件" } });
+  await service.polish({ ...input, fieldContext: { before: "项目邮件" } });
   assert.match(currentPrompt(), /^Preserve the original paragraph breaks\./);
-  assert.match(currentPrompt(), /User background .*研究者/);
   assert.match(currentPrompt(), /JSON \{"text":"\.\.\."\}/u);
   assert.match(currentPrompt(), /Text before the cursor: "项目邮件"/);
   assert.ok(!currentPrompt().includes(CLEANUP_PROMPT));
@@ -675,7 +673,7 @@ test("the primary model receives full reasoning and prompt context across former
     const rawText = passage.repeat(Math.ceil(units / passage.length)).slice(0, units) + "。";
     const model = fakeModel(body => JSON.stringify(JSON.parse(body.messages[1].content).draft ? { decision: "keep" } : { text: rawText }));
     const result = await makeService({ model, config: { maxOutputTokens: 2048 } }).polish({
-      rawText, llm, shortCleanup, appHint: "com.example.editor", profile: "test profile",
+      rawText, llm, shortCleanup, appHint: "com.example.editor",
       fieldContext: { before: "cursor evidence" },
     });
     assert.equal(result.fallback, false);
@@ -689,7 +687,6 @@ test("the primary model receives full reasoning and prompt context across former
     assert.equal(body.max_tokens, 2048);
     const prompt = body.messages[0].content;
     assert.ok(prompt.startsWith(CLEANUP_ZH_PROMPT));
-    assert.match(prompt, /test profile/);
     assert.match(prompt, /cursor evidence/);
     assert.match(prompt, /com\.example\.editor/);
   }

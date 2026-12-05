@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { CLEANUP_PROMPT, CLEANUP_ZH_PROMPT, cleanupSystemPrompt, isChineseDominant, PROFILE_LIMIT } from "../lib/prompts/cleanup.js";
+import { CLEANUP_PROMPT, CLEANUP_ZH_PROMPT, cleanupSystemPrompt, isChineseDominant } from "../lib/prompts/cleanup.js";
 import { directTranslatePrompt, TRANSLATE_PROMPT, translateBatches, translateUserMessage } from "../lib/prompts/translate.js";
 import { buildUserMessage, HARNESS_ADDENDUM_MARKER, PROMPT_SOURCES, PROMPT_VERSION, systemPromptFor } from "../lib/prompt.js";
 import { dictationUsesMarkdown, splitLayoutDirection } from "../lib/dictation-format.js";
@@ -12,7 +12,7 @@ test("the dictation prompt is the maintainer's cleanup.md, verbatim", () => {
   const file = readFileSync(new URL("../lib/prompts/cleanup.md", import.meta.url), "utf8").trim();
   assert.equal(CLEANUP_PROMPT, file);
   assert.equal(systemPromptFor(), CLEANUP_PROMPT);
-  assert.equal(systemPromptFor({ fieldContext: null, profile: "" }), CLEANUP_PROMPT);
+  assert.equal(systemPromptFor({ fieldContext: null }), CLEANUP_PROMPT);
 });
 
 test("the cloud cleanup templates use the same JSON output contract", () => {
@@ -22,27 +22,19 @@ test("the cloud cleanup templates use the same JSON output contract", () => {
   }
 });
 
-test("the learned description is appended after static rules for prefix caching and is capped", () => {
-  const prompt = cleanupSystemPrompt("做 CFD 仿真的工程师");
-  assert.ok(prompt.startsWith(CLEANUP_PROMPT));
-  assert.equal(prompt, CLEANUP_PROMPT + "\n\nUser background (learned from earlier dictations): 做 CFD 仿真的工程师");
-  const long = cleanupSystemPrompt("字".repeat(PROFILE_LIMIT + 50));
-  assert.equal(long.length - CLEANUP_PROMPT.length, "\n\nUser background (learned from earlier dictations): ".length + PROFILE_LIMIT);
-});
-
 test("isChineseDominant excludes Japanese kana and English-dominant mixed utterances", () => {
   assert.equal(isChineseDominant("今天下午三点开会，把三个需求过一下。"), true);
   assert.equal(isChineseDominant("帮我把 v2.1.31 的 API 接口文档补齐。"), true);
   assert.equal(isChineseDominant("今日の会議は3時からです。よろしくお願いします。"), false);
   assert.equal(isChineseDominant("We should ship the new API before Friday and test 微信 login flow."), false);
-  assert.equal(cleanupSystemPrompt("", "", { rawText: "今日の会議は3時からです。" }), CLEANUP_PROMPT);
-  assert.equal(cleanupSystemPrompt("", "", { rawText: "We should ship the new API before Friday and test 微信 login flow." }), CLEANUP_PROMPT);
-  assert.equal(cleanupSystemPrompt("", "", { rawText: "今天下午三点开会，把三个需求过一下。" }), CLEANUP_ZH_PROMPT);
+  assert.equal(cleanupSystemPrompt("", { rawText: "今日の会議は3時からです。" }), CLEANUP_PROMPT);
+  assert.equal(cleanupSystemPrompt("", { rawText: "We should ship the new API before Friday and test 微信 login flow." }), CLEANUP_PROMPT);
+  assert.equal(cleanupSystemPrompt("", { rawText: "今天下午三点开会，把三个需求过一下。" }), CLEANUP_ZH_PROMPT);
 });
 
 test("the custom dictation prompt retains question, uncertainty, and nested-outline guidance", () => {
   const custom = "Tidy this transcript.";
-  const prompt = cleanupSystemPrompt("", custom);
+  const prompt = cleanupSystemPrompt(custom);
   assert.ok(prompt.startsWith(custom));
   assert.match(prompt, /questions and uncertainty/iu);
   for (const system of [cleanupSystemPrompt(), prompt]) {

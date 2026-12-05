@@ -317,11 +317,10 @@ AppSettings LoadSettings(string path) => AppSettings.Load(path, TestHistoryProte
         {
             var id = sample.GetProperty("id").GetString();
             string? Optional(string name) => sample.GetProperty(name).ValueKind == JsonValueKind.Null ? null : sample.GetProperty(name).GetString();
-            var profile = sample.GetProperty("profile").GetString()!;
             var language = sample.GetProperty("language").GetString()!;
             var strength = sample.GetProperty("strength").GetString()!;
             await client.DictateAsync(sampleWav, language, "example.editor", strength, null,
-                translateTo: Optional("translateTo"), variants: Optional("variants"), profile: profile);
+                translateTo: Optional("translateTo"), variants: Optional("variants"));
             Eq("shared request path: " + id, stub.LastPath, "/api/voice-polish/dictate");
             Eq("shared request language: " + id, stub.LastHeaders.GetValueOrDefault("x-voice-language"), language);
             Eq("shared request mode: " + id, stub.LastHeaders.GetValueOrDefault("x-voice-strength"), strength);
@@ -329,26 +328,17 @@ AppSettings LoadSettings(string path) => AppSettings.Load(path, TestHistoryProte
             Eq("shared request variants: " + id, stub.LastHeaders.GetValueOrDefault("x-voice-variants"), Optional("variants"));
             var metaBytes = int.Parse(stub.LastHeaders["x-voice-meta-bytes"]);
             Check("shared meta length: " + id, metaBytes >= 0 && metaBytes <= stub.LastBody.Length);
-            var sentProfile = "";
-            if (metaBytes > 0)
-            {
-                using var meta = JsonDocument.Parse(stub.LastBody.AsMemory(0, metaBytes));
-                sentProfile = meta.RootElement.GetProperty("profile").GetString() ?? "";
-            }
-            Eq("shared profile: " + id, sentProfile, profile);
             Check("shared WAV tail: " + id, stub.LastBody.AsSpan(metaBytes).SequenceEqual(sampleWav));
         }
     }
 
-    var (withProfile, profileBytes) = ServiceClient.DictateBody(new byte[] { 1, 2 }, "写周报");
-    Eq("the description goes first, in a JSON object", JsonSerializer.Deserialize<JsonElement>(withProfile.AsSpan(0, profileBytes)).GetProperty("profile").GetString(), "写周报");
-    Eq("no description: the body is the WAV", ServiceClient.DictateBody(new byte[] { 1 }, null).MetaBytes, 0);
+    Eq("no metadata: the body is the WAV", ServiceClient.DictateBody(new byte[] { 1 }).MetaBytes, 0);
     Eq("selection: Chinese goes to the translate target", SelectionLanguage.Target("今天开会", "en"), "en");
     Eq("selection: English with an English target comes back in Chinese", SelectionLanguage.Target("Ship it today", "en"), "zh");
     Eq("selection: with a Chinese target, Chinese goes to English", SelectionLanguage.Target("今天开会", "zh"), "en");
     Eq("selection: other targets are kept", SelectionLanguage.Target("Ship it today", "ja"), "ja");
-    var (withBaseline, baselineBytes) = ServiceClient.DictateBody(new byte[] { 1 }, null, "原提示词");
-    Eq("提示词模式's draft travels in the same object", JsonSerializer.Deserialize<JsonElement>(withBaseline.AsSpan(0, baselineBytes)).GetProperty("baseline").GetString(), "原提示词");
+    var (withBaseline, baselineBytes) = ServiceClient.DictateBody(new byte[] { 1 }, "原提示词");
+    Eq("提示词模式's draft travels in the JSON object", JsonSerializer.Deserialize<JsonElement>(withBaseline.AsSpan(0, baselineBytes)).GetProperty("baseline").GetString(), "原提示词");
 
     // The service proves it is ours before anything is sent to it.
     Eq("HMAC proof matches the service's (RFC 4231 case 2 key)",

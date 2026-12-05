@@ -73,7 +73,6 @@ export async function runDictation(ctx, { cleanupOverride = "", pendingCorrectio
     const prompt = systemPromptFor({
       appHint: request.appHint,
       fieldContext: redactFieldContext(normalizeFieldContext(request.fieldContext), redactOn),
-      profile: ctx.redact(String(request.profile ?? "")),
       cleanupOverride: ctx.redact(activeOverride),
       rawText: redacted,
       compactOnDevice: compactZhOnDevice,

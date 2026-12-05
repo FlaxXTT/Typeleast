@@ -199,7 +199,7 @@ internal sealed class AppHost : IDictationHost
             {
                 if (ActiveRoute is not { } route) return null;
                 var result = await Client.PolishAsync(text, Settings.Language, "prompt", route, target, Settings.VariantsHeader,
-                    cancellation, profile: "", translatePrompt: AppPaths.ReadTranslationPrompt());
+                    cancellation, translatePrompt: AppPaths.ReadTranslationPrompt());
                 // A failed translation comes back as the original text: report it instead of showing it.
                 return result.Fallback ? null : result.InsertableText;
             },

@@ -607,23 +607,20 @@ do {
     check("actual transport failure still marks the service unavailable", ServiceError.transport("fixture connection refused").serviceUnavailable)
 }
 
-// MARK: 7. the learned description rides with each dictation
+// MARK: 7. metadata rides with each dictation
 
 do {
     let wav = Data(repeating: 1, count: 64)
-    let none = ServiceClient.dictateBody(wav: wav, profile: "")
-    checkEq("no description: the body is the WAV", none.body, wav)
-    checkEq("no description: zero bytes", none.metaBytes, 0)
-    let some = ServiceClient.dictateBody(wav: wav, profile: "做 CFD 仿真的工程师")
-    let json = some.body.prefix(some.metaBytes)
-    checkEq("the description comes first, in a JSON object", (try? JSONSerialization.jsonObject(with: json)) as? [String: String], ["profile": "做 CFD 仿真的工程师"])
-    checkEq("then the WAV", some.body.suffix(from: some.body.startIndex + some.metaBytes), wav)
-    _ = try client.dictateSync(wav: wav, language: "zh", appBundleId: "com.apple.TextEdit", strength: "prompt", profile: "做 CFD 仿真的工程师")
-    checkEq("its length is in the header", state.lastRequest?.header("x-voice-meta-bytes"), String(some.metaBytes))
-    let draft = ServiceClient.dictateBody(wav: wav, profile: "", baseline: "选中的提示词")
-    checkEq("提示词模式's draft travels in the same JSON object", (try? JSONSerialization.jsonObject(with: draft.body.prefix(draft.metaBytes))) as? [String: String], ["baseline": "选中的提示词"])
+    let none = ServiceClient.dictateBody(wav: wav)
+    checkEq("no metadata: the body is the WAV", none.body, wav)
+    checkEq("no metadata: zero bytes", none.metaBytes, 0)
+    let draft = ServiceClient.dictateBody(wav: wav, baseline: "选中的提示词")
+    checkEq("提示词模式's draft travels in the JSON object", (try? JSONSerialization.jsonObject(with: draft.body.prefix(draft.metaBytes))) as? [String: String], ["baseline": "选中的提示词"])
+    checkEq("then the WAV", draft.body.suffix(from: draft.body.startIndex + draft.metaBytes), wav)
+    _ = try client.dictateSync(wav: wav, language: "zh", appBundleId: "com.apple.TextEdit", strength: "prompt", baseline: "选中的提示词")
+    checkEq("its length is in the header", state.lastRequest?.header("x-voice-meta-bytes"), String(draft.metaBytes))
 } catch {
-    check("description with dictation", false, String(describing: error))
+    check("metadata with dictation", false, String(describing: error))
 }
 
 // MARK: 9. missing token
@@ -2628,7 +2625,7 @@ do {
 do {
     let context = Data(#"{"before":"fictional context","after":""}"#.utf8)
     _ = try client.polishSync(text: "虚构候选", language: "zh", strength: "promptbeta", llm: nil,
-                              translateTo: nil, variants: "zh=tw", profile: "fictional profile",
+                              translateTo: nil, variants: "zh=tw",
                               fieldContext: context, betaSession: "fictional-session", baseline: "fictional draft", appHint: "example.editor")
     let betaBody = (try? JSONSerialization.jsonObject(with: state.lastRequest?.body ?? Data())) as? [String: Any] ?? [:]
     checkEq("reviewed assistant keeps its task", betaBody["task"] as? String, "assistant")
@@ -2993,7 +2990,6 @@ do {
         let strength: String
         let translateTo: String?
         let variants: String?
-        let profile: String
     }
     struct ResponseCase: Decodable {
         let id: String
@@ -3020,7 +3016,7 @@ do {
     for sample in contract.requestCases {
         _ = try client.dictateSync(wav: wav, language: sample.language, appBundleId: "example.editor",
                                    strength: sample.strength, translateTo: sample.translateTo,
-                                   variants: sample.variants, profile: sample.profile)
+                                   variants: sample.variants)
         let sent = state.lastRequest
         checkEq("shared request path: " + sample.id, sent?.path, "/api/voice-polish/dictate")
         checkEq("shared request language: " + sample.id, sent?.header("x-voice-language"), sample.language)
@@ -3031,8 +3027,6 @@ do {
         let body = sent?.body ?? Data()
         check("shared meta length: " + sample.id, length >= 0 && length <= body.count)
         if length >= 0 && length <= body.count {
-            let meta = length == 0 ? [:] : ((try? JSONSerialization.jsonObject(with: body.prefix(length))) as? [String: String] ?? [:])
-            checkEq("shared profile: " + sample.id, meta["profile"] ?? "", sample.profile)
             checkEq("shared WAV tail: " + sample.id, Data(body.suffix(from: length)), wav)
         }
     }

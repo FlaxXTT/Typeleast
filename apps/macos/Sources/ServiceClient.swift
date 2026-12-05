@@ -585,9 +585,7 @@ final class ServiceClient {
     }()
 
     init(managedChild: Bool = false) { self.managedChild = managedChild }
-    /// Revalidate saved review/failover copies when a new request is dispatched.
     var secureTransport = false
-    var profileFilter: (String) -> String = { $0 }
 
     /// The service's state folder: ~/Library/Application Support/TypeLeast
     /// (TYPELEAST_HOME overrides it, as it does for the service).
@@ -924,11 +922,9 @@ final class ServiceClient {
         return json.base64EncodedString()
     }
 
-    /// `profile`: the description of the user's work learned from History, sent with every
-    /// dictation; the service keeps no copy.
     func dictateSync(wav: Data, language: String, appBundleId: String, strength: String,
                      fieldContext: Data? = nil, llm: LLMRoute? = nil, betaSession: String? = nil,
-                     translateTo: String? = nil, variants: String? = nil, profile: String = "", baseline: String? = nil, translatePrompt: String? = nil, hasConfiguredBackups: Bool = false,
+                     translateTo: String? = nil, variants: String? = nil, baseline: String? = nil, translatePrompt: String? = nil, hasConfiguredBackups: Bool = false,
                      skipCleanup: Bool = false,
                      recognitionOnly: Bool = false, speechModelID: String? = nil, generationTicket: Int? = nil,
                      onProgress: ((TaskProgress) -> Void)? = nil, onCleanupStart: (() -> Void)? = nil) throws -> DictateResponse {
@@ -936,17 +932,16 @@ final class ServiceClient {
         return try withPortRetry { try dictateOnce(wav: wav, language: language, appBundleId: appBundleId,
                                             strength: strength, fieldContext: fieldContext,
                                             llm: llm, betaSession: betaSession,
-                                            translateTo: translateTo, variants: variants, profile: profile, baseline: baseline, translatePrompt: translatePrompt, hasConfiguredBackups: hasConfiguredBackups,
+                                            translateTo: translateTo, variants: variants, baseline: baseline, translatePrompt: translatePrompt, hasConfiguredBackups: hasConfiguredBackups,
                                             skipCleanup: skipCleanup, recognitionOnly: recognitionOnly, speechModelID: speechModelID, onProgress: onProgress,
                                             onCleanupStart: onCleanupStart, generation: generation) }
     }
 
     /// The body of /dictate: a JSON object (its length in x-voice-meta-bytes), then the WAV.
     /// `baseline`: 提示词模式's draft, the text that was selected when it started.
-    static func dictateBody(wav: Data, profile: String, baseline: String? = nil, translatePrompt: String? = nil,
+    static func dictateBody(wav: Data, baseline: String? = nil, translatePrompt: String? = nil,
                             hasConfiguredBackups: Bool = false, skipCleanup: Bool = false) -> (body: Data, metaBytes: Int) {
         var meta: [String: Any] = [:]
-        if !profile.isEmpty { meta["profile"] = profile }
         if let baseline, !baseline.isEmpty { meta["baseline"] = baseline }
         if let translatePrompt, !translatePrompt.isEmpty { meta["translatePrompt"] = translatePrompt }
         if hasConfiguredBackups { meta["hasConfiguredBackups"] = true }
@@ -955,7 +950,7 @@ final class ServiceClient {
         return (json + wav, json.count)
     }
 
-    func polishSync(text: String, language: String, strength: String, llm: LLMRoute?, translateTo: String?, variants: String?, profile: String = "", fieldContext: Data? = nil, betaSession: String? = nil, source: String? = nil, translatePrompt: String? = nil, baseline: String? = nil, appHint: String? = nil, generationTicket: Int? = nil, llmBackups: [LLMRoute] = [], hasConfiguredBackups: Bool = false, retryInitial: Bool = false, betaSkip: Bool = false, skipCleanup: Bool = false, protectedTerms: [String] = [], cancellation: ServiceRequestCancellation? = nil, onCleanupStart: (() -> Void)? = nil) throws -> DictateResponse {
+    func polishSync(text: String, language: String, strength: String, llm: LLMRoute?, translateTo: String?, variants: String?, fieldContext: Data? = nil, betaSession: String? = nil, source: String? = nil, translatePrompt: String? = nil, baseline: String? = nil, appHint: String? = nil, generationTicket: Int? = nil, llmBackups: [LLMRoute] = [], hasConfiguredBackups: Bool = false, retryInitial: Bool = false, betaSkip: Bool = false, skipCleanup: Bool = false, protectedTerms: [String] = [], cancellation: ServiceRequestCancellation? = nil, onCleanupStart: (() -> Void)? = nil) throws -> DictateResponse {
         let generation = generationTicket ?? epoch()
         return try withPortRetry { try withTokenRetry { token in
             var body: [String: Any] = ["text": text, "language": language, "strength": strength, "task": translateTo == nil ? (strength == "promptbeta" ? "assistant" : "dictation") : "translation"]
@@ -975,8 +970,6 @@ final class ServiceClient {
             if let baseline, !baseline.isEmpty { body["baseline"] = baseline }
             if let appHint, !appHint.isEmpty { body["appHint"] = appHint }
             if let source { body["source"] = source }
-            let currentProfile = profileFilter(profile)
-            if !currentProfile.isEmpty { body["profile"] = currentProfile }
             if let translatePrompt, !translatePrompt.isEmpty { body["translatePrompt"] = translatePrompt }
             let req = try makeRequest(path: "/api/voice-polish/polish", method: "POST", token: token,
                                       headers: ["content-type": "application/json"], body: JSONSerialization.data(withJSONObject: body), timeout: dictateTimeout)
@@ -1015,7 +1008,7 @@ final class ServiceClient {
 
     private func dictateOnce(wav: Data, language: String, appBundleId: String, strength: String,
                              fieldContext: Data?, llm: LLMRoute?, betaSession: String?,
-                             translateTo: String?, variants: String?, profile: String, baseline: String?, translatePrompt: String?, hasConfiguredBackups: Bool, skipCleanup: Bool,
+                             translateTo: String?, variants: String?, baseline: String?, translatePrompt: String?, hasConfiguredBackups: Bool, skipCleanup: Bool,
                              recognitionOnly: Bool, speechModelID: String?, onProgress: ((TaskProgress) -> Void)?, onCleanupStart: (() -> Void)?, generation: Int) throws -> DictateResponse {
         try withTokenRetry { token in
             let requestID = UUID().uuidString
@@ -1040,7 +1033,7 @@ final class ServiceClient {
             if let speechModelID, !speechModelID.isEmpty { headers["x-voice-speech-model"] = speechModelID }
             // Prompt Beta makes up to four model calls in one request.
             let timeout = strength == "promptbeta" ? max(dictateTimeout, 300) : dictateTimeout
-            let payload = ServiceClient.dictateBody(wav: wav, profile: profileFilter(profile), baseline: baseline, translatePrompt: translatePrompt, hasConfiguredBackups: hasConfiguredBackups, skipCleanup: skipCleanup)
+            let payload = ServiceClient.dictateBody(wav: wav, baseline: baseline, translatePrompt: translatePrompt, hasConfiguredBackups: hasConfiguredBackups, skipCleanup: skipCleanup)
             headers["x-voice-meta-bytes"] = String(payload.metaBytes)
             let req = try makeRequest(path: "/api/voice-polish/dictate", method: "POST",
                                       token: token, headers: headers, body: payload.body, timeout: timeout)

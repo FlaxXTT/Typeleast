@@ -546,7 +546,6 @@ final class DictationController {
         let canFailOver = llm != nil && settings.hasConfiguredBackupProviders
         let effectiveLanguage = previousBeta?.language ?? language
         let variants = previousBeta == nil ? settings.variantsHeader : previousBeta?.variants
-        let profile = ""
         let ownPrompt = translateTo == nil ? nil : settings.customTranslatePrompt
         let asrProvider = liveDoubao == nil ? settings.onlineASRProvider : .doubao
         let hotwords = asrProvider == .doubao ? settings.doubaoHotwords : ""
@@ -588,7 +587,7 @@ final class DictationController {
                 }
                 self.dictationTask = nil
                 self.withBackupIfNeeded(outcome, generation: progressID, language: recognizedLanguage, strength: strength,
-                                        translateTo: translateTo, variants: variants, profile: profile, context: context,
+                                        translateTo: translateTo, variants: variants, context: context,
                                         baseline: baseline, appBundleId: appBundleId, translatePrompt: ownPrompt,
                                         currentRoute: llm, betaSession: betaSession, preserveTranscriptOnFailure: ordinaryDictation,
                                         spellingTerms: spellingTerms) { resolved, usedRoute in
@@ -602,7 +601,7 @@ final class DictationController {
                 self.finishRequest(formatted, appBundleId: appBundleId, language: recognizedLanguage, strength: strength,
                                    audioPath: keepAudioPath, seconds: seconds, field: field, insert: insert, llm: usedRoute ?? llm, variants: variants,
                                    betaSession: betaSession, betaInfo: previousBeta?.info, translateTo: translateTo, baseline: baseline,
-                                   reviewContext: context, reviewProfile: profile, reviewTranslatePrompt: ownPrompt,
+                                   reviewContext: context, reviewTranslatePrompt: ownPrompt,
                                    usesOnlineASR: usesOnlineASR, take: take, failedRecognition: ordinaryDictation ? asrProvider : nil,
                                    speechModelID: speechModelID, retryEntryID: retryEntryID, recoveringFailure: recoveringFailure,
                                    stoppedAt: ordinaryDictation ? stoppedAt : nil)
@@ -622,7 +621,7 @@ final class DictationController {
                 complete(Result {
                     try client.dictateSync(wav: readAudio(), language: effectiveLanguage, appBundleId: appBundleId,
                         strength: strength, fieldContext: context, llm: llm, betaSession: betaSession,
-                        translateTo: translateTo, variants: variants, profile: profile, baseline: baseline,
+                        translateTo: translateTo, variants: variants, baseline: baseline,
                         translatePrompt: ownPrompt, hasConfiguredBackups: canFailOver,
                         generationTicket: ticket,
                         onProgress: onProgress, onCleanupStart: onCleanupStart)
@@ -712,7 +711,7 @@ final class DictationController {
                 let spoken = recognized.raw
                 do {
                     var response = try client.polishSync(text: spoken, language: recognizedLanguage, strength: strength,
-                        llm: llm, translateTo: translateTo, variants: variants, profile: profile,
+                        llm: llm, translateTo: translateTo, variants: variants,
                         fieldContext: context, betaSession: betaSession, translatePrompt: ownPrompt, baseline: baseline,
                         appHint: appBundleId, generationTicket: ticket, hasConfiguredBackups: canFailOver,
                         protectedTerms: DictationSpelling.anchors(spellingTerms, in: spoken), onCleanupStart: onCleanupStart)
@@ -746,7 +745,7 @@ final class DictationController {
     /// The first route was unavailable. Only now read the previously configured backup keys.
     private func withBackupIfNeeded(_ outcome: Result<DictateResponse, Error>, generation: UUID,
                                     language: String, strength: String, translateTo: String?, variants: String?,
-                                    profile: String, context: Data?, baseline: String?, appBundleId: String,
+                                    context: Data?, baseline: String?, appBundleId: String,
                                     translatePrompt: String?, currentRoute: LLMRoute?, betaSession: String? = nil,
                                     source: String? = nil, originalText: String? = nil, betaSkip: Bool = false,
                                     showsCapsule: Bool = true, preserveTranscriptOnFailure: Bool = false,
@@ -767,7 +766,7 @@ final class DictationController {
             guard let self else { return }
             let retried = Result {
                 var answer = try self.client.polishSync(text: text, language: language, strength: strength, llm: first,
-                    translateTo: translateTo, variants: variants, profile: profile, fieldContext: context,
+                    translateTo: translateTo, variants: variants, fieldContext: context,
                     betaSession: retrySession, source: source, translatePrompt: translatePrompt, baseline: baseline, appHint: appBundleId,
                     generationTicket: ticket, llmBackups: Array(routes.dropFirst()), retryInitial: isAssistant && betaSession == nil, betaSkip: betaSkip,
                     protectedTerms: DictationSpelling.anchors(spellingTerms, in: text), onCleanupStart: onCleanupStart)
@@ -813,7 +812,6 @@ final class DictationController {
         let translateTo: String?
         let baseline: String?
         let context: Data?
-        let profile: String
         let translatePrompt: String?
         let preview: TranslationPreview?
     }
@@ -900,7 +898,7 @@ final class DictationController {
             guard let self else { return }
             let outcome = Result {
                 try self.client.polishSync(text: request.text, language: request.language, strength: request.strength, llm: request.llm,
-                                           translateTo: request.translateTo, variants: request.variants, profile: request.profile,
+                                           translateTo: request.translateTo, variants: request.variants,
                                            fieldContext: request.context, betaSession: request.betaSession, translatePrompt: request.translatePrompt,
                                            baseline: request.baseline, appHint: request.appBundleId, generationTicket: requestTicket,
                                            hasConfiguredBackups: canFailOver, onCleanupStart: onCleanupStart)
@@ -908,7 +906,7 @@ final class DictationController {
             DispatchQueue.main.async {
                 guard self.progressID == generation else { return }
                 self.withBackupIfNeeded(outcome, generation: generation, language: request.language, strength: request.strength,
-                    translateTo: request.translateTo, variants: request.variants, profile: request.profile, context: request.context,
+                    translateTo: request.translateTo, variants: request.variants, context: request.context,
                     baseline: request.baseline, appBundleId: request.appBundleId, translatePrompt: request.translatePrompt,
                     currentRoute: request.llm, betaSession: request.betaSession, originalText: request.text) { resolved, usedRoute in
                 self.pendingReviewedRequest = nil
@@ -997,7 +995,7 @@ final class DictationController {
                        strength: String, audioPath: String?, seconds: Double?, field: FocusedField?, insert: Bool,
                        llm: LLMRoute? = nil, variants: String? = nil, copyResult: Bool = false,
                        betaSession: String? = nil, betaInfo: BetaInfo? = nil, translateTo: String? = nil, baseline: String? = nil,
-                       reviewContext: Data? = nil, reviewProfile: String = "", reviewTranslatePrompt: String? = nil,
+                       reviewContext: Data? = nil, reviewTranslatePrompt: String? = nil,
                        usesOnlineASR: Bool = false, take: RecordingBar.Take? = nil, preview: TranslationPreview? = nil,
                        failedRecognition: OnlineASRProvider? = nil, speechModelID: String? = nil,
                        retryEntryID: String? = nil, recoveringFailure: Bool = false, stoppedAt: TimeInterval? = nil) {
@@ -1102,7 +1100,7 @@ final class DictationController {
                 presentReviewedCandidate(ReviewedRequest(text: candidate, repeated: repeated, appBundleId: appBundleId,
                     language: language, strength: strength, field: field, insert: insert, llm: llm, variants: variants,
                     betaSession: betaSession, betaInfo: betaInfo, translateTo: translateTo, baseline: baseline,
-                    context: reviewContext, profile: reviewProfile, translatePrompt: reviewTranslatePrompt, preview: preview))
+                    context: reviewContext, translatePrompt: reviewTranslatePrompt, preview: preview))
                 applyState()
                 return
             }
@@ -1437,7 +1435,7 @@ final class DictationController {
             DispatchQueue.main.async {
                 guard self.progressID == generation else { return }
                 self.withBackupIfNeeded(outcome, generation: generation, language: language, strength: strength,
-                    translateTo: nil, variants: variants, profile: "", context: nil, baseline: nil,
+                    translateTo: nil, variants: variants, context: nil, baseline: nil,
                     appBundleId: appBundleId, translatePrompt: nil, currentRoute: route, betaSession: session,
                     source: source, originalText: text) { resolved, usedRoute in
                     self.finishRequest(resolved, appBundleId: appBundleId, language: language, strength: strength, audioPath: nil, seconds: nil,
@@ -1472,7 +1470,7 @@ final class DictationController {
             DispatchQueue.main.async {
                 guard self.progressID == generation else { return }
                 self.withBackupIfNeeded(outcome, generation: generation, language: language, strength: VoiceStrength.promptbeta.rawValue,
-                    translateTo: nil, variants: variants, profile: "", context: nil, baseline: nil,
+                    translateTo: nil, variants: variants, context: nil, baseline: nil,
                     appBundleId: pending.appBundleId, translatePrompt: nil, currentRoute: llm, betaSession: pending.sessionId,
                     originalText: answer ?? "", betaSkip: true) { resolved, usedRoute in
                 self.finishRequest(resolved, appBundleId: pending.appBundleId, language: language,
@@ -1511,7 +1509,6 @@ final class DictationController {
         phase = .thinking
         registerEscape()
         let language = settings.language, variants = settings.variantsHeader
-        let profile = ""
         let generation = UUID(); progressID = generation
         showTranslation(.loading, preview: preview, whileRunning: generation)
         applyState()
@@ -1520,11 +1517,11 @@ final class DictationController {
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self else { return }
             let outcome = Result { try self.client.polishSync(text: text, language: language, strength: "prompt", llm: route,
-                                                              translateTo: target, variants: variants, profile: profile, translatePrompt: ownPrompt, hasConfiguredBackups: canFailOver) }
+                                                              translateTo: target, variants: variants, translatePrompt: ownPrompt, hasConfiguredBackups: canFailOver) }
             DispatchQueue.main.async {
                 guard self.progressID == generation else { return }
                 self.withBackupIfNeeded(outcome, generation: generation, language: language, strength: "prompt",
-                    translateTo: target, variants: variants, profile: profile, context: nil, baseline: nil,
+                    translateTo: target, variants: variants, context: nil, baseline: nil,
                     appBundleId: field.bundleId, translatePrompt: ownPrompt, currentRoute: route, originalText: text, showsCapsule: false) { resolved, usedRoute in
                     self.finishRequest(resolved, appBundleId: field.bundleId, language: language, strength: "prompt", audioPath: nil,
                                        seconds: nil, field: nil, insert: false, llm: usedRoute ?? route, variants: variants,

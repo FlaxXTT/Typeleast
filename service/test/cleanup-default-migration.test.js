@@ -46,7 +46,7 @@ test("saved defaults select the same Chinese full prompt and input format as a f
 
   for (const saved of [null, previousFullPrompt, CLEANUP_PROMPT, edited]) {
     if (saved !== null) await writeFile(join(stateDir, "asr-engineering.md"), saved + "\n");
-    for (const [llm, defaultPrompt] of [[apple, cleanupSystemPrompt("", "", { rawText, compactOnDevice: true })], [cloud, CLEANUP_ZH_PROMPT]]) {
+    for (const [llm, defaultPrompt] of [[apple, cleanupSystemPrompt("", { rawText, compactOnDevice: true })], [cloud, CLEANUP_ZH_PROMPT]]) {
       completion.mock.resetCalls();
       const result = await service.polish({
         rawText, llm, shortCleanup: { maxUnits: 25, fullAbove: 100, semanticRouting: true },

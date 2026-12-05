@@ -57,8 +57,8 @@ export function harnessAddendum({ fieldContext, appHint } = {}) {
 }
 
 /** The system prompt for one dictation. */
-export function systemPromptFor({ fieldContext, appHint, profile, cleanupOverride, rawText = "", compactOnDevice = false } = {}) {
-  return cleanupSystemPrompt(profile, cleanupOverride, { rawText, compactOnDevice }) + harnessAddendum({ fieldContext, appHint });
+export function systemPromptFor({ fieldContext, appHint, cleanupOverride, rawText = "", compactOnDevice = false } = {}) {
+  return cleanupSystemPrompt(cleanupOverride, { rawText, compactOnDevice }) + harnessAddendum({ fieldContext, appHint });
 }
 
 /** The quoted transcript supplied to the system prompt. */
