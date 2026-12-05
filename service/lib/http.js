@@ -367,13 +367,6 @@ export function createHandler(options) {
         return;
       }
 
-      if (route === "/profile" && req.method === "POST") {
-        // The history items are only read here to write the description; nothing is stored.
-        const body = JSON.parse((await readBody(req, MAX_JSON_BYTES)).toString("utf8") || "{}");
-        reply(res, 200, await service.buildProfile({ llm: normalizeRoute(body.llm), items: body.items, signal: controller.signal }));
-        return;
-      }
-
       if (route === "/agent-library" && req.method === "POST") {
         const body = JSON.parse((await readBody(req, MAX_JSON_BYTES)).toString("utf8") || "{}");
         const allowed = ["list", "scan-skills", "scan-mcps", "confirm-mcp-scan", "preview-import", "confirm-import",

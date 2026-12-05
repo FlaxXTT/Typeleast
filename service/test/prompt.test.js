@@ -4,7 +4,6 @@ import { readFileSync } from "node:fs";
 import { CLEANUP_PROMPT, CLEANUP_ZH_PROMPT, cleanupSystemPrompt, isChineseDominant, PROFILE_LIMIT } from "../lib/prompts/cleanup.js";
 import { directTranslatePrompt, TRANSLATE_PROMPT, translateBatches, translateUserMessage } from "../lib/prompts/translate.js";
 import { buildUserMessage, HARNESS_ADDENDUM_MARKER, PROMPT_SOURCES, PROMPT_VERSION, systemPromptFor } from "../lib/prompt.js";
-import { PROFILE_PROMPT, profileMessage, readProfile } from "../lib/prompts/profile.js";
 import { dictationUsesMarkdown, splitLayoutDirection } from "../lib/dictation-format.js";
 
 test("the dictation prompt is the maintainer's cleanup.md, verbatim", () => {
@@ -97,18 +96,6 @@ test("translation uses the maintainer's prompt and user template, in batches of 
   assert.equal(translateUserMessage("zh", "Hello"), "Translate to 中文（简体中文）:\n\nHello");
   assert.deepEqual(translateBatches("a\n\nb"), ["a\n\nb"]);
   assert.equal(translateBatches(Array.from({ length: 17 }, (_, i) => "p" + i).join("\n")).length, 3);
-});
-
-test("the description is learned from corrections and intentions only", () => {
-  assert.equal(profileMessage([]), "");
-  assert.equal(profileMessage([{ text: "正文" }]), "");
-  const message = profileMessage([{ corrections: [{ from: "哭达", to: "CUDA" }], intention: "修复显存溢出", text: "不应出现" }]);
-  assert.match(message, /哭达 → CUDA/);
-  assert.match(message, /修复显存溢出/);
-  assert.doesNotMatch(message, /不应出现/);
-  assert.match(PROFILE_PROMPT, /1000/);
-  assert.equal(Array.from(readProfile("x".repeat(1500))).length, PROFILE_LIMIT);
-  assert.equal(readProfile("  一段\n描述  "), "一段 描述");
 });
 
 test("a prompt saved in Settings replaces the default; empty means the default", () => {

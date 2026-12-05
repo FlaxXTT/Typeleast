@@ -199,7 +199,7 @@ internal sealed class AppHost : IDictationHost
             {
                 if (ActiveRoute is not { } route) return null;
                 var result = await Client.PolishAsync(text, Settings.Language, "prompt", route, target, Settings.VariantsHeader,
-                    cancellation, profile: History.Profile, translatePrompt: AppPaths.ReadTranslationPrompt());
+                    cancellation, profile: "", translatePrompt: AppPaths.ReadTranslationPrompt());
                 // A failed translation comes back as the original text: report it instead of showing it.
                 return result.Fallback ? null : result.InsertableText;
             },
@@ -386,19 +386,6 @@ internal sealed class AppHost : IDictationHost
 
     // ---- health and the service
 
-    private bool profileRefreshed;
-
-    /// <summary>The description of the user's work is rewritten once per launch, from History, in the background.</summary>
-    private async Task RefreshProfileOnce()
-    {
-        if (profileRefreshed || ActiveRoute is not { } route) return;
-        var items = History.LearningItems();
-        if (items.Count == 0) return;
-        profileRefreshed = true;
-        try { if (await Client.ProfileAsync(items, route) is { Length: > 0 } profile && !quitting) History.SetProfile(profile); }
-        catch (Exception e) when (e is ServiceException or System.Text.Json.JsonException) { Log.Write("profile.fail", e is ServiceException s ? s.Code ?? s.Kind.ToString() : "format"); }
-    }
-
     public async Task RefreshHealth()
     {
         if (refreshing || quitting) return;
@@ -420,7 +407,6 @@ internal sealed class AppHost : IDictationHost
             Health = null;
         }
         finally { refreshing = false; }
-        if (ServiceUp) _ = RefreshProfileOnce();
         if (healthTimer is not null)
             healthTimer.Interval = SpeechCatalog?.RuntimeAccel?.Operation?.Running == true || SwitchingSpeechRuntime
                 ? HealthPolling.Busy : HealthPolling.Interval(Health is not null, Health?.Speech?.Phase, SpeechCatalog?.Operation?.Phase);

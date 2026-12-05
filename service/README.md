@@ -68,7 +68,6 @@ Send requests to `http://127.0.0.1:<port>/api/voice-polish` with `Authorization:
 | POST | `/polish` | Clean up text from JSON `{text, strength?, llm?, profile?}`. |
 | POST | `/prompts/recommend-model` | With JSON `{llm, appHint, windowTitle, task}`, consult the target app's official model catalog and suggest a model. |
 | POST | `/test-llm` | Test a model connection with JSON `{llm}`. |
-| POST | `/profile` | Build a work description from JSON `{llm, items}` and return `{profile}` without saving the source items. |
 | POST | `/models/download` | Start a speech model download. Track progress through `/health`. |
 
 ## Test

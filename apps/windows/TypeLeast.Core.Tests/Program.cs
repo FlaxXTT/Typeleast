@@ -340,12 +340,6 @@ AppSettings LoadSettings(string path) => AppSettings.Load(path, TestHistoryProte
         }
     }
 
-    stub.Reply = (200, "{\"profile\":\"做 CFD 仿真的工程师\"}");
-    Eq("the description comes back", await client.ProfileAsync(new object[] { new { corrections = new[] { new { from = "欧喷丰", to = "OpenFOAM" } }, intention = "跑 LES" } }, route), "做 CFD 仿真的工程师");
-    Eq("profile path", stub.LastPath, "/api/voice-polish/profile");
-    var askedProfile = JsonSerializer.Deserialize<JsonElement>(stub.LastBody);
-    Check("only corrections and intentions are sent", askedProfile.GetProperty("items")[0].GetProperty("intention").GetString() == "跑 LES" && askedProfile.GetProperty("llm").GetProperty("model").GetString() == "m");
-
     var (withProfile, profileBytes) = ServiceClient.DictateBody(new byte[] { 1, 2 }, "写周报");
     Eq("the description goes first, in a JSON object", JsonSerializer.Deserialize<JsonElement>(withProfile.AsSpan(0, profileBytes)).GetProperty("profile").GetString(), "写周报");
     Eq("no description: the body is the WAV", ServiceClient.DictateBody(new byte[] { 1 }, null).MetaBytes, 0);
@@ -711,20 +705,6 @@ Eq("terminal paste strips controls", TerminalGuard.SafeText("a\u001bb\u0003c\u20
         Eq("never writes no result", new LocalHistory(Path.Combine(dir, "history.json"), TestHistoryProtection.Shared).Entries.Count, 0);
         history.Clear(); Check("clear forgets memory result", history.Last is null);
         var settingsPath = Path.Combine(dir, "settings.json");
-        history.Add(new HistoryEntry { Text = "kept", Corrections = new() { new TermCorrection { From = "哭达", To = "CUDA" } }, Intention = "修复显存" });
-        Eq("nothing is kept with history off", history.LearningItems().Count, 0);
-        history.ApplyRetention("forever");
-        history.Add(new HistoryEntry { Text = "plain" });
-        history.Add(new HistoryEntry { Text = "learned", Corrections = new() { new TermCorrection { From = "哭达", To = "CUDA" } }, Intention = "修复显存" });
-        Eq("only entries with something learned are sent", history.LearningItems().Count, 1);
-        Check("…as corrections and intention, never the text", !JsonSerializer.Serialize(history.LearningItems()).Contains("learned"));
-        Eq("no description before the first launch writes one", history.Profile, "");
-        history.SetProfile("做 CUDA 开发");
-        Eq("the description is kept, protected", new LocalHistory(Path.Combine(dir, "history.json"), TestHistoryProtection.Shared).Profile, "做 CUDA 开发");
-        history.SetProfile(new string('字', 1200));
-        Eq("the description is capped at 1000 characters", history.Profile.Length, 1000);
-        history.Clear();
-        Eq("clearing History clears the description", history.Profile, "");
         File.WriteAllText(settingsPath, "{broken"); var broken = LoadSettings(settingsPath);
         Check("corrupt settings block writes", broken.PersistenceBlocked);
         try { broken.Save(settingsPath, TestHistoryProtection.Shared); Check("cannot replace corrupt settings", false); } catch (IOException) { Check("cannot replace corrupt settings", File.ReadAllText(settingsPath) == "{broken"); }

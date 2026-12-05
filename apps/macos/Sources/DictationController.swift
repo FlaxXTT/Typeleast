@@ -546,7 +546,7 @@ final class DictationController {
         let canFailOver = llm != nil && settings.hasConfiguredBackupProviders
         let effectiveLanguage = previousBeta?.language ?? language
         let variants = previousBeta == nil ? settings.variantsHeader : previousBeta?.variants
-        let profile = history.profile
+        let profile = ""
         let ownPrompt = translateTo == nil ? nil : settings.customTranslatePrompt
         let asrProvider = liveDoubao == nil ? settings.onlineASRProvider : .doubao
         let hotwords = asrProvider == .doubao ? settings.doubaoHotwords : ""
@@ -1511,7 +1511,7 @@ final class DictationController {
         phase = .thinking
         registerEscape()
         let language = settings.language, variants = settings.variantsHeader
-        let profile = HistoryStore.shared.profile
+        let profile = ""
         let generation = UUID(); progressID = generation
         showTranslation(.loading, preview: preview, whileRunning: generation)
         applyState()

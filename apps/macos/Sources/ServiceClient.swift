@@ -581,11 +581,6 @@ final class ServiceClient {
     static let shared: ServiceClient = {
         let client = ServiceClient(managedChild: true)
         client.secureTransport = true
-        client.profileFilter = { candidate in
-            guard !candidate.isEmpty else { return "" }
-            let current = { HistoryStore.shared.profileForDispatch(candidate) }
-            return Thread.isMainThread ? current() : DispatchQueue.main.sync(execute: current)
-        }
         return client
     }()
 
@@ -1225,22 +1220,6 @@ final class ServiceClient {
                 let (data, resp) = try performSync(req, timeout: 75)
                 guard resp.statusCode == 200 else { throw httpError(resp, data) }
                 return try JSONDecoder().decode(ModelRecommendationReply.self, from: data)
-            }
-        }
-    }
-
-    func profileSync(items: [[String: Any]], llm: LLMRoute) throws -> String {
-        try withPortRetry {
-            try withTokenRetry { token in
-                var object: [String: Any] = ["items": items]
-                if let data = try? JSONEncoder().encode(llm), let route = try? JSONSerialization.jsonObject(with: data) { object["llm"] = route }
-                let body = try JSONSerialization.data(withJSONObject: object)
-                let req = try makeRequest(path: "/api/voice-polish/profile", method: "POST", token: token,
-                                          headers: ["content-type": "application/json"], body: body, timeout: 90)
-                let (data, resp) = try performSync(req, timeout: 90)
-                guard resp.statusCode == 200 else { throw httpError(resp, data) }
-                let reply = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
-                return reply?["profile"] as? String ?? ""
             }
         }
     }

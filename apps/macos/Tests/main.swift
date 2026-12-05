@@ -2200,7 +2200,6 @@ do {
     checkEq("the old copy is gone once saved", defaults.data(forKey: "voice.history.sealed.v1"), nil)
     checkEq("so is the old description", defaults.data(forKey: "voice.profile.sealed.v1"), nil)
     store.keepsNothing = { false }
-    checkEq("legacy description without source provenance is not reused", store.profile, "")
     store.add(entry("c", "第三条机密", age: 0))
     store.update(id: "a") { $0.inserted = false }
     store.remove(id: "b")
@@ -2216,7 +2215,6 @@ do {
     again.keepsNothing = { false }
     again.clear()
     checkEq("clearing empties the database", HistoryDatabase(url: testHistoryDB(suite))?.count, 0)
-    checkEq("and the description", again.profile, "")
     defaults.removePersistentDomain(forName: suite); removeTestHistoryDB(suite)
     KeychainStore.stub = [:]
     HistorySeal.reset()
@@ -3064,84 +3062,6 @@ do {
     settings.strength = "concise"
     checkEq("the concise tier persists", Settings().strength, "concise")
 }
-
-// MARK: the description of the user's work is learned from History and cleared with it
-do {
-    KeychainStore.stub = [:]
-    HistorySeal.reset()
-    let suite = "typeleast.tests.profile"
-    let defaults = UserDefaults(suiteName: suite)!
-    defaults.removePersistentDomain(forName: suite); removeTestHistoryDB(suite)
-    defer { defaults.removePersistentDomain(forName: suite); removeTestHistoryDB(suite) }
-    let store = HistoryStore(defaults: defaults, databaseURL: testHistoryDB(suite))
-    store.keepsNothing = { false }
-    store.profileRetention = { .forever }
-    var learned = LocalHistoryEntry(id: "a", ts: Date(), app: "x", language: "zh", strength: "prompt", raw: "修复哭达", text: "修复 CUDA",
-                                    fallback: false, fallbackReason: nil, model: nil, msTotal: nil, audioPath: nil, inserted: true, seconds: 1)
-    learned.corrections = [TermCorrection(from: "哭达", to: "CUDA", reason: "显存")]
-    learned.intention = "修复显存溢出"
-    store.add(LocalHistoryEntry(id: "b", ts: Date(), app: "x", language: "zh", strength: "prompt", raw: "r", text: "t",
-                                fallback: false, fallbackReason: nil, model: nil, msTotal: nil, audioPath: nil, inserted: true, seconds: 1))
-    store.add(learned)
-    checkEq("only entries with something learned are sent", store.learningItems.count, 1)
-    checkEq("…as corrections and intention, never the text", store.learningItems.first?.keys.sorted(), ["corrections", "intention"])
-    checkEq("no description before the first launch writes one", store.profile, "")
-    store.setProfile("做 CUDA 开发", generation: store.profileGeneration)
-    checkEq("the description is kept, sealed", store.profile, "做 CUDA 开发")
-    check("…not as plain text", !(defaults.dictionaryRepresentation().values.contains { ($0 as? String)?.contains("CUDA") == true }))
-    store.setProfile(String(repeating: "字", count: 1200), generation: store.profileGeneration)
-    checkEq("the description is capped at 1000 characters", store.profile.count, 1000)
-    store.clear()
-    checkEq("clearing History clears the description", store.profile, "")
-    let clearedTicket = store.profileGeneration
-    store.add(learned)
-    let ticket = store.profileGeneration
-    check("profile generation succeeds", store.setProfile("fixture", generation: ticket))
-    let reopened = HistoryStore(defaults: defaults, databaseURL: testHistoryDB(suite))
-    reopened.keepsNothing = { false }
-    checkEq("profile with matching sources survives restart", reopened.profile, "fixture")
-    store.remove(id: learned.id)
-    checkEq("single deletion clears derived content", store.profile, "")
-    let retry = ServiceClient()
-    retry.baseURL = server.baseURL; retry.tokenOverride = "fixture-token"
-    retry.profileFilter = { store.profileForDispatch($0) }
-    state.mode = "health"
-    _ = try retry.polishSync(text: "fictional retry", language: "en", strength: "prompt", llm: nil, translateTo: nil, variants: nil, profile: "fixture")
-    let sent = try JSONSerialization.jsonObject(with: state.lastRequest!.body) as! [String: Any]
-    checkEq("saved review and failover profile is omitted after deletion", sent["profile"] as? String, nil)
-    check("late response cannot restore deleted data", !store.setProfile("stale", generation: ticket))
-    store.add(learned)
-    check("re-adding sources cannot revive an old callback", !store.setProfile("stale", generation: ticket))
-    check("callback from before source deletion stays rejected", !store.setProfile("stale", generation: clearedTicket))
-    check("new request can write a fresh profile", store.setProfile("new", generation: store.profileGeneration))
-    let beforeEdit = store.profileGeneration
-    store.update(id: learned.id) { $0.intention = "a different task" }
-    checkEq("editing a source invalidates its profile", store.profile, "")
-    check("late response after edit is refused", !store.setProfile("stale", generation: beforeEdit))
-    let beforeClear = store.profileGeneration
-    store.clear()
-    store.add(learned)
-    check("clear during model call cannot resurrect profile", !store.setProfile("stale", generation: beforeClear))
-    store.update(id: learned.id) { $0.ts = Date(timeIntervalSince1970: 0) }
-    _ = store.setProfile("old", generation: store.profileGeneration)
-    let beforeExpiry = store.profileGeneration
-    store.applyRetention(.day)
-    checkEq("retention clears expired derived content", store.profile, "")
-    check("retention invalidates pending results", !store.setProfile("old", generation: beforeExpiry))
-    store.add(learned)
-    let beforeNever = store.profileGeneration
-    store.applyRetention(.never)
-    check("never-save invalidates pending results", !store.setProfile("old", generation: beforeNever))
-    store.clear(); store.add(learned)
-    store.update(id: learned.id) { $0.ts = Date(timeIntervalSince1970: 0) }
-    _ = store.setProfile("expired while running", generation: store.profileGeneration)
-    let beforeRead = store.profileGeneration
-    store.profileRetention = { .day }
-    checkEq("read itself enforces retention without a new recording", store.profile, "")
-    checkEq("expired sources are not sent to profile generation", store.learningItems.count, 0)
-    check("late response after passive expiry stays rejected", !store.setProfile("expired", generation: beforeRead))
-}
-
 
 // MARK: retry recordings are deleted after five minutes
 do {

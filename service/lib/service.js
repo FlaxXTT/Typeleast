@@ -34,7 +34,6 @@ import { resolveSelfCorrections } from "./self-correction.js";
 import { renderSpokenSymbols } from "./spoken-symbols.js";
 import { runTranslation } from "./tasks/translation.js";
 import { AssistantSessions } from "./tasks/assistant.js";
-import { buildProfile } from "./tasks/profile.js";
 import { ModelRecommender } from "./tasks/model-recommend.js";
 import { MeetingJobs } from "./tasks/meeting.js";
 import { timing } from "./tasks/timing.js";
@@ -481,16 +480,6 @@ export class VoicePolishService {
       return { text: String(spoken.text ?? "").trim(), language: effectiveLanguage !== "auto" ? effectiveLanguage : (spoken.detectedLanguage ?? "auto"),
         noiseSuspected: spoken.noiseSuspected === true, ms: Date.now() - started };
     } finally { deadline.dispose(); }
-  }
-
-  /**
-   * Describe the user's work from what their history learned: the terms the model corrected and
-   * what they asked for. The app calls this once when it starts and keeps the answer.
-   * @param {object} request - the route and the history items.
-   * @returns {Promise<{profile: string}>} at most PROFILE_LIMIT characters, possibly empty.
-   */
-  async buildProfile(request) {
-    return buildProfile(request, (options) => this.complete(options), (text) => this.redactDetail(text));
   }
 
   /** Which of the current app's models suits a finished prompt (see tasks/model-recommend.js). */

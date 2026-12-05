@@ -503,19 +503,6 @@ public sealed class ServiceClient
             return Decode<LlmTestResult>(body);
         });
 
-    /// <summary>The description of the user's work, written by the model from History's corrections and
-    /// intentions (newest first). The items are only read by the service to write it.</summary>
-    public Task<string> ProfileAsync(IReadOnlyList<object> items, LlmRoute llm, CancellationToken ct = default) =>
-        WithPortRetry(async () =>
-        {
-            var json = JsonSerializer.Serialize(new { items, llm });
-            var (status, body) = await SendAsync(HttpMethod.Post, "/profile", new StringContent(json, Encoding.UTF8, "application/json"),
-                null, TimeSpan.FromSeconds(90), ct).ConfigureAwait(false);
-            if (status != HttpStatusCode.OK) throw HttpError(status, body);
-            using var doc = JsonDocument.Parse(body);
-            return doc.RootElement.TryGetProperty("profile", out var value) && value.ValueKind == JsonValueKind.String ? value.GetString()! : "";
-        });
-
     /// <summary>The provider's model catalog, from its OpenAI-compatible GET /models (called directly).</summary>
     public static async Task<List<LlmCatalogModel>> ListModelsAsync(LlmRoute route, CancellationToken ct = default)
     {

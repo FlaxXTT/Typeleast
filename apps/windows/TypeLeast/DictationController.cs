@@ -126,7 +126,7 @@ internal sealed class DictationController
             var options = new DictationOptions(request.Language, request.Strength, request.TranslateTo, request.Variants, ActiveRoute, "clipboardOnly");
             var result = entry.PendingCleanup
                 ? await Client.PolishAsync(entry.Raw, request.Language, request.Strength, options.Route, null, request.Variants, operation.Token,
-                    profile: History.Profile, protectedTerms: Vocabulary.ProtectedTerms(Settings.VocabularyRules, Settings.VocabularyHotwords))
+                    profile: "", protectedTerms: Vocabulary.ProtectedTerms(Settings.VocabularyRules, Settings.VocabularyHotwords))
                 : await RecognizeAndPolish(wav!, options, entry.App, null, null, null, null, null,
                 host.SpeechConfiguration(providerOverride: request.SpeechProvider), null, operation.Token);
             if (!operations.IsCurrent(operation)) return;
@@ -495,7 +495,7 @@ internal sealed class DictationController
         var translatePrompt = options.TranslateTo is null ? null : AppPaths.ReadTranslationPrompt();
         if (speech is null || speech.Provider == OnlineASRProvider.Local)
             return await Client.DictateAsync(wav, options.Language, app, options.Strength, options.Route, fieldContext, ct,
-                betaSession, options.TranslateTo, options.Variants, History.Profile, onProgress, baseline, title, terms, translatePrompt);
+                betaSession, options.TranslateTo, options.Variants, "", onProgress, baseline, title, terms, translatePrompt);
 
         string text;
         if (live is null) text = await OnlineASR.TranscribeAsync(wav, options.Language, speech, ct);
@@ -507,7 +507,7 @@ internal sealed class DictationController
         }
         if (string.IsNullOrWhiteSpace(text)) return new DictateResponse();
         return await Client.PolishAsync(text, options.Language, options.Strength, options.Route, options.TranslateTo,
-            options.Variants, ct, fieldContext, History.Profile, betaSession, baseline: baseline, targetWindowTitle: title,
+            options.Variants, ct, fieldContext, "", betaSession, baseline: baseline, targetWindowTitle: title,
             protectedTerms: terms, translatePrompt: translatePrompt);
     }
 

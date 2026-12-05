@@ -469,17 +469,6 @@ test("mixed-language long prose sends clean raw_asr_transcript without invasive 
   assert.equal(result.fallback, false);
 });
 
-test("the description of the user's work is built from history items in one call", async () => {
-  const model = fakeModel("从事流体仿真，常用 OpenFOAM。");
-  const service = makeService({ model });
-  const result = await service.buildProfile({ llm: ROUTE, items: [{ corrections: [{ from: "欧喷丰", to: "OpenFOAM" }], intention: "跑 LES" }] });
-  assert.equal(result.profile, "从事流体仿真，常用 OpenFOAM。");
-  assert.match(model.calls[0].body.messages[1].content, /欧喷丰 → OpenFOAM/);
-  assert.deepEqual(await service.buildProfile({ llm: ROUTE, items: [] }), { profile: "" });
-  assert.equal(model.calls.length, 1, "nothing to learn from, no call");
-  await assert.rejects(service.buildProfile({ llm: null, items: [] }), { code: "no-api-key" });
-});
-
 test("a JSON reply is unwrapped: only its text is inserted, its reason is recorded", async () => {
   const reply = JSON.stringify({ status: "ok", text: "Send the report on Wednesday.", reason: "Fixed the date and removed filler words." });
   const service = makeService({ model: fakeModel(reply) });

@@ -798,7 +798,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, MenuActionTarget, AppA
 
     @objc func onHistoryChanged() {
         applyState()
-        if serviceUp { refreshProfileOnce() }
     }
 
     @objc func onWake() {
@@ -853,25 +852,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, MenuActionTarget, AppA
 
     // MARK: health (single check; no polling)
 
-    /// The description of the user's work is rewritten once per launch, from History, in the background.
-    private var profileRefreshed = false
-    func refreshProfileOnce() {
-        guard !profileRefreshed else { return }
-        let items = HistoryStore.shared.learningItems
-        guard !items.isEmpty, let route = settings.silentLLMRoute else { return }
-        let generation = HistoryStore.shared.profileGeneration
-        profileRefreshed = true
-        DispatchQueue.global(qos: .utility).async { [weak self] in
-            guard let self else { return }
-            do {
-                let profile = try self.client.profileSync(items: items, llm: route)
-                DispatchQueue.main.async { if !profile.isEmpty { HistoryStore.shared.setProfile(profile, generation: generation) } }
-            } catch {
-                DiagnosticsLog.write("profile.fail", ["error": (error as? ServiceError)?.description ?? error.localizedDescription])
-            }
-        }
-    }
-
     func refreshHealth(includeCatalog: Bool = false) {
         let shouldFetchCatalog = includeCatalog || model.speechCatalog == nil
         healthRefresh.request(work: { [client] in
@@ -884,7 +864,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, MenuActionTarget, AppA
             case .success(let (h, catalog, fetchedCatalog)):
                 let previousSpeech = self.model.health?.speech
                 if self.serviceUp != h.ok { self.serviceUp = h.ok }
-                if h.ok { self.refreshProfileOnce() }
                 if self.model.health != h { self.model.health = h }
                 if fetchedCatalog {
                     if self.model.speechCatalog != catalog { self.model.speechCatalog = catalog }

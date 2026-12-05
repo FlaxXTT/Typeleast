@@ -196,37 +196,6 @@ public sealed class LocalHistory
         if (retention == "never") ClearProfile();
     }
 
-    /// <summary>The description learned from History, sealed independently of dictation rows.</summary>
-    public string Profile
-    {
-        get
-        {
-            if (accessLocked || locked || Retention == "never" || !File.Exists(path)) return "";
-            byte[]? plain = null;
-            try
-            {
-                using var connection = database.Open();
-                using var transaction = connection.BeginTransaction();
-                var ciphertext = HistoryDatabase.ReadProfile(transaction);
-                if (ciphertext is null) return "";
-                plain = protection.Unprotect(ciphertext);
-                return System.Text.Encoding.UTF8.GetString(plain);
-            }
-            catch (Exception e) when (IsStorageError(e)) { return ""; }
-            finally { if (plain is not null) CryptographicOperations.ZeroMemory(plain); }
-        }
-    }
-
-    public void SetProfile(string text)
-    {
-        if (accessLocked || locked || Retention == "never") return;
-        var value = string.Concat(text.EnumerateRunes().Take(1000).Select(r => r.ToString()));
-        var plain = System.Text.Encoding.UTF8.GetBytes(value);
-        try { SaveProfile(protection.Protect(plain)); }
-        catch (Exception e) when (IsStorageError(e)) { LastError = "history-unavailable"; }
-        finally { CryptographicOperations.ZeroMemory(plain); }
-    }
-
     private void ClearProfile()
     {
         if (accessLocked || locked || !File.Exists(path)) return;
@@ -242,15 +211,6 @@ public sealed class LocalHistory
         HistoryDatabase.WriteProfile(transaction, ciphertext);
         transaction.Commit();
     }
-
-    /// <summary>What the description is learned from: the corrections and intentions of the newest entries.</summary>
-    public IReadOnlyList<object> LearningItems() => Entries
-        .Where(e => (e.Corrections?.Count ?? 0) > 0 || !string.IsNullOrEmpty(e.Intention))
-        .Take(100)
-        .Select(e => (object)new {
-            corrections = (e.Corrections ?? new()).Select(c => new { from = c.From, to = c.To }).ToList(),
-            intention = e.Intention ?? "" })
-        .ToList();
 
     public void Update(HistoryEntry entry)
     {
