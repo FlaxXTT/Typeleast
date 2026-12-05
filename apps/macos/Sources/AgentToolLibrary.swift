@@ -324,8 +324,15 @@ struct SkillWheelHoverState {
     private(set) var hit = Hit.outside
     private(set) var active: String?
     private(set) var pending: Pending?
+    private(set) var lockedToMCP = false
 
     mutating func move(to hit: Hit) {
+        if hit.isChild && active == "folder:mcp" { lockedToMCP = true }
+        if lockedToMCP && !hit.isChild {
+            self.hit = .transit
+            pending = nil
+            return
+        }
         self.hit = hit
         switch hit {
         case .root(let id):
@@ -339,6 +346,7 @@ struct SkillWheelHoverState {
     }
 
     mutating func selectRoot(_ id: String) {
+        lockedToMCP = false
         hit = .root(id)
         active = id
         pending = nil
@@ -671,7 +679,6 @@ final class SkillInvocationPanel: NSObject, NSWindowDelegate {
     static let panelSize = NSSize(width: SkillRadialGeometry.wheelSize, height: SkillRadialGeometry.wheelSize)
     private var panel: NSPanel?
     private var releaseItem: LibraryItem?
-    private var waitsForShortcutRelease = false
     private var preview: SkillHoverPreview?
     private var awaitingPreview = false
     private var invocation: ((HarnessInvocation) -> Void)?
@@ -725,7 +732,6 @@ final class SkillInvocationPanel: NSObject, NSWindowDelegate {
         window.contentView = hosting
         panel = window
         generation += 1
-        self.waitsForShortcutRelease = waitsForShortcutRelease
         invocation = canInvoke ? onInvoke : nil
         place(window, size: size)
         AppWindowStyle.fixSize(window, to: size)
@@ -765,17 +771,13 @@ final class SkillInvocationPanel: NSObject, NSWindowDelegate {
     }
 
     func finishShortcut() {
-        waitsForShortcutRelease = false
         if preview?.blocksWheel == true { awaitingPreview = true; return }
         if let item = releaseItem { invoke(item) } else { close() }
     }
 
     private func invoke(_ item: LibraryItem) {
         guard isOpen, preview?.blocksWheel != true, let invocation else { return }
-        if waitsForShortcutRelease {
-            releaseItem = item
-            return
-        }
+        self.invocation = nil // Consume this panel before either confirmation can run again.
         let currentGeneration = generation
         close()
         if item.kind == "mcp", let text = item.invocationText, !text.isEmpty {
@@ -800,7 +802,6 @@ final class SkillInvocationPanel: NSObject, NSWindowDelegate {
         guard notification.object as? NSWindow === panel else { return }
         panel = nil
         releaseItem = nil
-        waitsForShortcutRelease = false
         preview?.dismiss(notify: false)
         preview = nil
         awaitingPreview = false
@@ -860,6 +861,7 @@ private struct SkillInvocationView: View {
     @State private var items: [LibraryItem] = []
     @State private var nav = SkillInvocationState()
     @State private var hover = SkillWheelHoverState()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var childNav = SkillInvocationState()
     // Pointer coordinates guide hit testing. Moving inside the same sector does not change the view.
     @State private var pointer = PointerTracking()
@@ -936,7 +938,7 @@ private struct SkillInvocationView: View {
                                  innerRadius: SkillRadialGeometry.outerMinRadius, outerRadius: SkillRadialGeometry.outerMaxRadius)
         }
         let rootZones = innerSectors.map(\.interactionShape)
-        let childZones = outerSectors.map(\.interactionShape)
+        let childZones = outerSectors.map { hover.lockedToMCP ? $0.fullFan(count: outer.count) : $0.interactionShape }
         let focusedGlass = innerSectors.indices.compactMap { $0 == root ? innerSectors[$0] : nil }
             + outerSectors.indices.compactMap { hover.hit == .child(outer[$0].id) ? outerSectors[$0] : nil }
         let selectedSector = outer.firstIndex { $0.id == selection?.id }.map { outerSectors[$0] }
@@ -949,20 +951,20 @@ private struct SkillInvocationView: View {
                     else if let skill = entry.skill, canInvoke { onInvoke(skill) }
                     else { selectRoot(entry.id) }
                 } label: {
-                    sector(title: entry.title, symbol: entry.symbol, shape: innerSectors[index], hitZone: rootZones[index])
+                    sector(title: entry.title, symbol: entry.symbol, shape: innerSectors[index], hitZone: rootZones[index], lifted: hover.hit == .root(entry.id))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Text(verbatim: entry.fullTitle ?? entry.title))
                 .modifier(SkillWheelDrag(itemID: entry.skill?.id, onDrag: disarm))
                 .accessibilityAddTraits(index == root ? .isSelected : [])
-                .disabled(preview.blocksWheel)
+                .disabled(preview.blocksWheel || hover.lockedToMCP)
             }
             ForEach(Array(outer.enumerated()), id: \.element.id) { slot, skill in
                 Button {
                     if canInvoke { onInvoke(skill) }
                 } label: {
                     sector(title: skill.name, symbol: skill.kind == "mcp" ? "powerplug" : nil,
-                           shape: outerSectors[slot], hitZone: childZones[slot])
+                           shape: outerSectors[slot], hitZone: childZones[slot], lifted: hover.hit == .child(skill.id))
                 }
                 .buttonStyle(.plain)
                 .modifier(SkillWheelDrag(itemID: skill.id, invocationText: skill.invocationText, onDrag: disarm))
@@ -992,7 +994,15 @@ private struct SkillInvocationView: View {
             switch phase {
             case .active(let point):
                 pointer.lastLocation = point
-                if preview.protectsSelection(at: NSEvent.mouseLocation) {
+                if hover.lockedToMCP, hypot(point.x - size / 2, point.y - size / 2) <= SkillRadialGeometry.centerDiameter / 2 {
+                    hover = SkillWheelHoverState()
+                    childNav = SkillInvocationState()
+                    pointer.branchAnchor = nil
+                    syncSelection()
+                    preview.consider(nil)
+                    return
+                }
+                if !hover.lockedToMCP && preview.protectsSelection(at: NSEvent.mouseLocation) {
                     updateHover(.transit, trackPreview: false)
                     return
                 }
@@ -1002,7 +1012,7 @@ private struct SkillInvocationView: View {
                 case .child(let slot): next = .child(outer[slot].id)
                 case nil: next = .outside
                 }
-                if let root, !children.isEmpty {
+                if !hover.lockedToMCP, let root, !children.isEmpty {
                     if next == .root(visible[root].id) {
                         pointer.branchAnchor = point
                     } else if !next.isChild, let branchAnchor = pointer.branchAnchor,
@@ -1036,6 +1046,12 @@ private struct SkillInvocationView: View {
             SkillInvocationKeyMonitor(
                 onStep: { direction in
                     guard !preview.blocksWheel else { return }
+                    if hover.lockedToMCP {
+                        if let index = children.firstIndex(where: { $0.id == selection?.id }) { childNav.selectedIndex = index }
+                        childNav.step(direction, total: children.count)
+                        if children.indices.contains(childNav.selectedIndex) { updateHover(.child(children[childNav.selectedIndex].id)) }
+                        return
+                    }
                     guard !all.isEmpty else { return }
                     if let active = hover.active, let index = all.firstIndex(where: { $0.id == active }) {
                         nav.selectedIndex = index
@@ -1046,6 +1062,10 @@ private struct SkillInvocationView: View {
                 onStepPage: changePage,
                 onSelectSlot: { slot in
                     guard !preview.blocksWheel else { return }
+                    if hover.lockedToMCP {
+                        if childNav.selectSlot(slot, total: children.count) { updateHover(.child(children[childNav.selectedIndex].id)) }
+                        return
+                    }
                     if nav.selectSlot(slot, total: all.count) { selectRoot(all[nav.selectedIndex].id) }
                 },
                 onInvoke: {
@@ -1094,7 +1114,7 @@ private struct SkillInvocationView: View {
                         .lineLimit(2)
                         .multilineTextAlignment(.center)
                     if showRelease {
-                        Text(L10n.text("松开即可调用"))
+                        Text(L10n.text("点击或松开调用"))
                             .font(.system(size: 9.5, weight: .semibold))
                             .minimumScaleFactor(0.8)
                             .lineLimit(1)
@@ -1106,7 +1126,7 @@ private struct SkillInvocationView: View {
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel(Text(verbatim: selection.name))
                 .accessibilityValue(Text(verbatim: HarnessSkillPreview.summary(for: selection)))
-                .accessibilityHint(showRelease ? L10n.text("松开即可调用") : "")
+                .accessibilityHint(showRelease ? L10n.text("点击或松开调用") : "")
             } else {
                 HStack(spacing: 4) {
                     Group {
@@ -1129,8 +1149,10 @@ private struct SkillInvocationView: View {
         .overlay(Circle().strokeBorder(SkillInvocationPalette.paperHairline))
     }
 
-    private func sector(title: String, symbol: String?, shape: RoundedAnnularSector, hitZone: RoundedAnnularSector) -> some View {
-        shape
+    private func sector(title: String, symbol: String?, shape: RoundedAnnularSector, hitZone: RoundedAnnularSector, lifted: Bool) -> some View {
+        let distance: CGFloat = lifted && !reduceMotion ? 5 : 0
+        let angle = shape.centerAngle * .pi / 180
+        return shape
             .stroke(SkillInvocationPalette.paperHairline, lineWidth: 1)
             .overlay {
                 WheelSectorLabel(title: title, symbol: symbol, sector: shape)
@@ -1138,6 +1160,10 @@ private struct SkillInvocationView: View {
                     .clipShape(shape)
                     .allowsHitTesting(false)
             }
+            .background(shape.fill(lifted ? Color.accentColor.opacity(0.22) : .clear))
+            .shadow(color: .black.opacity(lifted ? 0.20 : 0), radius: 3, y: 2)
+            .offset(x: distance * cos(angle), y: distance * sin(angle))
+            .animation(reduceMotion ? nil : .spring(response: 0.25, dampingFraction: 0.65), value: lifted)
             .contentShape(hitZone)
             .accessibilityLabel(Text(verbatim: title))
     }
@@ -1327,7 +1353,8 @@ private struct SkillInvocationView: View {
 
     private func changePage(_ direction: Int) {
         guard !preview.blocksWheel else { return }
-        if case .child = hover.hit, let branch = roots.first(where: { $0.id == hover.active }), childNav.pageCount(for: branch.children.count) > 1 {
+        if hover.lockedToMCP, let branch = roots.first(where: { $0.id == hover.active }), childNav.pageCount(for: branch.children.count) <= 1 { return }
+        if hover.lockedToMCP || hover.hit.isChild, let branch = roots.first(where: { $0.id == hover.active }), childNav.pageCount(for: branch.children.count) > 1 {
             childNav.stepPage(direction, total: branch.children.count)
             if let index = branch.children.indices.contains(childNav.selectedIndex) ? childNav.selectedIndex : nil {
                 updateHover(.child(branch.children[index].id))
@@ -1441,6 +1468,12 @@ struct RoundedAnnularSector: Shape, Hashable {
     let innerRadius: CGFloat
     let outerRadius: CGFloat
     var roundsCorners = true
+
+    func fullFan(count: Int) -> Self {
+        Self(centerAngle: centerAngle, sweep: 360 / Double(max(1, count)),
+             innerRadius: SkillRadialGeometry.centerDiameter / 2, outerRadius: SkillRadialGeometry.outerHitMaxRadius,
+             roundsCorners: false)
+    }
 
     var interactionShape: Self {
         let outer = innerRadius >= SkillRadialGeometry.outerMinRadius

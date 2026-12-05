@@ -480,6 +480,7 @@ internal sealed class AppHost : IDictationHost
         if (generation != harnessGeneration || !harnessHeld || harnessItems is null
             || !HarnessTargetIsCurrent(harnessTarget, harnessTargetProcess)) return;
         harnessWheel = new HarnessWheel(harnessItems);
+        harnessWheel.ItemClicked += () => _ = FinishHarness(true);
         harnessWheel.Open();
     }
 
@@ -502,6 +503,17 @@ internal sealed class AppHost : IDictationHost
             if (!HarnessTargetIsCurrent(target, process)) return;
             if (reply.Text is { Length: > 0 } text)
             {
+                // A click commits and closes immediately. Wait to synthesize Ctrl+V
+                // until the held shortcut modifier cannot turn it into Alt+Ctrl+V.
+                if (Settings.HarnessModifier is { } modifier)
+                {
+                    int key = TapDetector.VirtualKey(modifier);
+                    while ((Native.GetAsyncKeyState(key) & 0x8000) != 0)
+                    {
+                        if (!HarnessTargetIsCurrent(target, process)) return;
+                        await Task.Delay(20, delivery.Token);
+                    }
+                }
                 var safeFocus = await Task.Run(() => FieldContextReader.AllowsHarnessPaste(target), delivery.Token)
                     .WaitAsync(TimeSpan.FromSeconds(1), delivery.Token);
                 if (!safeFocus || !HarnessTargetIsCurrent(target, process)) return;

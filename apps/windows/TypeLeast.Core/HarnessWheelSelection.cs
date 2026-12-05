@@ -7,6 +7,7 @@ public sealed class HarnessWheelSelection(int skillCount, int mcpCount)
     public const float CategoryGap = 4, ItemGap = 3;
     private (double X, double Y)? branchAnchor;
 
+    public bool LockedToMcp { get; private set; }
     public bool ShowsMcp { get; private set; } = skillCount == 0 && mcpCount > 0;
     public int? Item { get; private set; }
 
@@ -14,22 +15,26 @@ public sealed class HarnessWheelSelection(int skillCount, int mcpCount)
     {
         Item = null;
         var radius = Math.Sqrt(x * x + y * y);
-        if (!moved || radius < InnerMin || radius > OuterMax)
+        if (radius <= InnerMin) LockedToMcp = false;
+        if (!moved || radius <= InnerMin || radius > OuterMax)
         {
             branchAnchor = null;
             return;
         }
 
         var angle = Math.Atan2(y, x);
-        if (radius >= OuterMin)
+        if (LockedToMcp || radius >= OuterMin)
         {
             var count = ShowsMcp ? mcpCount : skillCount;
             if (count == 0) return;
             var span = 360.0 / count;
             var offset = (angle * 180 / Math.PI + span / 2 + 360) % 360;
             var within = offset % span;
-            if (within >= ItemGap && within <= span - ItemGap)
+            if (LockedToMcp || (within >= ItemGap && within <= span - ItemGap))
+            {
                 Item = (int)(offset / span);
+                LockedToMcp = ShowsMcp;
+            }
             return;
         }
 

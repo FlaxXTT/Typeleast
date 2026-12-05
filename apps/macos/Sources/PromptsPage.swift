@@ -7,6 +7,8 @@ struct PromptsPage: View {
     @State private var query = ""
     @State private var effectiveQuery = ""
     @State private var results: [PromptsChatItem] = []
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var hoveredId: String?
     @State private var selectedId: String?
     @State private var detail: PromptsChatDetail?
     @State private var searching = false
@@ -172,16 +174,24 @@ struct PromptsPage: View {
                                     }
                                     .padding(11)
                                     .frame(maxWidth: .infinity, alignment: .leading)
-                                    .background(isSelected ? Theme.selection : Theme.card,
+                                    .background(isSelected || hoveredId == item.id ? Theme.selection : Theme.card,
                                                 in: RoundedRectangle(cornerRadius: Theme.listGroupRadius))
                                     .overlay(RoundedRectangle(cornerRadius: Theme.listGroupRadius)
                                         .stroke(isSelected ? Theme.accent.opacity(0.55) : Theme.border, lineWidth: 1))
                                 }
                                 .buttonStyle(.plain)
+                                .shadow(color: .black.opacity(hoveredId == item.id ? 0.14 : 0), radius: 3, y: 2)
+                                .offset(y: hoveredId == item.id && !reduceMotion ? -3 : 0)
+                                .animation(reduceMotion ? nil : .spring(response: 0.25, dampingFraction: 0.65), value: hoveredId == item.id)
+                                .contentShape(Rectangle())
+                                .onHover { over in
+                                    if over { hoveredId = item.id }
+                                    else if hoveredId == item.id { hoveredId = nil }
+                                }
                             }
                         }
                     }
-                    .padding(.vertical, 2)
+                    .padding(.vertical, 5)
                 }
                 .frame(width: 290)
 

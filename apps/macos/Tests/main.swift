@@ -3589,6 +3589,22 @@ do {
           && !SkillPointerCorridor.contains(CGPoint(x: 20, y: 20), apex: .zero,
                                             edgeStart: CGPoint(x: 30, y: -10), edgeEnd: CGPoint(x: 30, y: 10)))
 
+    let fans = (0..<4).map { slot in
+        RoundedAnnularSector(centerAngle: Double(slot) * 90, sweep: 86.5, innerRadius: 128, outerRadius: 168).fullFan(count: 4)
+    }
+    for (angle, slot) in [(0.0, 0), (90, 1), (180, 2), (-90, 3)] {
+        for radius: CGFloat in [49, 90, 125, 168] {
+            let point = wheelPoint(radius: radius, angle: angle)
+            checkEq("locked MCP hover covers both rings and their gap", SkillRadialGeometry.hit(at: point, roots: roots, children: fans), .child(slot))
+            check("click uses the same MCP fan", fans[slot].path(in: wheelBounds).contains(point))
+        }
+    }
+    var locked = SkillWheelHoverState()
+    locked.move(to: .root("folder:mcp"))
+    locked.move(to: .child("github"))
+    locked.move(to: .outside)
+    locked.move(to: .root("coding"))
+    check("only a center reset releases the MCP folder", locked.lockedToMCP && locked.pending == nil && locked.active == "folder:mcp")
     var wheel = SkillWheelHoverState()
     check("the wheel starts with no highlighted folder", wheel.active == nil)
     wheel.move(to: .root("folder-a"))

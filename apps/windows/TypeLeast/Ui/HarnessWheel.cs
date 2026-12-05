@@ -20,6 +20,9 @@ internal sealed class HarnessWheel : Window
     private readonly Point initialPointer;
     private readonly HarnessWheelSelection selection;
     private bool frameAttached;
+    private bool pointerArmed;
+    private TimeSpan hoverStarted;
+    public event Action? ItemClicked;
 
     public HarnessWheel(IReadOnlyList<AgentLibraryItem> items)
     {
@@ -37,8 +40,14 @@ internal sealed class HarnessWheel : Window
         ShowInTaskbar = false;
         Focusable = false;
         ResizeMode = ResizeMode.NoResize;
-        IsHitTestVisible = false;
-        drawing = new SkiaSurface(Paint) { IsHitTestVisible = false };
+        drawing = new SkiaSurface(Paint);
+        PreviewMouseLeftButtonUp += (_, e) =>
+        {
+            UpdatePointer(null, EventArgs.Empty);
+            if (Selected is null) return;
+            e.Handled = true;
+            ItemClicked?.Invoke();
+        };
         Content = drawing;
         SourceInitialized += (_, _) => Native.MakeNoActivate(new WindowInteropHelper(this).Handle);
         Loaded += (_, _) => Place();
@@ -90,14 +99,25 @@ internal sealed class HarnessWheel : Window
         var mouse = PointFromScreen(new Point(screen.X, screen.Y));
         var moved = mouse - PointFromScreen(initialPointer);
         var previous = (selection.ShowsMcp, selection.Item);
-        selection.Move(mouse.X - Center, mouse.Y - Center, moved.Length >= 12);
-        if (previous != (selection.ShowsMcp, selection.Item)) drawing.Redraw();
+        pointerArmed |= moved.Length >= 12;
+        selection.Move(mouse.X - Center, mouse.Y - Center, pointerArmed);
+        var changed = previous != (selection.ShowsMcp, selection.Item);
+        if (changed) hoverStarted = System.Diagnostics.Stopwatch.GetElapsedTime(0);
+        if (changed || (Selected is not null && HoverAge < .35)) drawing.Redraw();
     }
+
+    private double HoverAge => (System.Diagnostics.Stopwatch.GetElapsedTime(0) - hoverStarted).TotalSeconds;
 
     private void Paint(SKCanvas canvas, float width, float height)
     {
         var center = new SKPoint((float)Center, (float)Center);
         using var paint = new SKPaint { IsAntialias = true };
+        if (selection.LockedToMcp)
+        {
+            // The transparent seams must still receive clicks in a locked sector.
+            paint.Color = new SKColor(0, 0, 0, 1);
+            canvas.DrawCircle(center, OuterMax, paint);
+        }
         var edge = new SKColor(105, 105, 112, 190);
         var low = new SKColor(40, 39, 43, 245);
         var active = new SKColor(36, 75, 198);
@@ -114,11 +134,19 @@ internal sealed class HarnessWheel : Window
         for (var index = 0; index < options.Length; index++)
         {
             var degrees = index * span;
-            Arc(OuterMin, OuterMax, degrees - span / 2 + ItemGap, span - 2 * ItemGap, selection.Item == index ? active : low);
             var radians = degrees * Math.PI / 180;
+            canvas.Save();
+            if (selection.Item == index && SystemParameters.ClientAreaAnimation)
+            {
+                var age = Math.Min(HoverAge, .35);
+                var lift = age >= .35 ? 6 : 6 * (1 - Math.Exp(-age * 17) * Math.Cos(age * 23));
+                canvas.Translate((float)(lift * Math.Cos(radians)), (float)(lift * Math.Sin(radians)));
+            }
+            Arc(OuterMin, OuterMax, degrees - span / 2 + ItemGap, span - 2 * ItemGap, selection.Item == index ? active : low);
             var x = center.X + (float)Math.Cos(radians) * 116;
             var y = center.Y + (float)Math.Sin(radians) * 116;
             SkiaLabel.Draw(canvas, options[index].Label, x, y, 11, text, maximum: Math.Clamp(span * .9f, 20, 88));
+            canvas.Restore();
         }
         if (Selected is { } selected)
         {

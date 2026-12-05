@@ -79,7 +79,18 @@ AppSettings LoadSettings(string path) => AppSettings.Load(path, TestHistoryProte
     Check("moving into the MCP wedge away from the corridor switches branch without invoking", wheel.ShowsMcp && wheel.Item is null);
     wheel.Move(116, 0, moved: true);
     Eq("wheel can invoke an MCP only from the visible outer ring", wheel.Item, (int?)0);
+    wheel.Move(65, -2, moved: true);
+    Check("the inner Skill wedge still selects the locked MCP", wheel.ShowsMcp && wheel.Item == 0);
+    wheel.Move(-65, 0, moved: true);
+    Check("a locked seam belongs to an MCP fan", wheel.ShowsMcp && wheel.Item.HasValue);
+    wheel.Move(160, 0, moved: true);
+    Check("outside disarms but keeps the MCP branch", wheel.LockedToMcp && wheel.Item is null);
+    wheel.Move(0, -55, moved: true);
+    Check("reentry into another angle selects an MCP", wheel.ShowsMcp && wheel.Item == 2);
     wheel.Move(0, 0, moved: true);
+    Check("the center unlocks categories", !wheel.LockedToMcp);
+    wheel.Move(0, -55, moved: true);
+    Check("the Skill category is available after center reset", !wheel.ShowsMcp);
     Eq("wheel disarms when returning to the center", wheel.Item, (int?)null);
     wheel.Move(160, 0, moved: true);
     Eq("wheel disarms outside the outer ring", wheel.Item, (int?)null);

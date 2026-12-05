@@ -135,7 +135,7 @@ enum L10n {
         "全部分类": "All Categories",
         "拖动选取": "Drag to pick",
         "松开选中「{0}」": "Release to select “{0}”",
-        "松开即可调用": "Release to invoke",
+        "点击或松开调用": "Click or release to invoke",
         "松开展开「{0}」": "Release to open “{0}”",
         "外圈选分类 · 内圈选 Skill · 拖中心钮直选": "Outer: Category · Inner: Skill · Drag hub to pick",
         "写入 {0} 的输入框": "Insert into {0}",

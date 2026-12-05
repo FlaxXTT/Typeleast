@@ -2,9 +2,10 @@
 
 每个版本的安装包都在 [Releases](https://github.com/FlaxXTT/Typeleast/releases) 页面。
 
-## 2.1.49（2026-12-05）
+## 2.1.50（2026-12-05）
 
 - macOS：修复云端语音识别或拼写复核 WebSocket 超时后异步回调未恢复，导致听写悬浮胶囊永久卡在 “Mulling” 状态的问题。
+- macOS 与 Windows：优化 Skill / MCP 径向轮盘交互（进入 MCP 子扇区后锁定分支并扩大命中区域、支持直接点击或松开调用、新增扇区悬停抬升动效）；macOS 提示词列表新增悬停动效；Windows 粘贴前等待快捷键修饰键松开。
 
 ## 2.1.48（2026-12-04）
 

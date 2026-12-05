@@ -4,10 +4,12 @@ TypeLeast：按一下，说话。再按一下，文字写到光标处。
 
 <!-- typeleast-update:zh -->
 - 修复云端语音识别或拼写复核 WebSocket 超时时，悬浮胶囊可能永久卡在 “Mulling” 状态的问题。
+- 优化 Skill / MCP 径向轮盘交互：进入 MCP 子扇区后锁定分支并扩大可命中扇面，支持点击或松开直接调用，新增扇区悬停抬升与提示词列表悬停动效。
 <!-- /typeleast-update -->
 
 <!-- typeleast-update:en -->
 - Fixed a hang where a timed-out online ASR or spelling-recheck WebSocket could leave the floating capsule stuck on “Mulling” indefinitely.
+- Improved the Skill / MCP radial wheel: locks the MCP branch with full-fan hit zones once entered, supports click or release to invoke, and adds hover lift motion to wheel sectors and prompt list items.
 <!-- /typeleast-update -->
 
 ## 安装 / Installation
