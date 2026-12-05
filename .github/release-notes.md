@@ -3,13 +3,11 @@ TypeLeast：按一下，说话。再按一下，文字写到光标处。
 ## 本次更新 / What is new
 
 <!-- typeleast-update:zh -->
-- 首页热力图换成四档靛蓝实色，浅色和深色模式各有一组色阶。日期格和图例使用统一细边框。
-- 修复 macOS 热力图显现前圆角漏色，清除起始周的残边，并将翻页按钮移到标题右侧。
+- 首页热力图按 19 个自然周对齐，修复左侧多出一格。设置页标题改为 Setting，并放大首字母 S。
 <!-- /typeleast-update -->
 
 <!-- typeleast-update:en -->
-- The Home heatmap now uses four solid indigo shades in each appearance, with a consistent thin border on dates and legend squares.
-- The macOS heatmap keeps rounded edges neutral until a day is revealed, leaves leading dates blank, and places paging controls beside the title.
+- Aligned the Home heatmap to 19 calendar weeks and removed the extra leading square. The settings heading now reads Setting with a larger initial S.
 <!-- /typeleast-update -->
 
 ## 安装 / Installation

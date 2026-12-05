@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-11-18T17:19:15Z",
-  "updated_at": "2026-12-04T17:47:29Z",
+  "updated_at": "2026-12-05T02:46:24Z",
   "files": {
     ".gitattributes": {
       "role": "index",
@@ -11,15 +11,15 @@
     },
     ".github/release-notes-windows.md": {
       "role": "index",
-      "sha256": "f59db754ae47f8bf42daee16e67cce035d45287c06df3d86f3a37dd73c64f285",
-      "size": 952,
-      "normalized_sha256": "f59db754ae47f8bf42daee16e67cce035d45287c06df3d86f3a37dd73c64f285"
+      "sha256": "cfdb959441396634bd6e3422e0627442f34e477f67e509d1c02cdb83ca08869d",
+      "size": 825,
+      "normalized_sha256": "cfdb959441396634bd6e3422e0627442f34e477f67e509d1c02cdb83ca08869d"
     },
     ".github/release-notes.md": {
       "role": "index",
-      "sha256": "e3a16807c9e40c496e05ff606a65ec729c8fb77dd034cab1ad86ce5717f608e6",
-      "size": 2415,
-      "normalized_sha256": "e3a16807c9e40c496e05ff606a65ec729c8fb77dd034cab1ad86ce5717f608e6"
+      "sha256": "931e5bc98b53a954d89ec2f7f174e1925a97590c2241faa2327992cb509f19a3",
+      "size": 2171,
+      "normalized_sha256": "931e5bc98b53a954d89ec2f7f174e1925a97590c2241faa2327992cb509f19a3"
     },
     ".github/workflows/ci.yml": {
       "role": "index",
@@ -53,9 +53,9 @@
     },
     "CHANGELOG.md": {
       "role": "index",
-      "sha256": "4d692fec7ebdcb3b3a7c600a325c78602f7d2ff3fbbca3dca2cbb6e59c806369",
-      "size": 98634,
-      "normalized_sha256": "4d692fec7ebdcb3b3a7c600a325c78602f7d2ff3fbbca3dca2cbb6e59c806369"
+      "sha256": "dfc7acd6d076d22eb9d694933cdc4ae219a4899b1d57227e36f4d49c247ffb14",
+      "size": 98827,
+      "normalized_sha256": "dfc7acd6d076d22eb9d694933cdc4ae219a4899b1d57227e36f4d49c247ffb14"
     },
     "LICENSE": {
       "role": "index",
@@ -89,9 +89,9 @@
     },
     "aoci.code.txt": {
       "role": "index",
-      "sha256": "fdf67330cc3b92d3c39ab89a953b2b9877dd590ad30089ff9140283fb7f52c57",
-      "size": 135699,
-      "normalized_sha256": "fdf67330cc3b92d3c39ab89a953b2b9877dd590ad30089ff9140283fb7f52c57"
+      "sha256": "2191f8bb52f52f38dd725114df843bc9cd4850a5746a2dd919506b785598c0df",
+      "size": 135913,
+      "normalized_sha256": "2191f8bb52f52f38dd725114df843bc9cd4850a5746a2dd919506b785598c0df"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -107,9 +107,9 @@
     },
     "apps/macos/Info.plist": {
       "role": "index",
-      "sha256": "816d0b838d8630959535ae0a048c66a28a5aaf60afcfa8538bdac2d710aa758d",
+      "sha256": "6096190078a79b3313f033af9d58ed425d66aad25e05d77cc8049d3601cc01bf",
       "size": 1332,
-      "normalized_sha256": "816d0b838d8630959535ae0a048c66a28a5aaf60afcfa8538bdac2d710aa758d"
+      "normalized_sha256": "6096190078a79b3313f033af9d58ed425d66aad25e05d77cc8049d3601cc01bf"
     },
     "apps/macos/MLXWorker/Package.resolved": {
       "role": "index",
@@ -242,9 +242,9 @@
     },
     "apps/macos/Sources/ActivityCard.swift": {
       "role": "index",
-      "sha256": "f2aebbe0ab208495f714c3b0d2c1f050da2a8c59e64d9be4b3c2f532bae4f594",
-      "size": 49113,
-      "normalized_sha256": "f2aebbe0ab208495f714c3b0d2c1f050da2a8c59e64d9be4b3c2f532bae4f594"
+      "sha256": "94e87f9f0551750daee0dae9decd16feed42b4001007a744c0043925f0a04e40",
+      "size": 48584,
+      "normalized_sha256": "94e87f9f0551750daee0dae9decd16feed42b4001007a744c0043925f0a04e40"
     },
     "apps/macos/Sources/ActivityLog.swift": {
       "role": "index",
@@ -440,9 +440,9 @@
     },
     "apps/macos/Sources/HubSettings.swift": {
       "role": "index",
-      "sha256": "8b2a6142e28de9ffbf0b4e19e09302e175385733f499771712c6830e3b721cf0",
-      "size": 59965,
-      "normalized_sha256": "8b2a6142e28de9ffbf0b4e19e09302e175385733f499771712c6830e3b721cf0"
+      "sha256": "c250bd266565782bde91e6bb11e305ddbe6b8f337529e0d667225cb1a56481dd",
+      "size": 59957,
+      "normalized_sha256": "c250bd266565782bde91e6bb11e305ddbe6b8f337529e0d667225cb1a56481dd"
     },
     "apps/macos/Sources/HubThemeReveal.swift": {
       "role": "index",
@@ -812,9 +812,9 @@
     },
     "apps/macos/Tests/PerformanceRegressionTests.swift": {
       "role": "index",
-      "sha256": "79f419a598642f6c204069aa4bcfbba05439d2727745e56e189a1c24290cc642",
-      "size": 40633,
-      "normalized_sha256": "79f419a598642f6c204069aa4bcfbba05439d2727745e56e189a1c24290cc642"
+      "sha256": "a7e182b064244aedfd3c77e4a0042ac24b8eaa324e28f63d6a771ae6c6a888f6",
+      "size": 41402,
+      "normalized_sha256": "a7e182b064244aedfd3c77e4a0042ac24b8eaa324e28f63d6a771ae6c6a888f6"
     },
     "apps/macos/Tests/SettingsScrollTests.swift": {
       "role": "index",
@@ -1046,9 +1046,9 @@
     },
     "apps/windows/Directory.Build.props": {
       "role": "index",
-      "sha256": "94c4f64cb5ea18ea34c2530111b7553b5b2c00f87b8bbc6d8b925daeae6661c8",
+      "sha256": "744c7b5360dba7704affdfc7b7ba706d068a8248a018148f075c9771e6c41d3f",
       "size": 588,
-      "normalized_sha256": "94c4f64cb5ea18ea34c2530111b7553b5b2c00f87b8bbc6d8b925daeae6661c8"
+      "normalized_sha256": "744c7b5360dba7704affdfc7b7ba706d068a8248a018148f075c9771e6c41d3f"
     },
     "apps/windows/README.md": {
       "role": "index",
@@ -1761,9 +1761,9 @@
     },
     "apps/windows/TypeLeast/app.manifest": {
       "role": "index",
-      "sha256": "c8de9af40d954c4bd4817ddc42c7a7d103d36d2b8f14de7ee6f48e9b57e0d48e",
+      "sha256": "782b1f9b1e95492c26c4d0e3aca0b7e05e5d7083337cdef43b7a33c25153f651",
       "size": 1233,
-      "normalized_sha256": "c8de9af40d954c4bd4817ddc42c7a7d103d36d2b8f14de7ee6f48e9b57e0d48e"
+      "normalized_sha256": "782b1f9b1e95492c26c4d0e3aca0b7e05e5d7083337cdef43b7a33c25153f651"
     },
     "apps/windows/installer/TypeLeast.iss": {
       "role": "index",
@@ -1809,9 +1809,9 @@
     },
     "docs/HUB_UI.md": {
       "role": "index",
-      "sha256": "a500e8d2f5b7c2fa264ebc2820547bd99ea748c523776cbf9280daae84f5e7f0",
-      "size": 9564,
-      "normalized_sha256": "a500e8d2f5b7c2fa264ebc2820547bd99ea748c523776cbf9280daae84f5e7f0"
+      "sha256": "06d74fb895748e30fb81cb79c6586df5a52743d8b48fe7f408deda91437531d9",
+      "size": 9592,
+      "normalized_sha256": "06d74fb895748e30fb81cb79c6586df5a52743d8b48fe7f408deda91437531d9"
     },
     "docs/SCROLLING.md": {
       "role": "index",

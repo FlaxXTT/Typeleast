@@ -65,7 +65,7 @@ func dashboardMotionTests() {
           && HeatmapMotion.depth(elapsed: beforeSecondColumn, column: 1, row: 0) == 0)
     checkEq("the first tile lifts to full depth halfway through its pulse",
             HeatmapMotion.depth(elapsed: halfPulse, column: 0, row: 0), 1)
-    check("the 20-column homepage heatmap finishes in 1.87 seconds",
+    check("the 20-column reveal schedule finishes in 1.87 seconds",
           abs(HeatmapMotion.finishTime(columns: 20) - 1.87) < 0.000001)
 
     var calendar = Calendar(identifier: .gregorian)
@@ -98,12 +98,23 @@ func dashboardMotionTests() {
     check("recognized regional holidays gently lighten an unused day",
           decemberRange.emptyShade(for: thanksgiving, calendar: calendar, region: "US") >
             decemberRange.emptyShade(for: thanksgiving, calendar: calendar, region: "CA"))
-    for offset in 1...6 {
-        let day = calendar.date(byAdding: .day, value: offset, to: saturday)!
+    let sunday = calendar.date(from: DateComponents(year: 2026, month: 11, day: 29))!
+    let firstSunday = calendar.date(from: DateComponents(year: 2026, month: 7, day: 26))!
+    for weekday in 0..<7 {
+        let day = calendar.date(byAdding: .day, value: weekday, to: sunday)!
         let range = ActivityRange(endingOn: day, calendar: calendar)
-        checkEq("a 133-day range ending \(offset) days past Saturday occupies 20 aligned columns", range.weekCount, 20)
-        checkEq("column coverage keeps the inclusive range at 133 days for weekday offset \(offset)",
-                calendar.dateComponents([.day], from: range.firstDay, to: range.today).day, 132)
+        checkEq("Cadence has 19 columns on weekday \(weekday)", range.weekCount, 19)
+        checkEq("the first column starts on the same Sunday all week", range.firstDay, firstSunday)
+        let grid = ActivityHoverGrid(range: range, columnStep: 22, rowStep: 26, cellSize: 18, position: 0)
+        for row in 0..<7 {
+            let y = CGFloat(row * 26 + 9)
+            let left = grid.cell(at: CGPoint(x: 9, y: y), calendar: calendar)
+            let right = grid.cell(at: CGPoint(x: 18 * 22 + 9, y: y), calendar: calendar)
+            checkEq("row \(row) starts in the first column on weekday \(weekday)", left?.date,
+                    calendar.date(byAdding: .day, value: row, to: firstSunday))
+            checkEq("the last column only activates elapsed days on weekday \(weekday)", right?.date,
+                    row <= weekday ? calendar.date(byAdding: .day, value: row, to: sunday) : nil)
+        }
     }
 
     checkEq("Doubao dictation keeps the Doubao mark regardless of the installed local model",

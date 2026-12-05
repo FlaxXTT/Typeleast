@@ -444,24 +444,19 @@ final class HoverShareButton: NSButton {
     }
 }
 
-/// Today and the preceding 132 calendar days, aligned to the calendar's week grid.
+/// One column per calendar week, including the current week.
 struct ActivityRange {
-    static let dayCount = 133
+    let weekCount = 19
     let firstDay: Date
     let today: Date
     let lastWeek: Date
-    let weekCount: Int
 
     init(endingOn date: Date, calendar: Calendar) {
         let today = calendar.startOfDay(for: date)
-        let firstDay = calendar.date(byAdding: .day, value: 1 - Self.dayCount, to: today) ?? today
-        let firstWeek = calendar.dateInterval(of: .weekOfYear, for: firstDay)?.start ?? firstDay
         let lastWeek = calendar.dateInterval(of: .weekOfYear, for: today)?.start ?? today
-        let days = calendar.dateComponents([.day], from: firstWeek, to: lastWeek).day ?? 0
-        self.firstDay = firstDay
         self.today = today
         self.lastWeek = lastWeek
-        self.weekCount = days / 7 + 1
+        self.firstDay = calendar.date(byAdding: .weekOfYear, value: 1 - weekCount, to: lastWeek) ?? lastWeek
     }
 
     func emptyShade(for date: Date, calendar: Calendar, region: String?) -> Int {
@@ -738,7 +733,7 @@ struct ActivityHoverGrid {
                            width: cellSize, height: cellSize)
         guard frame.contains(point),
               let date = calendar.date(byAdding: .day, value: 7 * week + row, to: range.lastWeek),
-              date <= range.today, position < 0 || date >= range.firstDay else { return nil }
+              date <= range.today else { return nil }
         return Cell(date: date, frame: frame)
     }
 
@@ -907,7 +902,7 @@ private struct ActivityTrack: View, Animatable {
         let firstWeek = position - Double(weeks - 1)
         let first = Int(floor(firstWeek))
         ZStack(alignment: .topLeading) {
-            ForEach(first...(first + weeks), id: \.self) { week in
+            ForEach(first...Int(ceil(position)), id: \.self) { week in
                 let date = calendar.date(byAdding: .day, value: 7 * week, to: range.lastWeek) ?? range.lastWeek
                 let x = (Double(week) - firstWeek) * columnStep
                 let offscreen = x <= -cell || x >= CGFloat(weeks) * columnStep
@@ -950,9 +945,7 @@ private struct ActivityTrack: View, Animatable {
 
     @ViewBuilder
     private func cellView(date: Date, calendar: Calendar, region: String?, motion: HeatmapMotion.Sample, depth: Double) -> some View {
-        if position == 0 && date < range.firstDay {
-            Color.clear.frame(width: faceSize, height: faceSize).accessibilityHidden(true)
-        } else if let log {
+        if let log {
             let face = Group {
                 if date <= range.today {
                     let day = log.day(date)
@@ -1002,7 +995,7 @@ private struct ActivityTrack: View, Animatable {
     private func monthLabel(weekStart: Date, calendar: Calendar) -> String? {
         let days = (0..<7).compactMap { calendar.date(byAdding: .day, value: $0, to: weekStart) }
         guard let startsMonth = days.first(where: {
-            calendar.component(.day, from: $0) == 1 && $0 <= range.today && (position < 0 || $0 >= range.firstDay)
+            calendar.component(.day, from: $0) == 1 && $0 <= range.today
         }) else { return nil }
         return startsMonth.formatted(Self.englishMonth)
     }

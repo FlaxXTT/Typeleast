@@ -66,7 +66,7 @@ struct SettingsPage: View {
     var body: some View {
         HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 8) {
-                InitialHeading(title: L10n.settingTitle, initialSize: 38, bodySize: 21)
+                InitialHeading(title: "Setting", initialSize: 42, bodySize: 21)
                     .foregroundColor(Theme.ink)
                     .padding(.horizontal, 8).padding(.bottom, 12)
                 ForEach(SettingsCategory.allCases) { category in
