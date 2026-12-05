@@ -308,6 +308,84 @@ enum OnlineASR {
         return key
     }
 
+    private final class RaceState<Value: Sendable>: @unchecked Sendable {
+        private let lock = NSLock()
+        private var continuation: CheckedContinuation<Value, Error>?
+        private var result: Result<Value, Error>?
+        private var settled = false
+
+        func install(_ continuation: CheckedContinuation<Value, Error>) -> Result<Value, Error>? {
+            lock.withLock {
+                if let result {
+                    self.result = nil
+                    return result
+                }
+                self.continuation = continuation
+                return nil
+            }
+        }
+
+        func finish(_ outcome: Result<Value, Error>) -> (didSettle: Bool, continuation: CheckedContinuation<Value, Error>?) {
+            lock.withLock {
+                guard !settled else { return (false, nil) }
+                settled = true
+                if let continuation {
+                    self.continuation = nil
+                    return (true, continuation)
+                }
+                result = outcome
+                return (true, nil)
+            }
+        }
+    }
+
+    /// Race a WebSocket operation against a deadline or task cancellation without
+    /// waiting for a wedged URLSessionWebSocketTask continuation to resume.
+    static func race<Value: Sendable>(
+        timeout: @escaping @Sendable () async throws -> Void,
+        cancel: @escaping @Sendable () -> Void,
+        operation: @escaping @Sendable () async throws -> Value
+    ) async throws -> Value {
+        let state = RaceState<Value>()
+        let finish: @Sendable (Result<Value, Error>) -> Void = { outcome in
+            let transition = state.finish(outcome)
+            guard transition.didSettle else { return }
+            cancel()
+            transition.continuation?.resume(with: outcome)
+        }
+        let workTask = Task {
+            do { finish(.success(try await operation())) }
+            catch { finish(.failure(error)) }
+        }
+        let timerTask = Task {
+            do {
+                try await timeout()
+                finish(.failure(Failure.timedOut))
+            } catch is CancellationError {
+                return
+            } catch {
+                finish(.failure(error))
+            }
+        }
+        defer {
+            workTask.cancel()
+            timerTask.cancel()
+            cancel()
+        }
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                if let immediate = state.install(continuation) {
+                    cancel()
+                    continuation.resume(with: immediate)
+                }
+            }
+        } onCancel: {
+            workTask.cancel()
+            timerTask.cancel()
+            finish(.failure(CancellationError()))
+        }
+    }
+
     private static func connect<Value: Sendable>(_ request: URLRequest, duration: Double,
                                                  endOfRecording: AsyncStream<Void>? = nil,
                                                  responseTimeout: TimeInterval = 30,
@@ -318,35 +396,28 @@ enum OnlineASR {
         let session = URLSession(configuration: configuration, delegate: NoRedirectDelegate(), delegateQueue: nil)
         let socket = session.webSocketTask(with: request)
         socket.maximumMessageSize = 4 * 1024 * 1024
-        defer { session.invalidateAndCancel() }
+        let abort: @Sendable () -> Void = {
+            socket.cancel()
+            session.invalidateAndCancel()
+        }
+        defer { abort() }
         try Task.checkCancellation()
         socket.resume()
-        return try await withThrowingTaskGroup(of: Value.self) { group in
-            group.addTask {
-                try await withTaskCancellationHandler {
-                    do { return try await run(socket) }
-                    catch {
-                        if let status = (socket.response as? HTTPURLResponse)?.statusCode, status >= 400 {
-                            throw Failure.rejected(String(status))
-                        }
-                        if (error as? URLError)?.code == .timedOut { throw Failure.timedOut }
-                        throw error
-                    }
-                } onCancel: {
-                    socket.cancel(with: .goingAway, reason: nil)
-                }
+        return try await race(timeout: {
+            if let endOfRecording {
+                for await _ in endOfRecording {}
+                try Task.checkCancellation()
             }
-            group.addTask {
-                if let endOfRecording {
-                    for await _ in endOfRecording {}
-                    try Task.checkCancellation()
+            try await Task.sleep(for: .seconds(endOfRecording == nil ? duration + responseTimeout : responseTimeout))
+        }, cancel: abort) {
+            do { return try await run(socket) }
+            catch {
+                if let status = (socket.response as? HTTPURLResponse)?.statusCode, status >= 400 {
+                    throw Failure.rejected(String(status))
                 }
-                try await Task.sleep(for: .seconds(endOfRecording == nil ? duration + responseTimeout : responseTimeout))
-                throw Failure.timedOut
+                if (error as? URLError)?.code == .timedOut { throw Failure.timedOut }
+                throw error
             }
-            defer { group.cancelAll() }
-            guard let result = try await group.next() else { throw Failure.invalidResponse }
-            return result
         }
     }
 
@@ -360,6 +431,7 @@ enum OnlineASR {
             defer {
                 group.cancelAll()
                 socket.cancel(with: .normalClosure, reason: nil)
+                socket.cancel()
             }
             while let response = try await group.next() {
                 if let result = response { return result }

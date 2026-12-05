@@ -1223,6 +1223,60 @@ do {
         } catch {
             checks.append(("Doubao never repeats a failed replay", attempts == 1 && (error as? URLError)?.code == .timedOut))
         }
+        do {
+            let cancelLock = NSLock()
+            var cancelled = 0
+            do {
+                _ = try await OnlineASR.race(timeout: {
+                    try await Task.sleep(for: .milliseconds(40))
+                }, cancel: {
+                    cancelLock.withLock { cancelled += 1 }
+                }) { () async throws -> String in
+                    // Simulate a URLSessionWebSocketTask call that ignores cancellation and never resumes.
+                    try await withCheckedThrowingContinuation { (_: CheckedContinuation<String, Error>) in }
+                }
+                checks.append(("OnlineASR.race times out even when socket ignores cancellation", false))
+            } catch let failure as OnlineASR.Failure {
+                let hitCancel = cancelLock.withLock { cancelled > 0 }
+                let isTimedOut: Bool
+                if case .timedOut = failure { isTimedOut = true } else { isTimedOut = false }
+                checks.append(("OnlineASR.race times out even when socket ignores cancellation", isTimedOut && hitCancel))
+            } catch {
+                checks.append(("OnlineASR.race times out even when socket ignores cancellation", false))
+            }
+        }
+        do {
+            let cancelLock = NSLock()
+            var cancelled = 0
+            let stuck = Task<String, Error> {
+                try await OnlineASR.race(timeout: {
+                    try await Task.sleep(for: .seconds(10))
+                }, cancel: {
+                    cancelLock.withLock { cancelled += 1 }
+                }) { () async throws -> String in
+                    try await withCheckedThrowingContinuation { (_: CheckedContinuation<String, Error>) in }
+                }
+            }
+            try? await Task.sleep(for: .milliseconds(30))
+            stuck.cancel()
+            do {
+                _ = try await stuck.value
+                checks.append(("OnlineASR.race unwinds on task cancellation even when socket is wedged", false))
+            } catch is CancellationError {
+                let hitCancel = cancelLock.withLock { cancelled > 0 }
+                checks.append(("OnlineASR.race unwinds on task cancellation even when socket is wedged", hitCancel))
+            } catch {
+                checks.append(("OnlineASR.race unwinds on task cancellation even when socket is wedged", false))
+            }
+        }
+        do {
+            let value = try? await OnlineASR.race(timeout: {
+                try await Task.sleep(for: .seconds(5))
+            }, cancel: {}) {
+                "ok"
+            }
+            checks.append(("OnlineASR.race returns normal operation result", value == "ok"))
+        }
         lock.withLock { recoveryChecks = checks }
     }
     check("the Doubao recovery tests complete", pumpLive { lock.withLock { recoveryChecks != nil } })

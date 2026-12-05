@@ -3,11 +3,11 @@ TypeLeast：按一下，说话。再按一下，文字写到光标处。
 ## 本次更新 / What is new
 
 <!-- typeleast-update:zh -->
-- 首页热力图按 19 个自然周对齐，修复左侧多出一格。设置页标题改为 Setting，并放大首字母 S。
+- 修复云端语音识别或拼写复核 WebSocket 超时时，悬浮胶囊可能永久卡在 “Mulling” 状态的问题。
 <!-- /typeleast-update -->
 
 <!-- typeleast-update:en -->
-- Aligned the Home heatmap to 19 calendar weeks and removed the extra leading square. The settings heading now reads Setting with a larger initial S.
+- Fixed a hang where a timed-out online ASR or spelling-recheck WebSocket could leave the floating capsule stuck on “Mulling” indefinitely.
 <!-- /typeleast-update -->
 
 ## 安装 / Installation

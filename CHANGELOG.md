@@ -2,6 +2,10 @@
 
 每个版本的安装包都在 [Releases](https://github.com/FlaxXTT/Typeleast/releases) 页面。
 
+## 2.1.49（2026-12-05）
+
+- macOS：修复云端语音识别或拼写复核 WebSocket 超时后异步回调未恢复，导致听写悬浮胶囊永久卡在 “Mulling” 状态的问题。
+
 ## 2.1.48（2026-12-04）
 
 - macOS：首页热力图按 19 个自然周对齐，修复左侧多出一格。设置页标题改为 Setting，并放大首字母 S。
