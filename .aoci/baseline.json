@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-11-18T17:19:15Z",
-  "updated_at": "2026-12-05T02:46:24Z",
+  "updated_at": "2026-12-05T02:47:28Z",
   "files": {
     ".gitattributes": {
       "role": "index",
@@ -71,15 +71,15 @@
     },
     "README.md": {
       "role": "index",
-      "sha256": "a6ed18b8548e522f2c76c61e070c771de61c6632198ab47d603583b841500f0a",
+      "sha256": "5ee8e52d73d8efccb37a2e09e71ccf4e5ecfddaa929d8117b83654aab8dcf6e1",
       "size": 5895,
-      "normalized_sha256": "a6ed18b8548e522f2c76c61e070c771de61c6632198ab47d603583b841500f0a"
+      "normalized_sha256": "5ee8e52d73d8efccb37a2e09e71ccf4e5ecfddaa929d8117b83654aab8dcf6e1"
     },
     "README.zh-CN.md": {
       "role": "index",
-      "sha256": "96cc2a8f09618dfa23555256356153bede58cfb034c0444f47d1a8ed7f9d79f0",
+      "sha256": "922c02563b99ec84eb5d7f981a684eab3403c31f7903d798ffdca57c2bb29665",
       "size": 6357,
-      "normalized_sha256": "96cc2a8f09618dfa23555256356153bede58cfb034c0444f47d1a8ed7f9d79f0"
+      "normalized_sha256": "922c02563b99ec84eb5d7f981a684eab3403c31f7903d798ffdca57c2bb29665"
     },
     "THIRD-PARTY-NOTICES.md": {
       "role": "index",
@@ -89,9 +89,9 @@
     },
     "aoci.code.txt": {
       "role": "index",
-      "sha256": "2191f8bb52f52f38dd725114df843bc9cd4850a5746a2dd919506b785598c0df",
+      "sha256": "90404eeef1c3bc7b44519b852c1942f7c189fc2959a2ecc566e809b82adc2499",
       "size": 135913,
-      "normalized_sha256": "2191f8bb52f52f38dd725114df843bc9cd4850a5746a2dd919506b785598c0df"
+      "normalized_sha256": "90404eeef1c3bc7b44519b852c1942f7c189fc2959a2ecc566e809b82adc2499"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -2937,9 +2937,9 @@
     },
     "site/index.html": {
       "role": "index",
-      "sha256": "33d852927bc6b5a2564de36afed766c2b15cd35c4982776f92897d26f1f0ccca",
+      "sha256": "ad4eb63bd3278ca9051c56e22d23999353de37caebfbe7fcb33313d8f66421be",
       "size": 48623,
-      "normalized_sha256": "33d852927bc6b5a2564de36afed766c2b15cd35c4982776f92897d26f1f0ccca"
+      "normalized_sha256": "ad4eb63bd3278ca9051c56e22d23999353de37caebfbe7fcb33313d8f66421be"
     },
     "site/record-film.mjs": {
       "role": "index",
