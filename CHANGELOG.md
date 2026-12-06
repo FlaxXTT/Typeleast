@@ -2,6 +2,10 @@
 
 每个版本的安装包都在 [Releases](https://github.com/FlaxXTT/Typeleast/releases) 页面。
 
+## 2.1.52（2026-12-06）
+
+- macOS 与 Windows：优化中英文听写整理及 DeepSeek 二次审校提示词，合并同义重复句、改口时删净“我改成…”等改口过程，并使编号列表紧凑单换行（带短标题时写作“小标题：说明”）。
+
 ## 2.1.51（2026-12-05）
 
 - macOS 与 Windows：修复听写临时粘贴及恢复旧剪贴板时仍会被系统剪贴板历史（macOS Spotlight 剪贴板 / Windows `Win + V`）与跨设备云剪贴板记录的问题。
