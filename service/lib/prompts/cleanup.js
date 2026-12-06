@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 /** Dictation cleanup: the maintainer's prompt, kept verbatim in cleanup.md. */
 export const CLEANUP_PROMPT = readFileSync(new URL("./cleanup.md", import.meta.url), "utf8").trim();
 const chineseEditing = readFileSync(new URL("./cleanup-zh.md", import.meta.url), "utf8").trim();
-const chineseLayout = "按信息密度分段，段间空一行；同主旨连写，换主题或实质转折另起段。并列主项或多项独立要求（哪怕短句）用 1.、2.、3. 分条列出，密集小项少用 •；单一事项或短偏好合写一句。迟说细节移到所属项紧邻处（必要时拆句）再删归类旁白。格式听原话。";
+const chineseLayout = "按信息密度分段，段间空一行；同主旨连写，换主题或实质转折另起段。并列主项或多项独立要求（哪怕短句）用 1.、2.、3. 紧凑分条（条间单换行不空行；有小标题和说明时写作“小标题：说明”），密集小项少用 •；单一事项或短偏好合写一句。迟说细节移到所属项紧邻处（必要时拆句）再删归类旁白。格式听原话。";
 export const CLEANUP_ZH_PROMPT = chineseEditing + "\n" + chineseLayout + '\n只输出 JSON {"text":"..."}，换行写作 \\n。';
 export const CLEANUP_ZH_COMPACT_PROMPT = chineseEditing + "\n" + chineseLayout.replaceAll("\\n", "\n") + "\n只输出正文。";
 const SUPERSEDED_DEFAULTS = JSON.parse(readFileSync(new URL("./default-revisions.json", import.meta.url), "utf8"));
