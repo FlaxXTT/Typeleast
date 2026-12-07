@@ -295,14 +295,18 @@ export function spaceDictationParagraphs(text, format) {
     }).trimStart();
   });
   let item = 0;
-  let previous = "";
+  let inList = false;
   return text.split(/\n+/u).map((line, index) => {
     const nested = /^[ \t]+|^(?:[a-z]\)|\([a-z]\))/u.test(line);
     const topBullet = /^[•*-] +/u.test(line);
     if (topBullet && !format) line = line.replace(/^[•*-] +/u, () => (++item) + ". ");
     else if (!nested) item = 0;
-    const separator = !index ? "" : nested || (topBullet && format) ? "\n" : "\n\n";
-    previous = line.trimEnd();
-    return separator + previous;
+    const numbered = /^\d+[.、)）]\s*/u.test(line);
+    const isListLine = nested || numbered || topBullet;
+    const startsNewList = numbered && /^1[.、)）]/u.test(line);
+    const sameList = inList && isListLine && !startsNewList;
+    const separator = !index ? "" : (nested || sameList || (topBullet && format)) ? "\n" : "\n\n";
+    inList = isListLine;
+    return separator + line.trimEnd();
   }).join("");
 }

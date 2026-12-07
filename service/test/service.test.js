@@ -366,11 +366,11 @@ test("ordinary dictation strips generated Markdown from the Harness eq requireme
   assert.ok(model.calls[0].body.messages[0].content.startsWith(CLEANUP_ZH_PROMPT));
   assert.equal(result.text, [
     "扫描界面的展示与交互", "",
-    "1. 来源标识：用图标展示来源。", "",
-    "2. 列表形式：保留长滚动列表。", "",
+    "1. 来源标识：用图标展示来源。",
+    "2. 列表形式：保留长滚动列表。",
     "3. 页面调整：放大左下角元素。", "",
     "Harness EQ 导入", "",
-    "1. 具体修改：删除拖入 Skill、Markdown 和 MCP 配置下方的小字。", "",
+    "1. 具体修改：删除拖入 Skill、Markdown 和 MCP 配置下方的小字。",
     "2. 用 2 * 3 做计算示例。",
   ].join("\n"));
   const handoff = await service.polish({ rawText: rawText + "请整理后发给另一个 AI。", llm: ROUTE });
@@ -428,8 +428,8 @@ test("dense checklists preserve standalone and nested bullets on the first clean
     const model = fakeModel(JSON.stringify({ text: expected.replaceAll("•", "-") }));
     const result = await makeService({ model }).polish({ rawText, llm: ROUTE });
     assert.equal(result.text, expected === checklist
-      ? checklist.split("\n").map((line, i) => line.replace("•", (i + 1) + ".")).join("\n\n")
-      : nested.replace("\n2.", "\n\n2."));
+      ? checklist.split("\n").map((line, i) => line.replace("•", (i + 1) + ".")).join("\n")
+      : nested);
     assert.equal(result.fallback, false);
     assert.equal(model.calls.length, 1);
   }

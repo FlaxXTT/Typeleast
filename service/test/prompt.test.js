@@ -100,10 +100,14 @@ test("the Mac app's default prompt is the service's", () => {
   assert.ok(swift.includes(JSON.stringify(TRANSLATE_PROMPT)));
 });
 
-test("paragraph spacing preserves enumerations, quotations and explicit bullet lists", async () => {
+test("paragraph spacing keeps same-topic list items compact and separates sections", async () => {
   const { spaceDictationParagraphs } = await import("../lib/dictation-format.js");
   assert.equal(spaceDictationParagraphs("目标一致。\n不过期限变了。"), "目标一致。\n\n不过期限变了。");
-  assert.equal(spaceDictationParagraphs("三个功能：1. 上传；2. 纠错；3. 保存"), "三个功能：\n\n1. 上传\n\n2. 纠错\n\n3. 保存");
+  assert.equal(spaceDictationParagraphs("三个功能：1. 上传；2. 纠错；3. 保存"), "三个功能：\n\n1. 上传\n2. 纠错\n3. 保存");
+  assert.equal(
+    spaceDictationParagraphs("第一部分：\n1. 上传\n2. 纠错\n\n第二部分：\n1. 保存\n2. 导出"),
+    "第一部分：\n\n1. 上传\n2. 纠错\n\n第二部分：\n\n1. 保存\n2. 导出"
+  );
   assert.equal(spaceDictationParagraphs("请保留“1. 上传；2. 保存”。"), "请保留“1. 上传；2. 保存”。");
   assert.equal(spaceDictationParagraphs("• 安静\n• 能退", "bullets"), "• 安静\n• 能退");
 });
