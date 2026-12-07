@@ -12,7 +12,7 @@
 
 <p align="center">
   <a href="https://github.com/FlaxXTT/Typeleast/releases/latest"><strong>Download for macOS</strong></a> ·
-  <a href="https://github.com/FlaxXTT/Typeleast/releases/tag/windows-v2.1.52"><strong>Download for Windows 11 x64</strong></a> ·
+  <a href="https://github.com/FlaxXTT/Typeleast/releases/tag/windows-v2.1.53"><strong>Download for Windows 11 x64</strong></a> ·
   <a href="https://typeleast.promptking.workers.dev/">Website</a>
 </p>
 
