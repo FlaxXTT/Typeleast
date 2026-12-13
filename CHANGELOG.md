@@ -2,6 +2,12 @@
 
 每个版本的安装包都在 [Releases](https://github.com/FlaxXTT/Typeleast/releases) 页面。
 
+## 2.1.54（2026-12-13）
+
+- macOS：修复 `FnTapGate` 读取 `AppleFnUsageType` 未查 `com.apple.HIToolbox` 导致的 250 ms 无效延迟，并支持 `Fn` 按下即唤起录音与胶囊（补按 `Fn + Space` / `Fn + Left Shift` 等组合键时静默取消让位）。
+- macOS：录音胶囊动画升级为 120 Hz ProMotion VSync `CADisplayLink` 与固定 `RGBA8Uint` 画布，消除缩放重建、离屏图层和无效阴影重算，并将 `AVAudioEngine` 关闭、系统静音恢复与 WAV 加密写盘移出主线程。
+- macOS 与 Windows：新增通用的专有名词首次官方英文括号标注，以及按目标对话框自动适配的数学/物理/化学/统计公式渲染（支持 LaTeX/Markdown 与纯文本 Unicode 双模式），并全链路保护公式不被后处理与 DeepSeek 审校破坏。
+
 ## 2.1.53（2026-12-07）
 
 - macOS 与 Windows：修复听写后处理在同主题 `1. 2. 3. 4.` 列表项之间插入多余空行的问题；同列表紧凑单换行，不同 section 保留空行分隔。

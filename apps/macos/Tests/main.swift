@@ -1434,6 +1434,10 @@ do {
           FnTapGate.shouldStart(sourceAtPress: nil, sourceAfter: "x") && FnTapGate.shouldStart(sourceAtPress: "x", sourceAfter: nil))
     check("fn gate waits briefly, well under half a second", FnTapGate.settleSeconds > 0 && FnTapGate.settleSeconds < 0.5)
     checkEq("Fn configured as Do Nothing has no artificial delay", FnTapGate.delay(systemUsageType: 0), 0)
+    checkEq("HIToolbox AppleFnUsageType overrides missing global preference",
+            FnTapGate.delay(systemUsageType: FnTapGate.resolveUsageType(hitoolbox: 0, global: nil)), 0)
+    checkEq("global AppleFnUsageType remains a fallback when HIToolbox is unset",
+            FnTapGate.delay(systemUsageType: FnTapGate.resolveUsageType(hitoolbox: nil, global: 0)), 0)
     checkEq("Fn input switching keeps its observation window", FnTapGate.delay(systemUsageType: 1), FnTapGate.settleSeconds)
     checkEq("unknown Fn settings retain input-switch protection", FnTapGate.delay(systemUsageType: nil), FnTapGate.settleSeconds)
     var fn = FnTapDetector()
@@ -3338,6 +3342,13 @@ do {
     checkEq("an earlier count cannot dismiss a new recording", bar.phase, .recording)
     afterCount.cancel()
     let capsuleDismissed = waitForCapsuleDismissal()
+    check("capsule dismisses after cancel", capsuleDismissed)
+
+    let speculative = bar.begin(handsFree: true)
+    check("speculative Fn start opens the capsule immediately", bar.isVisible)
+    speculative.cancelImmediate()
+    check("speculative Fn chord handoff dismisses the capsule immediately without fading",
+          !bar.isVisible && bar.phase == .hidden)
 
     let hintSuite = "typeleast.recording-hints." + UUID().uuidString
     let hintDefaults = UserDefaults(suiteName: hintSuite)!

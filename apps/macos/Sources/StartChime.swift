@@ -32,6 +32,15 @@ enum StartChime {
         return samples.withUnsafeBufferPointer { Data(buffer: $0) }
     }
 
-    static let sound: NSSound? = NSSound(data: Wav.wrap(pcm: pcm(), sampleRate: sampleRate))
-    static let stopSound: NSSound? = NSSound(data: Wav.wrap(pcm: stopPCM(), sampleRate: sampleRate))
+    private static let startWavData: Data = Wav.wrap(pcm: pcm(), sampleRate: sampleRate)
+    private static let stopWavData: Data = Wav.wrap(pcm: stopPCM(), sampleRate: sampleRate)
+
+    /// Pre-synthesise the PCM/WAV buffers off the main thread so the first recording never stalls.
+    static func warmUp() {
+        _ = startWavData.count
+        _ = stopWavData.count
+    }
+
+    static let sound: NSSound? = NSSound(data: startWavData)
+    static let stopSound: NSSound? = NSSound(data: stopWavData)
 }

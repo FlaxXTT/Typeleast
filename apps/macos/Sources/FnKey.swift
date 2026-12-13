@@ -72,10 +72,20 @@ enum FnTapGate {
         systemUsageType == 0 ? 0 : settleSeconds
     }
 
+    static func resolveUsageType(hitoolbox: Int?, global: Int?) -> Int? {
+        hitoolbox ?? global
+    }
+
     static var currentDelay: TimeInterval {
-        let value = CFPreferencesCopyValue("AppleFnUsageType" as CFString, kCFPreferencesAnyApplication,
-                                          kCFPreferencesCurrentUser, kCFPreferencesAnyHost) as? NSNumber
-        return delay(systemUsageType: value?.intValue)
+        // Modern macOS stores AppleFnUsageType in com.apple.HIToolbox rather than
+        // .GlobalPreferences; fall back to the global domain for older versions.
+        let hitoolbox = CFPreferencesCopyValue("AppleFnUsageType" as CFString, "com.apple.HIToolbox" as CFString,
+                                               kCFPreferencesCurrentUser, kCFPreferencesAnyHost) as? NSNumber
+        let global = hitoolbox == nil
+            ? CFPreferencesCopyValue("AppleFnUsageType" as CFString, kCFPreferencesAnyApplication,
+                                     kCFPreferencesCurrentUser, kCFPreferencesAnyHost) as? NSNumber
+            : nil
+        return delay(systemUsageType: resolveUsageType(hitoolbox: hitoolbox?.intValue, global: global?.intValue))
     }
 
     /// True unless the input source demonstrably changed across the tap. An unknown
@@ -283,6 +293,13 @@ final class FnKeyMonitor {
     /// kVK_Function.
     static let keyCode: UInt16 = 63
 
+    /// Called on Fn key-down when immediate press wake-up is allowed. Return true if the
+    /// press already handled the gesture (suppressing `onTap` on release).
+    var onPress: ((String?) -> Bool)?
+    /// Called if an active `onPress` gesture is turned into a chord or another Fn+key combo.
+    var onPressSpoiled: (() -> Void)?
+    /// Called when an active `onPress` gesture releases cleanly without being spoiled.
+    var onPressEnd: (() -> Void)?
     /// Called after a clean tap with the input source that was active when Fn went down.
     var onTap: ((String?) -> Void)?
     var onSpaceRelease: (() -> Void)?
@@ -302,8 +319,10 @@ final class FnKeyMonitor {
     private var bareFnEnabled = false
     private var chords: [FnChord: () -> Void] = [:]
     private var triggeredChord = false
+    private var activePressHandled = false
     private lazy var spaceFilter = FnSpaceFilter(pressed: { [weak self] in
         guard let self, !self.capturingShortcut else { return }
+        self.spoilActivePress()
         self.chords[.space]?()
     }, released: { [weak self] in
         self?.onSpaceRelease?()
@@ -345,6 +364,13 @@ final class FnKeyMonitor {
         detector = FnTapDetector()
         sourceAtDown = nil
         triggeredChord = false
+        activePressHandled = false
+    }
+
+    private func spoilActivePress() {
+        guard activePressHandled else { return }
+        activePressHandled = false
+        onPressSpoiled?()
     }
 
     private func forward(_ event: NSEvent, canConsume: Bool) -> Bool {
@@ -360,6 +386,7 @@ final class FnKeyMonitor {
             handleFlags(key: key, flags: event.modifierFlags, at: event.timestamp)
         } else if down && !capturingShortcut {
             detector.otherInput()
+            spoilActivePress()
         }
         return true
     }
@@ -368,21 +395,33 @@ final class FnKeyMonitor {
         guard !capturingShortcut else { return }
         if key != Int64(Self.keyCode) {
             detector.otherInput()
+            spoilActivePress()
             if key == Int64(FnChord.leftShift.rawValue), FnChord.matches(.leftShift, flags: flags) {
                 triggerShift(at: time)
             }
         } else if flags.contains(.function) {
             guard !detector.isDown else { return }
             triggeredChord = false
+            activePressHandled = false
+            let otherModifiersHeld = !flags.intersection(FnChord.standardModifiers).isEmpty
             sourceAtDown = bareFnEnabled ? InputSourceProbe.currentID() : nil
-            detector.fnDown(at: time, otherModifiersHeld: !flags.intersection(FnChord.standardModifiers).isEmpty)
+            detector.fnDown(at: time, otherModifiersHeld: otherModifiersHeld)
             if (flags.rawValue & 0x06) == 0x02, FnChord.matches(.leftShift, flags: flags) {
                 triggerShift(at: time)
+            } else if bareFnEnabled, !otherModifiersHeld, FnTapGate.currentDelay == 0, let pressAction = onPress {
+                if pressAction(sourceAtDown) {
+                    activePressHandled = true
+                }
             }
         } else {
+            let wasPressHandled = activePressHandled
             let cleanTap = detector.fnUp(at: time)
             let usedSpace = spaceFilter.endFnGesture()
             defer { resetGesture() }
+            if wasPressHandled {
+                onPressEnd?()
+                return
+            }
             guard bareFnEnabled, cleanTap, !triggeredChord, !usedSpace else { return }
             let action = onTap
             let source = sourceAtDown
@@ -393,6 +432,7 @@ final class FnKeyMonitor {
     private func triggerShift(at time: TimeInterval) {
         guard !triggeredChord, let action = chords[.leftShift],
               detector.allowsChord(at: time), spaceFilter.reserveForShift() else { return }
+        spoilActivePress()
         triggeredChord = true
         DispatchQueue.main.async(execute: action)
     }

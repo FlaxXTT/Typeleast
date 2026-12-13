@@ -103,7 +103,8 @@ export function normalizeDictationSubpoints(text, source) {
 }
 
 const fenced = /^[ \t]*(?:\x60{3,}|~{3,})[^\r\n]*\r?\n([\s\S]*?)^[ \t]*(?:\x60{3,}|~{3,})[ \t]*(?=\r?$)/gmu;
-const inline = /(?<!\\)\x60+([^\x60\n]+?)\x60+|\[([^\]\n]+)\]\(((?:[^()\s]|\([^()\s]*\))+)\)|https?:\/\/[^\s<>]+/gu;
+const displayMathBlock = /\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]/gu;
+const inline = /(?<!\\)\x60+([^\x60\n]+?)\x60+|\[([^\]\n]+)\]\(((?:[^()\s]|\([^()\s]*\))+)\)|https?:\/\/[^\s<>]+|\$\$[^$\n]+?\$\$|\\\[[^\n]+?\\\]|\\\([^\n]+?\\\)|(?<!\\)\$(?!\s)(?:\\\$|[^$\n])+?(?<!\s)\$(?!\d)/gu;
 const emphasis = /(?<![\\*])(\*{2,3})(?![\s*])([^\n*]*?\S)\1(?!\*)|(?<![A-Za-z0-9_\\*])\*(?![\s*])([^\n*]*?\S)\*(?![A-Za-z0-9_*])|(?<![A-Za-z0-9_\\])(_{1,2})(?![\s_])([^\n_]*?\S)\4(?![A-Za-z0-9_])|(?<![\\~])~~(?!\s)([^\n~]*?\S)~~(?!~)/gu;
 const rule = /^[ \t]*(?:\*{3,}|-{3,}|_{3,})[ \t]*$/u;
 const tableDivider = /^[ \t]*\|?[ \t]*:?-{3,}:?(?:[ \t]*\|[ \t]*:?-{3,}:?)+[ \t]*\|?[ \t]*$/u;
@@ -143,17 +144,26 @@ function plainLines(text, source, sourceLines) {
   }).join("\n");
 }
 
-// Flatten only generated presentation. Code, spoken symbols and visible text
+// Flatten only generated presentation. Code, LaTeX math, spoken symbols and visible text
 // stay usable when the next app displays every character literally.
 export function plainDictationText(text, source) {
   const sourceLines = new Set(source.split(/\r?\n/u));
+  const processOutsideFenced = (segment) => {
+    let out = "";
+    let pos = 0;
+    for (const math of segment.matchAll(displayMathBlock)) {
+      out += plainLines(segment.slice(pos, math.index), source, sourceLines) + math[0];
+      pos = math.index + math[0].length;
+    }
+    return out + plainLines(segment.slice(pos), source, sourceLines);
+  };
   let output = "";
   let offset = 0;
   for (const block of text.matchAll(fenced)) {
-    output += plainLines(text.slice(offset, block.index), source, sourceLines) + block[1].trimEnd();
+    output += processOutsideFenced(text.slice(offset, block.index)) + block[1].trimEnd();
     offset = block.index + block[0].length;
   }
-  return (output + plainLines(text.slice(offset), source, sourceLines)).trim();
+  return (output + processOutsideFenced(text.slice(offset))).trim();
 }
 
 // Only fill in missing paragraph breaks at explicit topic or perspective changes.
@@ -284,6 +294,15 @@ export function removeMechanicalRepeats(text, source = text) {
 /** Space the model's semantic breaks without splitting on individual conjunctions. */
 export function spaceDictationParagraphs(text, format) {
   if (format === "bullets" || format === "prose") return text;
+  // Preserve multi-line display math blocks verbatim across paragraph reflow.
+  const savedMath = [];
+  let placeholderPrefix = "TYPELEAST_MATH_BLOCK_";
+  while (text.includes(placeholderPrefix)) placeholderPrefix += "_";
+  text = text.replace(displayMathBlock, (block) => {
+    const token = placeholderPrefix + savedMath.length + "_END";
+    savedMath.push([token, block]);
+    return token;
+  });
   // Expand a real inline enumeration, leaving decimals, URLs and quoted examples intact.
   text = mapOutsideLiterals(text, part => {
     const marker = /(?:^|[：:；;。])[ \t]*(\d+)[.、][ \t]*(?=[^\d\s])/gmu;
@@ -296,7 +315,7 @@ export function spaceDictationParagraphs(text, format) {
   });
   let item = 0;
   let inList = false;
-  return text.split(/\n+/u).map((line, index) => {
+  let output = text.split(/\n+/u).map((line, index) => {
     const nested = /^[ \t]+|^(?:[a-z]\)|\([a-z]\))/u.test(line);
     const topBullet = /^[•*-] +/u.test(line);
     if (topBullet && !format) line = line.replace(/^[•*-] +/u, () => (++item) + ". ");
@@ -309,4 +328,6 @@ export function spaceDictationParagraphs(text, format) {
     inList = isListLine;
     return separator + line.trimEnd();
   }).join("");
+  for (const [token, block] of savedMath) output = output.split(token).join(block);
+  return output;
 }

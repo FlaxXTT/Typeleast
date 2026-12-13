@@ -1,5 +1,5 @@
 /** Only redundant punctuation runs are changed. Literal spans remain byte-for-byte intact. */
-const literals=/\.{2,}|…+|```[\s\S]*?```|`[^`\n]*`|https?:\/\/[^\s<>]+|(?:[A-Za-z]:[\\/]|\/)[^\s，。；！？]+|[“「『"][^”」』"\n]*[”」』"]|[A-Za-z_][A-Za-z0-9_\-]*(?:\.[A-Za-z0-9_\-]+)+|\d+(?:\.\d+)+/gu;
+const literals=/\.{2,}|…+|```[\s\S]*?```|`[^`\n]*`|\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]|\\\([^\n]+?\\\)|(?<!\\)\$(?!\s)(?:\\\$|[^$\n])+?(?<!\s)\$(?!\d)|https?:\/\/[^\s<>]+|(?:[A-Za-z]:[\\/]|\/)[^\s，。；！？]+|[“「『"][^”」』"\n]*[”」』"]|[A-Za-z_][A-Za-z0-9_\-]*(?:\.[A-Za-z0-9_\-]+)+|\d+(?:\.\d+)+/gu;
 const weak=new Set([',','，','、']);
 const end=new Set(['.','。','!','！','?','？']);
 function clean(s) {

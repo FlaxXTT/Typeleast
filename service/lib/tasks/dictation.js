@@ -27,6 +27,7 @@ import { parseVariants, variantInstruction } from "../variants.js";
 import { timing } from "./timing.js";
 import { isAppleIntelligence } from "../openai-compat.js";
 import { agentEffortAddendum, detectAgentTarget } from "../effort-hint.js";
+import { smartNotationAddendum } from "../smart-notation.js";
 import { dictationFormatInstruction, dictationUsesMarkdown, explicitlyEnumeratesPoints, losesLiteralRepeat, normalizeDictationSubpoints, plainDictationText, removeMechanicalRepeats, separateProseTopics, splitLayoutDirection, spaceDictationParagraphs } from "../dictation-format.js";
 
 function spellingInstruction(request, rawText, redact) {
@@ -78,9 +79,18 @@ export async function runDictation(ctx, { cleanupOverride = "", pendingCorrectio
       compactOnDevice: compactZhOnDevice,
     });
     const needsSymbolInstruction = Boolean(request.spokenSymbols?.required?.length);
+    const targetWindowTitle = request.targetWindowTitle ?? request.fieldContext?.windowTitle;
     const agentTarget = !compactZhOnDevice
-      ? detectAgentTarget(request.appHint, request.targetWindowTitle ?? request.fieldContext?.windowTitle)
+      ? detectAgentTarget(request.appHint, targetWindowTitle)
       : null;
+    const notationAddendum = smartNotationAddendum({
+      rawText: redacted,
+      appHint: request.appHint,
+      windowTitle: targetWindowTitle,
+      fieldContext: request.fieldContext,
+      markdown,
+      compactOnDevice: compactZhOnDevice,
+    });
     const system = prompt
       + (explicitOutline
         ? (compactZhOnDevice ? "\n主项用 1.、2. 编号，细节随主项成句，密集清单可用缩进的 •。" : "\nUse 1., 2., 3. for explicit main points and keep details with their main point. Indent • lines only for dense checklists.")
@@ -95,6 +105,7 @@ export async function runDictation(ctx, { cleanupOverride = "", pendingCorrectio
         ? "\n\nAn explicit spoken correction may be present. Remove the withdrawn wording and correction cue, and keep only the final replacement."
         : "")
       + (markdown ? dictationFormatInstruction(true) : (needsSymbolInstruction ? dictationFormatInstruction(false) : ""))
+      + notationAddendum
       + spellingInstruction(request, rawText, ctx.redact)
       + variantInstruction(parseVariants(request.variants))
       + (agentTarget ? agentEffortAddendum(agentTarget) : "");

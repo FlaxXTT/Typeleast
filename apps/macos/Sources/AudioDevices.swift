@@ -183,16 +183,36 @@ final class MicMeter: ObservableObject {
 
 /// Mute the default output device for the length of a dictation, then put it back
 /// exactly as it was. Never unmutes something the user had muted themselves.
+/// CoreAudio HAL property calls run on a dedicated serial queue so Bluetooth
+/// routing changes never stall the UI thread during capsule animations.
 final class OutputMuter {
     static let shared = OutputMuter()
+    private let queue = DispatchQueue(label: "com.dsh.voice.output-muter", qos: .userInitiated)
     private var mutedDevice: AudioDeviceID?
+    private var generation: UInt64 = 0
 
     func muteIfNeeded() {
-        guard mutedDevice == nil, let device = defaultOutput(), let muted = isMuted(device), !muted else { return }
-        if setMuted(device, true) { mutedDevice = device }
+        queue.async {
+            guard self.mutedDevice == nil, let device = self.defaultOutput(), let muted = self.isMuted(device), !muted else { return }
+            if self.setMuted(device, true) { self.mutedDevice = device }
+        }
     }
 
     func restore() {
+        queue.async {
+            self.restoreLocked()
+        }
+    }
+
+    /// Synchronous restore for app termination so output is unmuted before exit.
+    func restoreSync() {
+        queue.sync {
+            self.restoreLocked()
+        }
+    }
+
+    private func restoreLocked() {
+        generation &+= 1
         guard let device = mutedDevice else { return }
         _ = setMuted(device, false)
         mutedDevice = nil

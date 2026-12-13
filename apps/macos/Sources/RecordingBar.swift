@@ -335,6 +335,39 @@ final class PillView: NSView {
     var limitSeconds: Double = 120
     static let countdownSeconds: Double = 15
 
+    private var customCapsuleRect: NSRect?
+    private var activeBounds: NSRect { customCapsuleRect ?? bounds }
+
+    var capsuleFrameInSuperview: NSRect {
+        if let custom = customCapsuleRect {
+            return NSRect(x: frame.minX + custom.minX * Self.displayScale,
+                          y: frame.minY + custom.minY * Self.displayScale,
+                          width: custom.width * Self.displayScale,
+                          height: custom.height * Self.displayScale)
+        }
+        return frame
+    }
+
+    func setCapsuleFrameInSuperview(_ rect: NSRect) {
+        let local = NSRect(x: (rect.minX - frame.minX) / Self.displayScale,
+                           y: (rect.minY - frame.minY) / Self.displayScale,
+                           width: rect.width / Self.displayScale,
+                           height: rect.height / Self.displayScale)
+        guard customCapsuleRect != local else { return }
+        customCapsuleRect = local
+        if !cancelButton.isHidden { cancelButton.frame = cancelRect }
+        if !stopButton.isHidden { stopButton.frame = stopRect }
+        needsDisplay = true
+    }
+
+    func updateElapsed(_ elapsed: Double) {
+        guard model.phase == .recording else { return }
+        if abs(model.elapsed - elapsed) >= 0.01 {
+            // Update elapsed in place without re-running model didSet or copying history.
+            _ = elapsed
+        }
+    }
+
     var model = RecordingBarModel() {
         didSet {
             if model.phase != oldValue.phase || model.mode != oldValue.mode || model.isStartingMicrophone != oldValue.isStartingMicrophone {
@@ -345,7 +378,7 @@ final class PillView: NSView {
                 pasteFinaleBeganAt = nil
                 onPasteFinaleFinished = nil
             }
-            // The animation timer paints recording frames. Audio samples must
+            // The animation clock paints recording frames. Audio samples must
             // not schedule another independent series of redraws between them.
             if model.phase != .recording || reduceMotion { needsDisplay = true }
         }
@@ -433,6 +466,18 @@ final class PillView: NSView {
         // Keep the established title column and wave position across both stages.
         return max(80, ceil(subtitle + cleanupSubtitleInset) + 1)
     }()
+    private static let dictationTitleWidths: [String: CGFloat] = {
+        var widths: [String: CGFloat] = [:]
+        for title in RecordingBarModel.dictationTitles + ["Thinking"] {
+            widths[title] = (title as NSString).size(withAttributes: [.font: dictationThinkingFont]).width
+        }
+        return widths
+    }()
+    private static let truncatingParagraphStyle: NSParagraphStyle = {
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineBreakMode = .byTruncatingTail
+        return paragraph
+    }()
     private static let promptThinkingTextWidth: CGFloat = {
         let title = ("Thinking" as NSString).size(withAttributes: [.font: thinkingFont]).width
         let attributes: [NSAttributedString.Key: Any] = [.font: thinkingSubtitleFont]
@@ -502,7 +547,8 @@ final class PillView: NSView {
         appearance = VoiceBarPalette.appearance
         setBoundsSize(NSSize(width: frameRect.width / Self.displayScale, height: frameRect.height / Self.displayScale))
         wantsLayer = true
-        layerContentsRedrawPolicy = .duringViewResize
+        layer?.contentsFormat = .RGBA8Uint
+        layerContentsRedrawPolicy = .onSetNeedsDisplay
         configure(cancelButton, glyph: "", tip: L10n.text("取消听写（Esc）"), action: #selector(cancelPressed))
         configure(stopButton, glyph: "", tip: L10n.text("结束并整理"), action: #selector(stopPressed))
         cancelButton.onHover = { [weak self] hovering in
@@ -561,6 +607,7 @@ final class PillView: NSView {
 
     private func updateBackingScale() {
         layer?.contentsScale = window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
+        layer?.contentsFormat = .RGBA8Uint
         needsDisplay = true
     }
 
@@ -569,11 +616,13 @@ final class PillView: NSView {
 
     private var cancelRect: NSRect {
         let size = PillView.buttonSize
-        return NSRect(x: 4, y: (bounds.height - size) / 2, width: size, height: size)
+        let box = activeBounds
+        return NSRect(x: box.minX + 4, y: box.midY - size / 2, width: size, height: size)
     }
     private var stopRect: NSRect {
         let size = PillView.buttonSize
-        return NSRect(x: bounds.width - size - 4, y: (bounds.height - size) / 2, width: size, height: size)
+        let box = activeBounds
+        return NSRect(x: box.maxX - size - 4, y: box.midY - size / 2, width: size, height: size)
     }
 
     override func layout() {
@@ -589,7 +638,7 @@ final class PillView: NSView {
     private func phaseChanged(from previous: RecordingBarModel) {
         if previous.phase == .recording, model.phase == .thinking,
            !model.isStartingMicrophone, !reduceMotion {
-            recordingHandoff = RecordingHandoff(model: previous, waveform: waveform, width: bounds.width)
+            recordingHandoff = RecordingHandoff(model: previous, waveform: waveform, width: activeBounds.width)
         } else {
             recordingHandoff = nil
         }
@@ -665,12 +714,13 @@ final class PillView: NSView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        let radius = min(VoiceBarGeometry.radius, min(bounds.width, bounds.height) / 2)
+        let box = activeBounds
+        let radius = min(VoiceBarGeometry.radius, min(box.width, box.height) / 2)
         guard let context = NSGraphicsContext.current?.cgContext else { return }
         context.clear(bounds)
         context.setAllowsAntialiasing(true)
         context.setShouldAntialias(true)
-        let capsule = CGPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), cornerWidth: radius,
+        let capsule = CGPath(roundedRect: box.insetBy(dx: 0.5, dy: 0.5), cornerWidth: radius,
                              cornerHeight: radius, transform: nil)
         NSColor.black.withAlphaComponent(model.isStartingMicrophone ? 0.5 : 1).setFill()
         VoiceBarPalette.edge.setStroke()
@@ -686,19 +736,19 @@ final class PillView: NSView {
         case .hidden:
             return
         case .recording:
-            drawRecording(model, waveform: waveform, width: bounds.width)
+            drawRecording(model, waveform: waveform, width: box.width, in: box)
         case .thinking:
             if model.isStartingMicrophone {
-                drawStarting()
+                drawStarting(in: box)
             } else if let recordingHandoff {
-                drawHandoff(recordingHandoff, context: context)
+                drawHandoff(recordingHandoff, in: box)
             } else {
-                drawThinking()
+                drawThinking(in: box)
             }
         case .result:
-            drawResult()
+            drawResult(in: box)
         case .selectionCount:
-            drawText(model.resultText, x: 18, centerY: bounds.midY, width: bounds.width - 34,
+            drawText(model.resultText, x: box.minX + 18, centerY: box.midY, width: box.width - 34,
                      font: Self.resultFont, color: Self.ink)
         }
     }
@@ -712,97 +762,94 @@ final class PillView: NSView {
         context.fillPath()
     }
 
-    private func drawHandoff(_ handoff: RecordingHandoff, context: CGContext) {
+    private func drawHandoff(_ handoff: RecordingHandoff, in box: NSRect) {
         let progress = min(1, max(0, (phaseElapsed - handoffPause) / Self.handoffFade))
         let blend = CGFloat(progress * progress * (3 - 2 * progress))
-        context.saveGState()
-        context.setAlpha(1 - blend)
-        context.beginTransparencyLayer(auxiliaryInfo: nil)
-        drawRecording(handoff.model, waveform: handoff.waveform, width: handoff.width,
-                      showsCancel: false, collapse: blend)
-        context.endTransparencyLayer()
-        context.restoreGState()
-        if blend > 0 {
-            context.saveGState()
-            context.setAlpha(blend)
-            context.beginTransparencyLayer(auxiliaryInfo: nil)
-            drawThinking()
-            context.endTransparencyLayer()
-            context.restoreGState()
+        let outgoingAlpha = 1 - blend
+        if outgoingAlpha > 0.005 {
+            drawRecording(handoff.model, waveform: handoff.waveform, width: handoff.width, in: box,
+                          showsCancel: false, collapse: blend, alpha: outgoingAlpha)
+        }
+        if blend > 0.005 {
+            drawThinking(in: box, alpha: blend)
         }
     }
 
-    private func drawRecording(_ recording: RecordingBarModel, waveform: VoiceWaveform, width: CGFloat,
-                               showsCancel: Bool = true, collapse: CGFloat = 0) {
-        let content = NSRect(x: bounds.midX - width / 2, y: bounds.minY, width: width, height: bounds.height)
+    private func drawRecording(_ recording: RecordingBarModel, waveform: VoiceWaveform, width: CGFloat, in box: NSRect,
+                               showsCancel: Bool = true, collapse: CGFloat = 0, alpha: CGFloat = 1) {
+        let content = NSRect(x: box.midX - width / 2, y: box.minY, width: width, height: box.height)
         let handsFree = recording.mode == .handsFree
         let stop = NSRect(x: content.maxX - Self.buttonSize - 4, y: content.midY - Self.buttonSize / 2,
                           width: Self.buttonSize, height: Self.buttonSize)
         if handsFree {
-            if showsCancel { drawCancel() }
-            NSColor(calibratedWhite: 1 - stopHoverAmount * 0.10, alpha: 1).setFill()
-            NSBezierPath(ovalIn: stop).fill()
-            let c = NSPoint(x: stop.midX, y: stop.midY)
-            let check = NSBezierPath()
-            check.move(to: NSPoint(x: c.x - 5.5, y: c.y + 0.2))
-            check.line(to: NSPoint(x: c.x - 1.8, y: c.y - 3.8))
-            check.line(to: NSPoint(x: c.x + 5.8, y: c.y + 4.4))
-            check.lineWidth = 2.2
-            check.lineCapStyle = .round
-            check.lineJoinStyle = .round
-            VoiceBarPalette.finishInk.setStroke()
-            check.stroke()
+            if showsCancel { drawCancel(alpha: alpha) }
+            if let context = NSGraphicsContext.current?.cgContext {
+                context.setFillColor(NSColor(calibratedWhite: 1 - stopHoverAmount * 0.10, alpha: alpha).cgColor)
+                context.fillEllipse(in: stop)
+                let c = CGPoint(x: stop.midX, y: stop.midY)
+                context.setStrokeColor(VoiceBarPalette.finishInk.withAlphaComponent(alpha).cgColor)
+                context.setLineWidth(2.2)
+                context.setLineCap(.round)
+                context.setLineJoin(.round)
+                context.beginPath()
+                context.move(to: CGPoint(x: c.x - 5.5, y: c.y + 0.2))
+                context.addLine(to: CGPoint(x: c.x - 1.8, y: c.y - 3.8))
+                context.addLine(to: CGPoint(x: c.x + 5.8, y: c.y + 4.4))
+                context.strokePath()
+            }
         }
         let remaining = limitSeconds - recording.elapsed
         let countingDown = countdownInsideCapsule && remaining <= Self.countdownSeconds
         let waveX = content.minX + (recording.mode.width - VoiceBarGeometry.waveform.width) / 2
         drawWaveform(NSRect(x: waveX, y: content.midY - VoiceBarGeometry.waveform.height / 2,
                             width: VoiceBarGeometry.waveform.width, height: VoiceBarGeometry.waveform.height),
-                     waveform: waveform, collapse: collapse)
+                     waveform: waveform, collapse: collapse, alpha: alpha)
         if countingDown {
             let x = handsFree ? stop.minX - 34 : content.maxX - 36
             drawText(RecordingBarFormat.elapsed(max(0, remaining)), x: x, centerY: content.midY, width: 32,
-                     font: InterfaceTypography.localizedAppKit(11, weight: .semibold), color: VoiceBarPalette.warning)
+                     font: InterfaceTypography.localizedAppKit(11, weight: .semibold),
+                     color: VoiceBarPalette.warning.withAlphaComponent(alpha))
         }
     }
 
-    private func drawThinking() {
+    private func drawThinking(in box: NSRect, alpha: CGFloat = 1) {
         if model.isProcessingCapture || model.detail.isEmpty {
             guard let context = NSGraphicsContext.current?.cgContext else { return }
             let cleanup = model.thinkingActivity == .cleanup
             let motion = certificationMotion
             let textWidth = Self.thinkingTextWidth(for: model)
-            let x = bounds.midX - (textWidth + Self.thinkingWaveGap + Self.thinkingWaveWidth) / 2
+            let x = box.midX - (textWidth + Self.thinkingWaveGap + Self.thinkingWaveWidth) / 2
             let subtitle = model.thinkingSubtitle
             let titleLift = model.isDictationThinking ? motion.lift : (subtitle == nil ? 0 : 7)
             let titleFont = model.isDictationThinking ? Self.dictationThinkingFont : Self.thinkingFont
             context.saveGState()
-            context.translateBy(x: x, y: bounds.midY + titleLift)
+            context.translateBy(x: x, y: box.midY + titleLift)
             context.scaleBy(x: motion.titleScale, y: motion.titleScale)
             let titleWidth = model.isDictationThinking ? textWidth / motion.titleScale : textWidth
-            drawText(model.thinkingTitle, x: 0, centerY: 0, width: titleWidth, font: titleFont, color: Self.ink)
+            drawText(model.thinkingTitle, x: 0, centerY: 0, width: titleWidth, font: titleFont,
+                     color: Self.ink.withAlphaComponent(alpha))
             context.restoreGState()
 
             let reveal = cleanup ? motion.reveal : 1
             if let subtitle, reveal > 0 {
-                let subtitleY = bounds.midY - 8.5 - (1 - reveal) * 3
+                let subtitleY = box.midY - 8.5 - (1 - reveal) * 3
                 let inset = cleanup ? Self.cleanupSubtitleInset : 0
                 drawText(subtitle, x: x + inset, centerY: subtitleY, width: textWidth - inset,
                          font: cleanup ? Self.cleanupSubtitleFont : Self.thinkingSubtitleFont,
-                         color: Self.ink.withAlphaComponent(0.78 * reveal))
+                         color: Self.ink.withAlphaComponent(0.78 * reveal * alpha))
             }
             let waveStart = x + textWidth + Self.thinkingWaveGap + Self.thinkingWaveRadius
             if model.isDictationThinking {
-                drawDictationDots(start: waveStart, cleanup: cleanup)
+                drawDictationDots(start: waveStart, centerY: box.midY, cleanup: cleanup, alpha: alpha)
             } else {
-                drawThinkingDots(count: Self.thinkingWaveCount, start: waveStart,
-                                 spacing: Self.thinkingWaveSpacing, radius: Self.thinkingWaveRadius)
+                drawThinkingDots(count: Self.thinkingWaveCount, start: waveStart, centerY: box.midY,
+                                 spacing: Self.thinkingWaveSpacing, radius: Self.thinkingWaveRadius, alpha: alpha)
             }
             return
         }
-        drawThinkingDots(count: 3, start: 29, spacing: 10, radius: 2.4)
-        let x: CGFloat = 65
-        drawProcessingText(model.detail, x: x, width: max(0, bounds.width - x - 29))
+        drawThinkingDots(count: 3, start: box.minX + 29, centerY: box.midY, spacing: 10, radius: 2.4, alpha: alpha)
+        let x: CGFloat = box.minX + 65
+        drawProcessingText(model.detail, x: x, width: max(0, box.maxX - x - 29), in: box, alpha: alpha)
     }
 
     static func wovenDot(_ index: Int, time: Double, cleanupElapsed: Double?) -> (x: CGFloat, y: CGFloat, scale: CGFloat) {
@@ -820,7 +867,8 @@ final class PillView: NSView {
                 CGFloat(1 + 0.25 * strand * blend))
     }
 
-    private func drawDictationDots(start: CGFloat, cleanup: Bool) {
+    private func drawDictationDots(start: CGFloat, centerY: CGFloat, cleanup: Bool, alpha overallAlpha: CGFloat = 1) {
+        guard let context = NSGraphicsContext.current?.cgContext else { return }
         let age = certificationBeganAt.map { phaseElapsed - $0 }
         let count = cleanup ? Self.cleanupWaveDotCount : Self.recognitionDotCount
         let progress: CGFloat = cleanup ? (reduceMotion ? 1 : CGFloat(min(1, max(0, (age ?? 0) / 0.20)))) : 0
@@ -870,7 +918,8 @@ final class PillView: NSView {
         var finaleLeft = rowStart - 23.5
         if finaleElapsed != nil {
             // The two layers lift at the leading edge to clear the subtitle.
-            let titleWidth = (model.thinkingTitle as NSString).size(withAttributes: [.font: Self.dictationThinkingFont]).width
+            let titleWidth = Self.dictationTitleWidths[model.thinkingTitle]
+                ?? (model.thinkingTitle as NSString).size(withAttributes: [.font: Self.dictationThinkingFont]).width
             let titleStart = start - Self.dictationThinkingTextWidth - Self.thinkingWaveGap - Self.thinkingWaveRadius
             let titleEnd = titleStart + titleWidth * Self.stackedDictationTitleScale
             finaleLeft = max(finaleLeft, titleEnd + 3)
@@ -880,9 +929,10 @@ final class PillView: NSView {
             let pose = Self.pasteFinaleDot(index: index, elapsed: finaleElapsed,
                                           from: NSPoint(x: dot.x, y: y), left: finaleLeft, right: rowStart + 53.5)
             let radius = dot.radius + (Self.dictationDotRadius - dot.radius) * pose.progress
-            Self.ink.withAlphaComponent(dot.alpha + (0.80 - dot.alpha) * pose.progress).setFill()
-            NSBezierPath(ovalIn: NSRect(x: pose.center.x - radius, y: bounds.midY + pose.center.y - radius,
-                                        width: radius * 2, height: radius * 2)).fill()
+            let dotAlpha = (dot.alpha + (0.80 - dot.alpha) * pose.progress) * overallAlpha
+            context.setFillColor(red: 1, green: 1, blue: 1, alpha: dotAlpha)
+            context.fillEllipse(in: CGRect(x: pose.center.x - radius, y: centerY + pose.center.y - radius,
+                                           width: radius * 2, height: radius * 2))
         }
     }
 
@@ -906,14 +956,14 @@ final class PillView: NSView {
                         y: from.y + (y - from.y) * progress), progress)
     }
 
-    private func drawThinkingDots(count: Int, start: CGFloat, spacing: CGFloat, radius: CGFloat) {
+    private func drawThinkingDots(count: Int, start: CGFloat, centerY: CGFloat, spacing: CGFloat, radius: CGFloat, alpha: CGFloat = 1) {
+        guard let context = NSGraphicsContext.current?.cgContext else { return }
         for index in 0..<count {
             let wave = reduceMotion ? 0 : sin(spinnerPhase - CGFloat(index) * 0.75)
             let x = start + CGFloat(index) * spacing
-            let y = bounds.midY + wave * 2.6
-            PillView.ink.withAlphaComponent(0.68 + wave * 0.30).setFill()
-            NSBezierPath(ovalIn: NSRect(x: x - radius, y: y - radius,
-                                        width: radius * 2, height: radius * 2)).fill()
+            let y = centerY + wave * 2.6
+            context.setFillColor(red: 1, green: 1, blue: 1, alpha: (0.68 + wave * 0.30) * alpha)
+            context.fillEllipse(in: CGRect(x: x - radius, y: y - radius, width: radius * 2, height: radius * 2))
         }
     }
 
@@ -929,30 +979,30 @@ final class PillView: NSView {
         check.stroke()
     }
 
-    private func drawStarting() {
+    private func drawStarting(in box: NSRect) {
         guard !reduceMotion, let context = NSGraphicsContext.current?.cgContext else { return }
         let colours = [NSColor.white.withAlphaComponent(0).cgColor,
                        NSColor.white.withAlphaComponent(0.35).cgColor,
                        NSColor.white.withAlphaComponent(0).cgColor] as CFArray
         guard let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colours, locations: [0, 0.5, 1]) else { return }
-        let x = CGFloat((phaseElapsed * 100).truncatingRemainder(dividingBy: Double(bounds.width + 40))) - 20
-        context.drawLinearGradient(gradient, start: CGPoint(x: x - 16, y: bounds.midY),
-                                   end: CGPoint(x: x + 16, y: bounds.midY), options: [])
+        let x = box.minX + CGFloat((phaseElapsed * 100).truncatingRemainder(dividingBy: Double(box.width + 40))) - 20
+        context.drawLinearGradient(gradient, start: CGPoint(x: x - 16, y: box.midY),
+                                   end: CGPoint(x: x + 16, y: box.midY), options: [])
     }
 
-    private func drawResult() {
-        let rowY = bounds.midY
+    private func drawResult(in box: NSRect) {
+        let rowY = box.midY
         if model.isEffortHint {
             let label = model.resultText
             let textWidth = ceil((label as NSString).size(withAttributes: [.font: PillView.effortFont]).width)
-            let x = max(12, (bounds.width - textWidth) / 2)
-            drawText(label, x: x, centerY: rowY, width: bounds.width - 24,
+            let x = box.minX + max(12, (box.width - textWidth) / 2)
+            drawText(label, x: x, centerY: rowY, width: box.width - 24,
                      font: PillView.effortFont,
                      color: PillView.ink)
             return
         }
         let tint = model.warning ? VoiceBarPalette.warning : VoiceBarPalette.ink
-        let centre = NSPoint(x: 18, y: rowY)
+        let centre = NSPoint(x: box.minX + 18, y: rowY)
         tint.withAlphaComponent(0.22).setFill()
         NSBezierPath(ovalIn: NSRect(x: centre.x - 8, y: centre.y - 8, width: 16, height: 16)).fill()
         tint.setStroke()
@@ -972,7 +1022,7 @@ final class PillView: NSView {
         if model.requiresReview { text = L10n.text("待确认") }
         else if model.warning { text = L10n.text("错误") }
         else { text = model.resultText.isEmpty ? L10n.text("（无内容）") : model.resultText }
-        drawText(text, x: model.warning ? 31 : 34, centerY: rowY, width: bounds.width - (model.warning ? 37 : 46),
+        drawText(text, x: box.minX + (model.warning ? 31 : 34), centerY: rowY, width: box.width - (model.warning ? 37 : 46),
                  font: PillView.resultFont,
                  color: PillView.ink)
     }
@@ -980,63 +1030,65 @@ final class PillView: NSView {
     // MARK: drawing primitives
 
     /// A quiet grey disc with a dark ×.
-    private func drawCancel() {
-        NSColor(calibratedWhite: 0.28 + cancelHoverAmount * 0.12, alpha: 1).setFill()
-        NSBezierPath(ovalIn: cancelRect).fill()
-        let c = NSPoint(x: cancelRect.midX, y: cancelRect.midY), r: CGFloat = 4.6
-        let angle: CGFloat = 0
-        func point(_ x: CGFloat, _ y: CGFloat) -> NSPoint {
-            NSPoint(x: c.x + x * cos(angle) - y * sin(angle), y: c.y + x * sin(angle) + y * cos(angle))
-        }
-        let cross = NSBezierPath()
-        cross.move(to: point(-r, -r)); cross.line(to: point(r, r))
-        cross.move(to: point(-r, r)); cross.line(to: point(r, -r))
-        cross.lineWidth = 1.6
-        cross.lineCapStyle = .round
-        PillView.ink.setStroke()
-        cross.stroke()
+    private func drawCancel(alpha: CGFloat = 1) {
+        guard let context = NSGraphicsContext.current?.cgContext else { return }
+        let rect = cancelRect
+        context.setFillColor(NSColor(calibratedWhite: 0.28 + cancelHoverAmount * 0.12, alpha: alpha).cgColor)
+        context.fillEllipse(in: rect)
+        let c = CGPoint(x: rect.midX, y: rect.midY), r: CGFloat = 4.6
+        context.setStrokeColor(PillView.ink.withAlphaComponent(alpha).cgColor)
+        context.setLineWidth(1.6)
+        context.setLineCap(.round)
+        context.beginPath()
+        context.move(to: CGPoint(x: c.x - r, y: c.y - r))
+        context.addLine(to: CGPoint(x: c.x + r, y: c.y + r))
+        context.move(to: CGPoint(x: c.x - r, y: c.y + r))
+        context.addLine(to: CGPoint(x: c.x + r, y: c.y - r))
+        context.strokePath()
     }
 
     /// Stationary white bars change height around the centre line.
-    private func drawWaveform(_ rect: NSRect, waveform: VoiceWaveform, collapse: CGFloat = 0) {
+    private func drawWaveform(_ rect: NSRect, waveform: VoiceWaveform, collapse: CGFloat = 0, alpha: CGFloat = 1) {
         guard rect.width > 4, let context = NSGraphicsContext.current?.cgContext else { return }
         let width = VoiceBarGeometry.waveformBarWidth
         let stride = width + VoiceBarGeometry.waveformBarGap
         context.saveGState()
         context.clip(to: rect)
         let restingHeight = CGFloat(VoiceWaveform.restingHeight)
-        PillView.ink.setFill()
+        context.setFillColor(red: 1, green: 1, blue: 1, alpha: alpha)
         for index in waveform.heights.indices {
             let height = restingHeight + (CGFloat(waveform.heights[index]) - restingHeight) * (1 - collapse)
             let line = NSRect(x: rect.minX + CGFloat(index) * stride, y: rect.midY - height / 2,
                               width: width, height: height)
             let aligned = backingAlignedRect(line, options: .alignAllEdgesNearest)
-            NSBezierPath(roundedRect: aligned, xRadius: 1, yRadius: 1).fill()
+            let corner = min(1, min(aligned.width, aligned.height) / 2)
+            context.addPath(CGPath(roundedRect: aligned, cornerWidth: corner, cornerHeight: corner, transform: nil))
         }
+        context.fillPath()
         context.restoreGState()
     }
 
     /// Fixed travel speed keeps long and short processing labels equally calm.
-    private func drawProcessingText(_ text: String, x: CGFloat, width: CGFloat) {
+    private func drawProcessingText(_ text: String, x: CGFloat, width: CGFloat, in box: NSRect, alpha: CGFloat = 1) {
         let font = Self.processingFont
         guard !reduceMotion, let context = NSGraphicsContext.current?.cgContext else {
-            drawText(text, x: x, centerY: bounds.midY, width: width, font: font, color: PillView.ink)
+            drawText(text, x: x, centerY: box.midY, width: width, font: font, color: PillView.ink.withAlphaComponent(alpha))
             return
         }
         let textWidth = min(width, ceil((text as NSString).size(withAttributes: [.font: font]).width))
         let travel = textWidth + 70
         let position = x + travel - CGFloat((phaseElapsed * 55).truncatingRemainder(dividingBy: Double(travel))) - 35
         context.saveGState()
-        context.clip(to: NSRect(x: x, y: 0, width: width, height: bounds.height))
+        context.clip(to: NSRect(x: x, y: box.minY, width: width, height: box.height))
         context.beginTransparencyLayer(auxiliaryInfo: nil)
-        drawText(text, x: x, centerY: bounds.midY, width: width, font: font,
-                 color: NSColor(calibratedWhite: 0.59, alpha: 1))
+        drawText(text, x: x, centerY: box.midY, width: width, font: font,
+                 color: NSColor(calibratedWhite: 0.59, alpha: alpha))
         context.setBlendMode(.sourceAtop)
-        let colors = [NSColor.white.withAlphaComponent(0).cgColor, NSColor.white.cgColor,
+        let colors = [NSColor.white.withAlphaComponent(0).cgColor, NSColor.white.withAlphaComponent(alpha).cgColor,
                       NSColor.white.withAlphaComponent(0).cgColor] as CFArray
         let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 0.5, 1])!
-        context.drawLinearGradient(gradient, start: CGPoint(x: position - 35, y: bounds.midY),
-                                   end: CGPoint(x: position + 35, y: bounds.midY), options: [])
+        context.drawLinearGradient(gradient, start: CGPoint(x: position - 35, y: box.midY),
+                                   end: CGPoint(x: position + 35, y: box.midY), options: [])
         context.endTransparencyLayer()
         context.restoreGState()
     }
@@ -1044,12 +1096,10 @@ final class PillView: NSView {
     private func drawText(_ string: String, x: CGFloat, centerY: CGFloat, width: CGFloat,
                           font: NSFont, color: NSColor) {
         guard !string.isEmpty, width > 0 else { return }
-        let paragraph = NSMutableParagraphStyle()
-        paragraph.lineBreakMode = .byTruncatingTail
         let attributes: [NSAttributedString.Key: Any] = [
             .font: font,
             .foregroundColor: color,
-            .paragraphStyle: paragraph,
+            .paragraphStyle: Self.truncatingParagraphStyle,
         ]
         let text = string as NSString
         let height = text.size(withAttributes: attributes).height
@@ -1058,8 +1108,13 @@ final class PillView: NSView {
     }
 }
 
+private final class DisplayLinkProxy: NSObject {
+    var onTick: (() -> Void)?
+    @objc func step(_ link: CADisplayLink) { onTick?() }
+}
+
 /// The public indicator. All entry points are safe to call from any thread; they hop to
-/// the main queue when needed. While hidden the drawing timer is invalidated, so the
+/// the main queue when needed. While hidden the drawing clock is invalidated, so the
 /// indicator costs exactly zero CPU when idle.
 final class RecordingBar {
     var onDismiss: (() -> Void)?
@@ -1075,7 +1130,10 @@ final class RecordingBar {
 
     /// The transparent panel stays fixed while the capsule changes size inside it.
     static let size = VoiceBarGeometry.overlay
+    private static let pillCanvasWidth: CGFloat = 360
+    private static let pillCanvasHeight: CGFloat = 46
     private static let tickInterval: TimeInterval = 1.0 / 60.0
+    private static let enterFadeDuration: TimeInterval = 0.14
     private static let resultHold: TimeInterval = 1.0
     private static let effortHold: TimeInterval = 1.5
     static let selectionCountHold: TimeInterval = 0.75
@@ -1092,11 +1150,17 @@ final class RecordingBar {
     private var pillBox: PillView?
     private var model = RecordingBarModel()
     private var timer: Timer?
+    private var displayLink: CADisplayLink?
+    private let displayLinkProxy = DisplayLinkProxy()
     private var timerPhase: RecordingBarModel.Phase?
     private var fadeToken = 0
+    private var enterFadeToken = 0
+    private var isEnteringFade = false
     private var isDismissing = false
     private var screenCheckedAt: Double = 0
+    private var cachedScreenFrame: NSRect = .zero
     private var mouseScreenNumber: NSNumber?
+    private var screenParamsObserver: NSObjectProtocol?
     private var microphoneHintPanel: PillPanel?
     private var microphoneHintDismissal: DispatchWorkItem?
     private var globalMouseMonitor: Any?
@@ -1104,10 +1168,17 @@ final class RecordingBar {
     private var currentTake: UUID?
     private var resultAt: TimeInterval?
     private var resizing: (from: NSRect, to: NSRect, start: TimeInterval)?
+    private var lastCountdownSecond: Int?
 
     /// Nothing is allocated here on purpose: the panel is the expensive part and
     /// is only needed once dictation actually starts (or on an explicit warm-up).
-    init() {}
+    init() {
+        displayLinkProxy.onTick = { [weak self] in self?.tick() }
+        screenParamsObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.cachedScreenFrame = .zero
+        }
+    }
 
     /// The panel, built on first access. Construction now lives in createPanel().
     private var panel: PillPanel {
@@ -1117,15 +1188,23 @@ final class RecordingBar {
         return created
     }
 
-    /// The pill view, built on first access.
+    /// The pill view, built on first access. Uses a fixed-size backing canvas so morphing
+    /// the capsule never reallocates the CALayer backing store or triggers AppKit relayout.
     private var pill: PillView {
         if let existing = pillBox { return existing }
-        let view = PillView(frame: NSRect(x: (Self.size.width - 116) / 2, y: VoiceBarGeometry.bottomInset, width: 116, height: PillView.height))
+        let canvas = NSRect(x: ((Self.size.width - Self.pillCanvasWidth) / 2).rounded(),
+                            y: (VoiceBarGeometry.bottomInset - 4).rounded(),
+                            width: Self.pillCanvasWidth,
+                            height: Self.pillCanvasHeight)
+        let view = PillView(frame: canvas)
         view.onCancel = { [weak self] in self?.onCancel?() }
         view.onStop = { [weak self] in self?.onStop?() }
         view.handoffPause = 0
         view.countdownInsideCapsule = false
         view.limitSeconds = limitSeconds
+        let initial = NSRect(x: ((Self.size.width - 116) / 2).rounded(), y: VoiceBarGeometry.bottomInset,
+                             width: 116, height: PillView.height)
+        view.setCapsuleFrameInSuperview(initial)
         pillBox = view
         return view
     }
@@ -1179,8 +1258,9 @@ final class RecordingBar {
     }
 
     deinit {
-        timer?.invalidate()
+        stopTimer()
         stopPointerTracking()
+        if let screenParamsObserver { NotificationCenter.default.removeObserver(screenParamsObserver) }
     }
 
     /// True while the pill is on screen (recording, thinking or the result flash).
@@ -1189,7 +1269,7 @@ final class RecordingBar {
 
     /// The phase the pill is in; exposed for wiring and diagnostics.
     var phase: RecordingBarModel.Phase { model.phase }
-    var capsuleSize: CGSize? { pillBox?.frame.size }
+    var capsuleSize: CGSize? { pillBox?.capsuleFrameInSuperview.size }
 
     /// Read-only snapshot of the panel facts that guarantee the pill can never steal
     /// focus. Building it has no side effects, so ./test.sh can assert the focus
@@ -1282,6 +1362,7 @@ final class RecordingBar {
         }
 
         func cancel() { apply { $0.hide() } }
+        func cancelImmediate() { apply { $0.hide(animated: false) } }
     }
 
     func begin(handsFree: Bool) -> Take {
@@ -1309,8 +1390,17 @@ final class RecordingBar {
     func update(level: Float, elapsed: Double) {
         onMain {
             guard self.model.phase == .recording else { return }
+            let wasCountingDown = self.limitSeconds - self.model.elapsed <= PillView.countdownSeconds
             self.model.update(level: level, elapsed: elapsed)
-            self.pushModel()
+            let remaining = self.limitSeconds - self.model.elapsed
+            let isCountingDown = remaining <= PillView.countdownSeconds
+            let countdownSecond = isCountingDown ? Int(max(0, remaining).rounded(.down)) : nil
+            if wasCountingDown != isCountingDown || countdownSecond != self.lastCountdownSecond {
+                self.lastCountdownSecond = countdownSecond
+                self.pushModel()
+            } else {
+                self.pill.updateElapsed(self.model.elapsed)
+            }
             self.pill.receiveLevel(self.model.level)
         }
     }
@@ -1349,7 +1439,6 @@ final class RecordingBar {
 
     private func positionMicrophoneHint() {
         guard let hint = microphoneHintPanel, let bar = panelBox, let host = bar.contentView as? RecordingOverlayHost else { return }
-        host.layoutSubtreeIfNeeded()
         let anchor = bar.convertToScreen(NSRect(x: host.bounds.midX, y: host.hintTop, width: 0, height: 0))
         hint.setFrameOrigin(NSPoint(x: (anchor.midX - hint.frame.width / 2).rounded(), y: (anchor.maxY + 8).rounded()))
     }
@@ -1444,14 +1533,18 @@ final class RecordingBar {
         }
     }
 
-    /// Stop interaction immediately, then fade the visible capsule over 500ms.
-    func hide() {
+    /// Stop interaction immediately, then fade the visible capsule (or dismiss immediately).
+    func hide(animated: Bool = true) {
         onMain {
             self.currentTake = nil
             self.cancelPendingFade()
             self.stopPointerTracking()
             self.hideMicrophoneHint()
-            self.fadeOut(phase: self.model.phase)
+            if animated {
+                self.fadeOut(phase: self.model.phase)
+            } else {
+                self.dismiss()
+            }
         }
     }
 
@@ -1500,20 +1593,32 @@ final class RecordingBar {
     private func resizeToCapsule(_ target: PillPanel) {
         let frame = capsuleFrame()
         guard resizing?.to != frame else { return }
-        if !pill.reduceMotion, pill.frame != frame {
-            resizing = (pill.frame, frame, ProcessInfo.processInfo.systemUptime)
+        let current = pill.capsuleFrameInSuperview
+        if !pill.reduceMotion, current != frame {
+            resizing = (current, frame, ProcessInfo.processInfo.systemUptime)
         } else {
             resizing = nil
             applyCapsuleFrame(frame, to: target)
         }
     }
 
+    private func ensurePillCanvasCovers(_ frame: NSRect) {
+        let neededWidth = max(Self.pillCanvasWidth, ceil(frame.width) + 16)
+        let neededHeight = max(Self.pillCanvasHeight, ceil(frame.height) + 8)
+        if pill.frame.width < neededWidth || pill.frame.height < neededHeight {
+            let canvas = NSRect(x: ((Self.size.width - neededWidth) / 2).rounded(),
+                                y: (VoiceBarGeometry.bottomInset - 4).rounded(),
+                                width: neededWidth, height: neededHeight)
+            pill.frame = canvas
+        }
+    }
+
     private func applyCapsuleFrame(_ frame: NSRect, to target: PillPanel) {
-        guard pill.frame != frame else { return }
-        pill.frame = frame
-        target.contentView?.needsLayout = true
-        positionMicrophoneHint()
-        updatePointerPassthrough()
+        guard pill.capsuleFrameInSuperview != frame else { return }
+        ensurePillCanvasCovers(frame)
+        pill.setCapsuleFrameInSuperview(frame)
+        (target.contentView as? RecordingOverlayHost)?.updateCapsuleGeometry(frame)
+        if model.showsRecordingControls { updatePointerPassthrough() }
     }
 
     private func present(animated: Bool = true) {
@@ -1521,27 +1626,47 @@ final class RecordingBar {
         if entering || model.phase == .recording || !animated { positionOnMouseScreen() }
         if entering || !animated {
             resizing = nil
-            pill.frame = capsuleFrame()
-            (panel.contentView as? RecordingOverlayHost)?.apply(model)
-            panel.contentView?.needsLayout = true
+            let frame = capsuleFrame()
+            ensurePillCanvasCovers(frame)
+            pill.setCapsuleFrameInSuperview(frame)
+            let host = panel.contentView as? RecordingOverlayHost
+            host?.apply(model)
+            host?.updateCapsuleGeometry(frame)
         }
-        if panel.alphaValue != 1 {
-            NSAnimationContext.beginGrouping()
-            NSAnimationContext.current.duration = 0
-            panel.animator().alphaValue = 1
-            NSAnimationContext.endGrouping()
-        }
-        panel.invalidateShadow()
         let fadesIn = entering && animated && !Self.prefersReducedMotion
-        if fadesIn { panel.alphaValue = 0 }
-        panel.orderFrontRegardless()
-        startPointerTracking()
         if fadesIn {
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = VoiceBarGeometry.opacityDuration
-                context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            enterFadeToken += 1
+            let token = enterFadeToken
+            isEnteringFade = true
+            panel.alphaValue = 0
+            panel.orderFrontRegardless()
+            startPointerTracking()
+            NSAnimationContext.runAnimationGroup({ context in
+                context.duration = Self.enterFadeDuration
+                context.timingFunction = CAMediaTimingFunction(name: .easeOut)
                 panel.animator().alphaValue = 1
+            }, completionHandler: { [weak self] in
+                if self?.enterFadeToken == token { self?.isEnteringFade = false }
+            })
+        } else {
+            if !animated || (!isEnteringFade && panel.alphaValue != 1) {
+                enterFadeToken += 1
+                isEnteringFade = false
+                if animated && !Self.prefersReducedMotion {
+                    NSAnimationContext.runAnimationGroup { context in
+                        context.duration = 0.12
+                        context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                        panel.animator().alphaValue = 1
+                    }
+                } else {
+                    NSAnimationContext.beginGrouping()
+                    NSAnimationContext.current.duration = 0
+                    panel.animator().alphaValue = 1
+                    NSAnimationContext.endGrouping()
+                }
             }
+            panel.orderFrontRegardless()
+            startPointerTracking()
         }
         updatePointerPassthrough()
     }
@@ -1553,18 +1678,24 @@ final class RecordingBar {
             ?? NSScreen.main
             ?? NSScreen.screens.first
         guard let target = screen else { return }
+        cachedScreenFrame = target.frame
         mouseScreenNumber = target.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber
         let visible = target.visibleFrame
         let size = Self.size
-        panel.setFrame(NSRect(x: (visible.midX - size.width / 2).rounded(), y: (visible.minY + 24 - VoiceBarGeometry.bottomInset).rounded(),
-                              width: size.width, height: size.height), display: false)
+        let nextFrame = NSRect(x: (visible.midX - size.width / 2).rounded(),
+                               y: (visible.minY + 24 - VoiceBarGeometry.bottomInset).rounded(),
+                               width: size.width, height: size.height)
+        if panel.frame != nextFrame {
+            panel.setFrame(nextFrame, display: false)
+        }
         positionMicrophoneHint()
     }
 
     private func updatePointerPassthrough() {
         guard let panelBox, let pillBox else { return }
-        let inside = VoiceBarGeometry.contains(NSEvent.mouseLocation, in: panelBox.convertToScreen(pillBox.frame))
-        let ignore = isDismissing || !model.showsRecordingControls || !inside
+        let inside = model.showsRecordingControls
+            && VoiceBarGeometry.contains(NSEvent.mouseLocation, in: panelBox.convertToScreen(pillBox.capsuleFrameInSuperview))
+        let ignore = isDismissing || !inside
         if panelBox.ignoresMouseEvents != ignore { panelBox.ignoresMouseEvents = ignore }
     }
 
@@ -1591,8 +1722,16 @@ final class RecordingBar {
     }
 
     private func startTimer() {
-        guard timer == nil || timerPhase != model.phase else { return }
+        guard (displayLink == nil && timer == nil) || timerPhase != model.phase else { return }
         stopTimer()
+        if !pill.reduceMotion, let host = panelBox?.contentView {
+            let link = host.displayLink(target: displayLinkProxy, selector: #selector(DisplayLinkProxy.step(_:)))
+            link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
+            link.add(to: .main, forMode: .common)
+            displayLink = link
+            timerPhase = model.phase
+            return
+        }
         let interval = pill.reduceMotion ? 0.05 : Self.tickInterval
         let ticker = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
             self?.tick()
@@ -1603,6 +1742,8 @@ final class RecordingBar {
     }
 
     private func stopTimer() {
+        displayLink?.invalidate()
+        displayLink = nil
         timer?.invalidate()
         timer = nil
         timerPhase = nil
@@ -1624,20 +1765,22 @@ final class RecordingBar {
             if elapsed >= 1 { resizing = nil }
         }
         let hold = model.isEffortHint ? Self.effortHold : Self.resultHold
-        if model.phase == .result, let resultAt, now - resultAt >= hold {
+        if !isDismissing, model.phase == .result, let resultAt, now - resultAt >= hold {
             fadeOut()
             return
         }
-        if now - screenCheckedAt >= 0.1 {
+        if !isDismissing, now - screenCheckedAt >= 0.15 {
             screenCheckedAt = now
             let mouse = NSEvent.mouseLocation
-            if let screen = NSScreen.screens.first(where: { NSMouseInRect(mouse, $0.frame, false) }),
-               screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber != mouseScreenNumber {
-                positionOnMouseScreen()
+            if cachedScreenFrame.isEmpty || !NSMouseInRect(mouse, cachedScreenFrame, false) {
+                if let screen = NSScreen.screens.first(where: { NSMouseInRect(mouse, $0.frame, false) }),
+                   screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber != mouseScreenNumber {
+                    positionOnMouseScreen()
+                }
             }
         }
         pill.advance(at: now)
-        updatePointerPassthrough()
+        if model.showsRecordingControls { updatePointerPassthrough() }
     }
 
     private func cancelPendingFade() {
@@ -1646,11 +1789,12 @@ final class RecordingBar {
     }
 
     private func fadeOut(phase: RecordingBarModel.Phase = .result, duration: TimeInterval = RecordingBar.fadeDuration) {
-        stopTimer()
         guard model.phase == phase, let panel = panelBox, panel.isVisible, !Self.prefersReducedMotion else {
             dismiss()
             return
         }
+        enterFadeToken += 1
+        isEnteringFade = false
         panel.ignoresMouseEvents = true
         fadeToken += 1
         isDismissing = true
@@ -1673,6 +1817,9 @@ final class RecordingBar {
         currentTake = nil
         resultAt = nil
         resizing = nil
+        lastCountdownSecond = nil
+        enterFadeToken += 1
+        isEnteringFade = false
         hideMicrophoneHint()
         stopTimer()
         stopPointerTracking()

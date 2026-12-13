@@ -243,7 +243,7 @@ test("saving the ASR Engineering prompt changes the next dictation on both recog
   const currentPrompt = () => model.calls.at(-1).body.messages[0].content;
 
   await service.polish(input);
-  assert.equal(currentPrompt(), CLEANUP_PROMPT);
+  assert.ok(currentPrompt().startsWith(CLEANUP_PROMPT));
 
   await writeFile(file, "  Preserve the original paragraph breaks.  ");
   await service.polish({ ...input, fieldContext: { before: "项目邮件" } });
@@ -262,7 +262,7 @@ test("saving the ASR Engineering prompt changes the next dictation on both recog
 
   await rm(file);
   await service.polish(input);
-  assert.equal(currentPrompt(), CLEANUP_PROMPT);
+  assert.ok(currentPrompt().startsWith(CLEANUP_PROMPT));
 });
 
 test("legacy short prompt files remain intact while the full prompt controls both dictation entries at every length", async t => {
@@ -402,7 +402,7 @@ test("a long plain dictation separates explicit topic changes after discarding m
   const result = await service.polish({ rawText, llm: ROUTE, shortCleanup: { maxUnits: 25, fullAbove: 100 } });
   assert.equal(result.text, background + "\n\n" + method);
   assert.equal(result.fallback, false);
-  assert.equal(model.calls[0].body.messages[0].content, CLEANUP_ZH_PROMPT);
+  assert.ok(model.calls[0].body.messages[0].content.startsWith(CLEANUP_ZH_PROMPT));
 });
 
 test("a long dictation retries invalid formatting from the source before falling back", async () => {

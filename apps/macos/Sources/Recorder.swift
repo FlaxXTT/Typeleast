@@ -270,10 +270,16 @@ final class Recorder {
             engine.prepare()
             guard isCurrentCapture(token) else { throw RecorderError.cancelled }
             try engine.start()
-            let name = AudioDevices.recordingInputName(for: AudioInputSelector.currentDeviceID(in: engine)) ?? ""
-            lock.lock()
-            if captureGeneration == token { inputName = name }
-            lock.unlock()
+            let deviceID = AudioInputSelector.currentDeviceID(in: engine)
+            // Resolve the human-readable input name off the startup critical path so
+            // multiple CoreAudio property IPCs never delay capture readiness.
+            DispatchQueue.global(qos: .utility).async { [weak self] in
+                guard let self, self.isCurrentCapture(token) else { return }
+                let name = AudioDevices.recordingInputName(for: deviceID) ?? ""
+                self.lock.lock()
+                if self.captureGeneration == token { self.inputName = name }
+                self.lock.unlock()
+            }
         } catch {
             input.removeTap(onBus: 0)
             engine.stop()
@@ -330,6 +336,35 @@ final class Recorder {
         return (url, data.count, audioSeconds, truncated)
     }
 
+    /// Non-blocking finish for the interactive dictation path: snapshots captured PCM
+    /// on main in < 1 ms and tears down the AVAudioEngine on the serial audio queue so
+    /// CoreAudio/Bluetooth teardown and WAV disk I/O never stall the handoff animation.
+    func finishDetached() throws -> (pcm: Data, bytes: Int, seconds: Double, truncated: Bool) {
+        guard isRecording else { throw RecorderError.tooShort(0) }
+        capTimer?.invalidate()
+        capTimer = nil
+        let closingEngine: AVAudioEngine?
+        if demoPCM != nil {
+            demoTimer?.invalidate()
+            demoTimer = nil
+            closingEngine = nil
+        } else {
+            closingEngine = engine
+            engine = nil
+        }
+        isRecording = false
+        startedAt = nil
+        lock.lock(); captureGeneration &+= 1; voice = 0; let data = pcm; pcm = Data(); lock.unlock()
+        if let closingEngine {
+            startup.close { Self.closeInput(closingEngine) }
+        }
+        let audioSeconds = Double(data.count) / Double(Recorder.bytesPerSecond)
+        guard data.count >= Recorder.bytesPerSecond / 5, audioSeconds > 0.15 else {
+            throw RecorderError.tooShort(audioSeconds)
+        }
+        return (data, data.count, audioSeconds, truncated)
+    }
+
     func cancel() {
         startup.cancel()
         lock.lock(); captureGeneration &+= 1; lock.unlock()
@@ -338,8 +373,11 @@ final class Recorder {
         demoTimer?.invalidate()
         demoTimer = nil
         if isRecording && demoPCM == nil {
-            Self.closeInput(engine)
+            let closingEngine = engine
             engine = nil
+            if let closingEngine {
+                startup.close { Self.closeInput(closingEngine) }
+            }
         }
         isRecording = false
         startedAt = nil

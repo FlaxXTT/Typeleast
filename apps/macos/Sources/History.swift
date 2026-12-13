@@ -121,9 +121,12 @@ struct DictationStats: Equatable {
 /// Retained recordings are sealed the same way.
 enum HistorySeal {
     static let account = "history-encryption-key"
+    private static let keyLock = NSLock()
     private static var cached: SymmetricKey?
 
     static func key(create: Bool) -> SymmetricKey? {
+        keyLock.lock()
+        defer { keyLock.unlock() }
         if let cached { return cached }
         if let saved = KeychainStore.read(account: account) {
             guard let data = Data(base64Encoded: saved), data.count == 32 else { return nil }
@@ -148,7 +151,11 @@ enum HistorySeal {
     }
 
     /// Test seam: forget the cached key.
-    static func reset() { cached = nil }
+    static func reset() {
+        keyLock.lock()
+        cached = nil
+        keyLock.unlock()
+    }
 
     static func seal(_ data: Data, key: SymmetricKey) -> Data? { try? AES.GCM.seal(data, using: key).combined }
 
@@ -170,6 +177,21 @@ enum HistorySeal {
             if removePlain { try FileManager.default.removeItem(atPath: path) }
         } catch { return nil }
         return target
+    }
+
+    /// Encrypt WAV bytes directly into a sealed temporary file without touching disk unencrypted.
+    static func sealDataToTemporaryFile(_ plain: Data) -> String? {
+        guard let key = key(create: true), let sealed = seal(plain, key: key) else { return nil }
+        let name = "dsh-voice-" + String(Int(Date().timeIntervalSince1970 * 1000)) + "-" + UUID().uuidString.prefix(8) + ".wav.sealed"
+        let target = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(name)
+        do {
+            try sealed.write(to: target, options: .atomic)
+            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: target.path)
+            return target.path
+        } catch {
+            try? FileManager.default.removeItem(at: target)
+            return nil
+        }
     }
 
     /// The recording's bytes, opening a sealed file in memory.

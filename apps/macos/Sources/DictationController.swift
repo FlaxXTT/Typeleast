@@ -86,13 +86,16 @@ final class DictationController {
     private var captureTake: RecordingBar.Take?
     private var captureRequest: UUID?
     private var heldShortcut = false
+    private var speculativeFnPress = false
+    private var speculativeCommitWork: DispatchWorkItem?
+    private var startFeedbackPlayed = false
     private var dictationTask: Task<Void, Never>?
     private var doubaoCapture: (audio: DoubaoLiveAudio, language: String, scene: String, result: Task<OnlineASRTranscript, Error>)?
     private var pendingAssistant = false
     /// 提示词模式's draft copied from a browser, whose fields Accessibility cannot read.
     private var copiedSelection: String?
     /// A recording cancelled a moment ago, kept until 撤销 sends it on or the toast goes away.
-    private var heldRecording: (url: URL, seconds: Double, app: String, field: FocusedField?, language: String, keep: Bool, translateTo: String?)?
+    private var heldRecording: (pcm: Data, seconds: Double, app: String, field: FocusedField?, language: String, keep: Bool, translateTo: String?)?
     private let cancelToast = LearnedToast()
     private let noiseReview = NoiseReviewPanel()
     private let quantityReview = QuantityReviewPanel()
@@ -178,6 +181,81 @@ final class DictationController {
         captureRequest = nil
         if phase == .starting { cancelDictation() }
         else if phase == .recording { stopRecording() }
+    }
+
+    /// Immediate Fn key-down start: shows the capsule and opens the microphone right away
+    /// while deferring chime/mute until key-up (or 220 ms) so Fn chords can cancel silently.
+    func startSpeculativeFnRecording() {
+        guard phase == .idle else { return }
+        pendingAssistant = false
+        pendingTranslate = nil
+        speculativeFnPress = true
+        startFeedbackPlayed = false
+        speculativeCommitWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            self?.commitSpeculativeFnRecording()
+        }
+        speculativeCommitWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.22, execute: work)
+        startRecording()
+        if phase == .idle {
+            speculativeCommitWork?.cancel()
+            speculativeCommitWork = nil
+            speculativeFnPress = false
+        }
+    }
+
+    func commitSpeculativeFnRecording() {
+        speculativeCommitWork?.cancel()
+        speculativeCommitWork = nil
+        guard speculativeFnPress else { return }
+        speculativeFnPress = false
+        if phase == .recording && !startFeedbackPlayed {
+            triggerStartFeedback()
+        }
+    }
+
+    func cancelSpeculativeFnStart() {
+        speculativeCommitWork?.cancel()
+        speculativeCommitWork = nil
+        speculativeFnPress = false
+        startFeedbackPlayed = false
+        heldShortcut = false
+        captureRequest = nil
+        let take = captureTake
+        captureTake = nil
+        switch phase {
+        case .starting:
+            progressID = UUID()
+            recorder.cancel()
+            unregisterEscape()
+            phase = .idle
+            pendingAssistant = false
+            pendingTranslate = nil
+            pendingField = nil
+            take?.cancelImmediate()
+            setHint(nil)
+            applyState()
+            updateIdleBar()
+        case .recording:
+            doubaoCapture?.result.cancel()
+            doubaoCapture = nil
+            unregisterEscape()
+            stopTick()
+            recorder.cancel()
+            pendingAssistant = false
+            OutputMuter.shared.restore()
+            phase = .idle
+            recordingStartedAt = nil
+            pendingField = nil
+            take?.cancelImmediate()
+            pendingTranslate = nil
+            setHint(nil)
+            applyState()
+            updateIdleBar()
+        case .idle, .thinking:
+            break
+        }
     }
 
     func startRecording() {
@@ -289,24 +367,26 @@ final class DictationController {
         recordingStartedAt = recorder.startedAt ?? Date()
         idleBar.hide()
         recordingBar.limitSeconds = Double(recorder.maxSeconds)
-        let microphone = recorder.microphoneName
         take.recording(destination: pendingAppBundleId,
                        badge: pendingTranslate.map { L10n.text("翻译") + " →" + $0.uppercased() }
                            ?? (pendingAssistant ? L10n.text("提示词模式") : ""))
-        if microphoneHints.shouldShow(microphone, at: ProcessInfo.processInfo.systemUptime) {
-            recordingBar.showMicrophoneHint(microphone)
+        // Defer the optional microphone hint panel until after the capsule's 200 ms expand morph
+        // and the background device-name lookup finish, avoiding a frame-1 window creation stall.
+        let hintToken = progressID
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.26) { [weak self, weak take] in
+            guard let self, self.phase == .recording, self.progressID == hintToken,
+                  self.captureTake === take else { return }
+            let microphone = self.recorder.microphoneName
+            if self.microphoneHints.shouldShow(microphone, at: ProcessInfo.processInfo.systemUptime) {
+                self.recordingBar.showMicrophoneHint(microphone)
+            }
         }
         let localServiceNeeded = settings.onlineASRProvider == .local && !serviceUp
         setHint(localServiceNeeded ? (model.serviceProblem.isEmpty ? L10n.text("本地服务未就绪") : model.serviceProblem) : nil,
                 warning: localServiceNeeded)
-        playSound(start: true)
-        if settings.muteWhileDictating {
-            // The chime plays on the same output device: mute only after it (0.24 s) has played.
-            let started = recordingStartedAt
-            DispatchQueue.main.asyncAfter(deadline: .now() + (settings.soundEnabled ? 0.3 : 0)) { [weak self] in
-                guard let self, self.phase == .recording, self.recordingStartedAt == started else { return }
-                OutputMuter.shared.muteIfNeeded()
-            }
+        startFeedbackPlayed = false
+        if !speculativeFnPress {
+            triggerStartFeedback()
         }
         registerEscape()
         startTick()
@@ -339,8 +419,26 @@ final class DictationController {
         }
     }
 
+    private func triggerStartFeedback() {
+        guard !startFeedbackPlayed else { return }
+        startFeedbackPlayed = true
+        playSound(start: true)
+        if settings.muteWhileDictating {
+            // The chime plays on the same output device: mute only after it (0.24 s) has played.
+            let started = recordingStartedAt
+            DispatchQueue.main.asyncAfter(deadline: .now() + (settings.soundEnabled ? 0.3 : 0)) { [weak self] in
+                guard let self, self.phase == .recording, self.recordingStartedAt == started else { return }
+                OutputMuter.shared.muteIfNeeded()
+            }
+        }
+    }
+
     func stopRecording(auto: Bool = false) {
         guard phase == .recording else { return }
+        speculativeCommitWork?.cancel()
+        speculativeCommitWork = nil
+        speculativeFnPress = false
+        startFeedbackPlayed = false
         let stoppedAt = ProcessInfo.processInfo.systemUptime
         let doubao = doubaoCapture
         doubaoCapture = nil
@@ -365,14 +463,14 @@ final class DictationController {
         let betaSession = translateTo == nil && strength == VoiceStrength.promptbeta.rawValue ? betaPending?.sessionId : nil
         if betaSession != nil { beta.setBusy(L10n.text("正在更新…")) }
         do {
-            let r = try recorder.finish()
+            let r = try recorder.finishDetached()
             doubao?.audio.finish(byteCount: r.bytes)
             playSound(start: false)
             phase = .thinking
             setHint(auto ? L10n.text("已到 {0} 秒上限 · thinking", recorder.maxSeconds) : nil)
             applyState()
-            sendToServer(audioURL: r.url, appBundleId: app, language: language, strength: strength,
-                         keepAudioPath: keep ? r.url.path : nil, seconds: r.seconds, field: field,
+            sendToServer(audioURL: nil, pcmData: r.pcm, appBundleId: app, language: language, strength: strength,
+                         keepAudioPath: nil, keepRetainedAudio: keep, seconds: r.seconds, field: field,
                          insert: true, deleteWhenDone: !keep, betaSession: betaSession, translateTo: translateTo,
                          baseline: baseline, take: take, liveDoubao: doubao?.result, doubaoScene: doubao?.scene, stoppedAt: stoppedAt)
         } catch {
@@ -391,6 +489,10 @@ final class DictationController {
     }
 
     func cancelDictation() {
+        speculativeCommitWork?.cancel()
+        speculativeCommitWork = nil
+        speculativeFnPress = false
+        startFeedbackPlayed = false
         heldShortcut = false
         captureRequest = nil
         let take = captureTake
@@ -414,8 +516,8 @@ final class DictationController {
             unregisterEscape()
             stopTick()
             // A dictation can be taken back for a few seconds; an assistant answer cannot.
-            if !pendingAssistant, let r = try? recorder.finish() {
-                heldRecording = (r.url, r.seconds, pendingAppBundleId, pendingField, settings.recognitionLanguage(for: model.speech?.modelId),
+            if !pendingAssistant, let r = try? recorder.finishDetached() {
+                heldRecording = (r.pcm, r.seconds, pendingAppBundleId, pendingField, settings.recognitionLanguage(for: model.speech?.modelId),
                                  keepsRecording(forTranslationTo: pendingTranslate), pendingTranslate)
                 cancelToast.show(message: L10n.text("转录已取消"),
                                  undo: { [weak self] in self?.resumeHeldRecording() },
@@ -459,9 +561,9 @@ final class DictationController {
     private func resumeHeldRecording() {
         guard let held = heldRecording else { return }
         heldRecording = nil
-        guard phase == .idle else { try? FileManager.default.removeItem(at: held.url); return }
-        sendToServer(audioURL: held.url, appBundleId: held.app, language: held.language, strength: "prompt",
-                     keepAudioPath: held.keep ? held.url.path : nil, seconds: held.seconds, field: held.field,
+        guard phase == .idle else { return }
+        sendToServer(audioURL: nil, pcmData: held.pcm, appBundleId: held.app, language: held.language, strength: "prompt",
+                     keepAudioPath: nil, keepRetainedAudio: held.keep, seconds: held.seconds, field: held.field,
                      insert: true, deleteWhenDone: !held.keep, translateTo: held.translateTo)
     }
 
@@ -469,9 +571,7 @@ final class DictationController {
     func dropCancelledRecording() { cancelToast.finish() }
 
     private func discardHeldRecording() {
-        guard let held = heldRecording else { return }
         heldRecording = nil
-        try? FileManager.default.removeItem(at: held.url)
     }
 
     // MARK: server
@@ -524,8 +624,8 @@ final class DictationController {
         target == nil && response.translated == nil && response.task != "translation"
     }
 
-    func sendToServer(audioURL: URL?, appBundleId: String, language: String, strength: String,
-                      keepAudioPath: String?, seconds: Double?, field: FocusedField?,
+    func sendToServer(audioURL: URL?, pcmData: Data? = nil, appBundleId: String, language: String, strength: String,
+                      keepAudioPath: String?, keepRetainedAudio: Bool = false, seconds: Double?, field: FocusedField?,
                       insert: Bool, deleteWhenDone: Bool = false, betaSession: String? = nil,
                       translateTo: String? = nil, baseline: String? = nil, take: RecordingBar.Take? = nil,
                       liveDoubao: Task<OnlineASRTranscript, Error>? = nil, doubaoScene: String? = nil, stoppedAt: TimeInterval? = nil,
@@ -571,11 +671,14 @@ final class DictationController {
                 self.recordingBar.showThinking(detail: progress.label)
             }
         }
-        let complete: (Result<DictateResponse, Error>, String) -> Void = { [weak self] outcome, recognizedLanguage in
+        let canPersistAudio = keepRetainedAudio && history.persistenceProblem == nil
+        let complete: (Result<DictateResponse, Error>, String, String?) -> Void = { [weak self] outcome, recognizedLanguage, preSealedPath in
             if deleteWhenDone, let audioURL { try? FileManager.default.removeItem(at: audioURL) }
+            let resolvedKeepPath = preSealedPath ?? keepAudioPath
+            let audioAlreadySealedForNewEntry = preSealedPath != nil
             DispatchQueue.main.async {
                 guard let self, self.progressID == progressID else {
-                    if let path = keepAudioPath, !path.hasSuffix(".sealed") {
+                    if let path = resolvedKeepPath, (audioAlreadySealedForNewEntry || !path.hasSuffix(".sealed")) {
                         try? FileManager.default.removeItem(atPath: path)
                     }
                     return
@@ -599,7 +702,7 @@ final class DictationController {
                     return response
                 }
                 self.finishRequest(formatted, appBundleId: appBundleId, language: recognizedLanguage, strength: strength,
-                                   audioPath: keepAudioPath, seconds: seconds, field: field, insert: insert, llm: usedRoute ?? llm, variants: variants,
+                                   audioPath: resolvedKeepPath, preSealedAudio: audioAlreadySealedForNewEntry, seconds: seconds, field: field, insert: insert, llm: usedRoute ?? llm, variants: variants,
                                    betaSession: betaSession, betaInfo: previousBeta?.info, translateTo: translateTo, baseline: baseline,
                                    reviewContext: context, reviewTranslatePrompt: ownPrompt,
                                    usesOnlineASR: usesOnlineASR, take: take, failedRecognition: ordinaryDictation ? asrProvider : nil,
@@ -608,24 +711,39 @@ final class DictationController {
                 }
             }
         }
-        let readAudio = {
-            guard let audioURL else { throw CocoaError(.fileNoSuchFile) }
-            let data = try HistorySeal.readAudio(audioURL)
+        let readAudio: () throws -> Data = {
+            let data: Data
+            if let pcmData {
+                data = Wav.wrap(pcm: pcmData)
+            } else if let audioURL {
+                data = try HistorySeal.readAudio(audioURL)
+            } else {
+                throw CocoaError(.fileNoSuchFile)
+            }
             guard data.count <= Wav.maxBytes else { throw ServiceError.transport(L10n.text("录音超过 24 MiB")) }
             return data
+        }
+        let sealOffMain: (Data?) -> String? = { cachedWav in
+            guard canPersistAudio, keepAudioPath == nil else { return nil }
+            guard let bytes = cachedWav ?? (try? readAudio()) else { return nil }
+            return HistorySeal.sealDataToTemporaryFile(bytes)
         }
         let client = self.client
         let ticket = client.generationTicket()
         if !usesOnlineASR && !ordinaryDictation {
             DispatchQueue.global(qos: .userInitiated).async {
-                complete(Result {
-                    try client.dictateSync(wav: readAudio(), language: effectiveLanguage, appBundleId: appBundleId,
+                var wavBytes: Data?
+                let outcome = Result {
+                    let bytes = try readAudio()
+                    wavBytes = bytes
+                    return try client.dictateSync(wav: bytes, language: effectiveLanguage, appBundleId: appBundleId,
                         strength: strength, fieldContext: context, llm: llm, betaSession: betaSession,
                         translateTo: translateTo, variants: variants, baseline: baseline,
                         translatePrompt: ownPrompt, hasConfiguredBackups: canFailOver,
                         generationTicket: ticket,
                         onProgress: onProgress, onCleanupStart: onCleanupStart)
-                }, effectiveLanguage)
+                }
+                complete(outcome, effectiveLanguage, sealOffMain(wavBytes))
             }
             return
         }
@@ -635,9 +753,11 @@ final class DictationController {
         let recognizeOnline = self.recognizeOnline
         if !ordinaryDictation { recordingBar.showThinking(detail: L10n.text("正在识别…")) }
         dictationTask = Task.detached(priority: .userInitiated) {
+            var cachedWav: Data?
             do {
                 try Task.checkCancellation()
                 let wav = liveDoubao == nil && recognizedText == nil ? try readAudio() : nil
+                cachedWav = wav
                 var cloudConfiguration: OnlineASRConfiguration?
                 var liveRecognition: OnlineASRTranscript?
                 let origin = asrProvider.label
@@ -649,8 +769,9 @@ final class DictationController {
                 }
                 let transcribeRecording = {
                     try Task.checkCancellation()
-                    // Use the same bytes for both attempts. For a live stream read the WAV only if replay is needed.
-                    let audio = try wav ?? readAudio()
+                    // Use the same bytes for both attempts. For a live stream build/read the WAV only if replay is needed.
+                    let audio = try cachedWav ?? readAudio()
+                    cachedWav = audio
                     if usesOnlineASR {
                         let configuration = cloudConfiguration ?? OnlineASRConfiguration(provider: asrProvider,
                             apiKey: KeychainStore.read(account: asrProvider.keychainAccount) ?? "", workspaceID: workspaceID,
@@ -690,11 +811,12 @@ final class DictationController {
                 let recognizedLanguage = recognized.recognitionLanguage ?? effectiveLanguage
                 try Task.checkCancellation()
                 if recognized.noiseSuspected || (ordinaryDictation && recognized.raw.isEmpty) {
-                    complete(.success(recognized), recognizedLanguage)
+                    complete(.success(recognized), recognizedLanguage, sealOffMain(cachedWav))
                     return
                 }
                 if let liveRecognition, let review = DictationSpelling.review(liveRecognition, candidates: spellingTerms),
-                   let audio = try? readAudio(), let clip = DictationSpelling.clip(review, from: audio) {
+                   let audio = try? (cachedWav ?? readAudio()), let clip = DictationSpelling.clip(review, from: audio) {
+                    cachedWav = audio
                     let started = ProcessInfo.processInfo.systemUptime
                     let key = KeychainStore.read(account: asrProvider.keychainAccount) ?? ""
                     let configuration = OnlineASRConfiguration(provider: asrProvider, apiKey: key, workspaceID: workspaceID)
@@ -728,16 +850,16 @@ final class DictationController {
                         response.ms = MSBreakdown(transcribe: transcribe, polish: response.ms?.polish,
                             total: transcribe + (response.ms?.total ?? 0))
                     }
-                    complete(.success(response), recognizedLanguage)
+                    complete(.success(response), recognizedLanguage, sealOffMain(cachedWav))
                 } catch where ordinaryDictation && !spoken.isEmpty {
                     try Task.checkCancellation()
                     var fallback = recognized
                     fallback.fallback = true
                     fallback.fallbackReason = "cleanup-unavailable"
-                    complete(.success(fallback), recognizedLanguage)
+                    complete(.success(fallback), recognizedLanguage, sealOffMain(cachedWav))
                 }
             } catch {
-                complete(.failure(error), effectiveLanguage)
+                complete(.failure(error), effectiveLanguage, sealOffMain(cachedWav))
             }
         }
     }
@@ -992,7 +1114,7 @@ final class DictationController {
     private lazy var advisor = ModelAdvisor(client: client)
 
     func finishRequest(_ outcome: Result<DictateResponse, Error>, appBundleId: String, language: String,
-                       strength: String, audioPath: String?, seconds: Double?, field: FocusedField?, insert: Bool,
+                       strength: String, audioPath: String?, preSealedAudio: Bool = false, seconds: Double?, field: FocusedField?, insert: Bool,
                        llm: LLMRoute? = nil, variants: String? = nil, copyResult: Bool = false,
                        betaSession: String? = nil, betaInfo: BetaInfo? = nil, translateTo: String? = nil, baseline: String? = nil,
                        reviewContext: Data? = nil, reviewTranslatePrompt: String? = nil,
@@ -1007,10 +1129,17 @@ final class DictationController {
             guard let self, preview == nil, take == nil, self.progressID == generation, self.phase == .idle else { return }
             self.recordingBar.showResult(text, warning: warning)
         }
+        var adoptedPreSealedAudio = false
         // Retained audio is sealed before a History row owns it.
         defer {
-            if let path = audioPath, !path.hasSuffix(".sealed") {
-                try? FileManager.default.removeItem(atPath: path)
+            if let path = audioPath {
+                if preSealedAudio {
+                    if !adoptedPreSealedAudio {
+                        try? FileManager.default.removeItem(atPath: path)
+                    }
+                } else if !path.hasSuffix(".sealed") {
+                    try? FileManager.default.removeItem(atPath: path)
+                }
             }
         }
         phase = .idle
@@ -1036,7 +1165,12 @@ final class DictationController {
                     history.update(id: previous.id) { $0 = entry }
                     return entry.id
                 }
-                entry.audioPath = audioPath.flatMap { Self.retainAudioForHistory($0, canPersist: history.persistenceProblem == nil) }
+                if preSealedAudio, let path = audioPath, history.persistenceProblem == nil {
+                    entry.audioPath = path
+                    adoptedPreSealedAudio = true
+                } else {
+                    entry.audioPath = audioPath.flatMap { Self.retainAudioForHistory($0, canPersist: history.persistenceProblem == nil) }
+                }
                 history.add(entry)
                 return entry.id
             }
@@ -1233,8 +1367,9 @@ final class DictationController {
             if let provider = failedRecognition, let classification, classification.kind != .cancelled {
                 DiagnosticsLog.write("dictation.asr.final-failure", ["code": classification.code, "status": provider.rawValue])
                 let retained = saveRecognitionFailure(classification.kind, provider: provider, speechModelID: speechModelID,
-                    audioPath: audioPath, appBundleId: appBundleId, language: language, strength: strength, seconds: seconds,
+                    audioPath: audioPath, preSealedAudio: preSealedAudio, appBundleId: appBundleId, language: language, strength: strength, seconds: seconds,
                     retryEntryID: retryEntryID)
+                if retained && preSealedAudio { adoptedPreSealedAudio = true }
                 let notice = retained ? L10n.text("听写失败，可在历史中重试") : classification.kind.message
                 if let take { take.failed(notice) }
                 else { showRequestResult(notice, true) }
@@ -1252,7 +1387,7 @@ final class DictationController {
     }
 
     private func saveRecognitionFailure(_ kind: RecognitionFailure, provider: OnlineASRProvider,
-                                        speechModelID: String?, audioPath: String?, appBundleId: String,
+                                        speechModelID: String?, audioPath: String?, preSealedAudio: Bool = false, appBundleId: String,
                                         language: String, strength: String, seconds: Double?, retryEntryID: String?) -> Bool {
         guard settings.historyRetention.seconds != 0 else { return false }
         let failure = FailedDictation(kind: kind, provider: provider)
@@ -1264,8 +1399,13 @@ final class DictationController {
             }
             return previous.retryAudioURL() != nil
         }
-        let retained = audioPath.flatMap {
-            Self.retainAudioForHistory($0, canPersist: settings.keepAudio24h && history.persistenceProblem == nil)
+        let retained: String?
+        if preSealedAudio, let path = audioPath, settings.keepAudio24h, history.persistenceProblem == nil {
+            retained = path
+        } else {
+            retained = audioPath.flatMap {
+                Self.retainAudioForHistory($0, canPersist: settings.keepAudio24h && history.persistenceProblem == nil)
+            }
         }
         var entry = LocalHistoryEntry(id: HistoryStore.newID(), ts: Date(), app: appBundleId,
                                       language: language, strength: strength, raw: "", text: "", fallback: false,

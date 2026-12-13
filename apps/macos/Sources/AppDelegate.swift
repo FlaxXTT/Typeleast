@@ -88,6 +88,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, MenuActionTarget, AppA
     private var pendingCredentialAction: (() -> Void)?
     private var pendingShortcut: (slot: String, work: DispatchWorkItem)?
     private var heldShortcutSlot: String?
+    private var fnPressSpeculative = false
     private let healthRefresh = CoalescingRefresh<(HealthResponse, SpeechModelCatalog?, Bool)>()
 
     // MARK: lifecycle
@@ -247,6 +248,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, MenuActionTarget, AppA
         registerHotKeys()
         updates.scheduleChecks()
 
+        FnKeyMonitor.shared.onPress = { [weak self] _ in self?.fnPressed() ?? false }
+        FnKeyMonitor.shared.onPressSpoiled = { [weak self] in self?.fnPressSpoiled() }
+        FnKeyMonitor.shared.onPressEnd = { [weak self] in self?.fnPressEnded() }
         FnKeyMonitor.shared.onTap = { [weak self] source in self?.fnTapped(sourceAtPress: source) }
         recordingBar.onCancel = { [weak self] in self?.cancelDictation() }
         recordingBar.onDismiss = { [weak self] in self?.updateIdleBar() }
@@ -279,6 +283,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, MenuActionTarget, AppA
         if settings.warmUpPill && !settings.needsPractice {
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.recordingBar.warmUp() }
         }
+        DispatchQueue.global(qos: .utility).async { StartChime.warmUp() }
 
         #if TYPELEAST_DEV
         // Development builds only: these hooks let the environment drive the app (paste a
@@ -326,7 +331,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, MenuActionTarget, AppA
         recorder.cancel()
         dictation.dropCancelledRecording()
         onboarding.practice.cancel()
-        OutputMuter.shared.restore()
+        OutputMuter.shared.restoreSync()
         recordingBar.hide()
         idleBar.hide()
         FnKeyMonitor.shared.stop()
@@ -727,13 +732,56 @@ final class AppDelegate: NSObject, NSApplicationDelegate, MenuActionTarget, AppA
         }
     }
 
+    /// Immediate Fn key-down trigger when macOS 🌐 is set to "Do Nothing".
+    /// Starts dictation on press; if the user completes a chord (Fn+Space / Fn+Left Shift / Fn+key),
+    /// `fnPressSpoiled()` cancels the speculative capture silently before the chord runs.
+    func fnPressed() -> Bool {
+        guard !onboarding.isKeyWindow, !settings.needsPractice, !skillInvocation.isOpen else { return false }
+        switch phase {
+        case .idle:
+            guard !(dictationNeedsCredentials && model.credentialsLocked) else { return false }
+            fnPressSpeculative = true
+            dictation.startSpeculativeFnRecording()
+            return true
+        case .starting, .recording:
+            fnPressSpeculative = false
+            dictation.toggleDictation()
+            return true
+        case .thinking:
+            NSSound.beep()
+            return true
+        }
+    }
+
+    func fnPressSpoiled() {
+        guard fnPressSpeculative else { return }
+        fnPressSpeculative = false
+        dictation.cancelSpeculativeFnStart()
+    }
+
+    func fnPressEnded() {
+        guard fnPressSpeculative else { return }
+        fnPressSpeculative = false
+        dictation.commitSpeculativeFnRecording()
+    }
+
     /// A clean Fn tap. Stopping is immediate; starting waits a moment, and if the
     /// keyboard input source changed across the tap, the 🌐 key was switching 中/英
     /// for the system and the microphone stays closed.
     func fnTapped(sourceAtPress: String?) {
         if onboarding.handleShortcut(.dictation) { return }
         guard phase == .idle else { hotkeyPressed(); return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + FnTapGate.currentDelay) { [weak self] in
+        let delay = FnTapGate.currentDelay
+        if delay <= 0 {
+            if FnTapGate.shouldStart(sourceAtPress: sourceAtPress, sourceAfter: InputSourceProbe.currentID()) {
+                hotkeyPressed()
+            } else {
+                setHint(L10n.text("🌐 切换了输入法，未听写。请把「按下 🌐 键时」设为「无操作」"))
+                applyState()
+            }
+            return
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
             guard let self = self, self.phase == .idle else { return }
             if FnTapGate.shouldStart(sourceAtPress: sourceAtPress, sourceAfter: InputSourceProbe.currentID()) {
                 self.hotkeyPressed()

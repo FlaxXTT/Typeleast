@@ -46,6 +46,7 @@ final class MenuController: NSObject, NSMenuDelegate {
     private var launchItem: NSMenuItem!
     private var updateItem: NSMenuItem!
     private var modeItems: [NSMenuItem] = []
+    private var currentIconSymbol: String?
 
     override init() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -132,7 +133,8 @@ final class MenuController: NSObject, NSMenuDelegate {
         }
         axItem.isHidden = s.accessibilityTrusted
         launchItem.isHidden = s.serviceUp
-        statusItem.button?.toolTip = "TypeLeast · " + statusLine.title
+        let nextToolTip = "TypeLeast · " + statusLine.title
+        if statusItem.button?.toolTip != nextToolTip { statusItem.button?.toolTip = nextToolTip }
     }
 
     /// A newer version was found: say so on the menu item (nil: back to "检查更新…").
@@ -141,6 +143,8 @@ final class MenuController: NSObject, NSMenuDelegate {
     }
 
     private func setIcon(_ symbol: String) {
+        guard currentIconSymbol != symbol else { return }
+        currentIconSymbol = symbol
         let image = NSImage(systemSymbolName: symbol, accessibilityDescription: "TypeLeast")
         image?.isTemplate = true
         statusItem.button?.image = image
