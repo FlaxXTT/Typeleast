@@ -111,7 +111,11 @@ export function smartNotationAddendum({ rawText = "", appHint = "", windowTitle 
           ? "公式：当前输入框不渲染 `$...$`。口述数学/物理/化学/统计符号或方程（非普通数字、日期、金额）直接写成清晰可读的 Unicode 数学符号（如 `Δt`、`E = mc²`、`CO₂`），不输出 `$` 和反斜杠；只转写不求解。"
           : "公式渲染：当前输入框为纯文本环境（不会渲染 `$...$` 语法）。当说话人口述数学、物理、化学、统计或算法复杂度等符号、变量或公式表达式（排除普通日常数字、日期、金额、版本号与一般百分比）时，直接渲染为清晰可读的 Unicode 数学/化学符号（如 `Δt`、`Δt = t₂ − t₁`、`E = mc²`、`α`、`β`、`√(a² + b²)`、`≤`、`≥`、`≠`、`≈`、`∞`、`CO₂`、`H₂O`），不要输出原始 `$` 或 LaTeX 反斜杠命令（除非原话明确要求 LaTeX）。只忠实转写公式本身，绝不代为推导、化简或求解。");
 
-    return `\n\n${nounRule}\n${formulaRule}`;
+    const numeralRule = compactOnDevice
+      ? "数字规范：数值、数量、序号、列举编号、时间与比例一律用阿拉伯数字（如 `1、2、3`、`1. 2. 3.`、`3 个`），不要写成中文“一、二、三”；仅固定成语与惯用词（如“一直”“一定”“统一”“唯一”）保留汉字。"
+      : "数字规范：口述的数值、数量、序号、并列列举编号、日期、时间、比例、倍数、参数及明确提到的数字一律优先使用阿拉伯数字（如 `1、2、3`、`1. 2. 3.`、`第 1 点`、`3 个`、`20%`），不要保留或改写成中文数字“一、二、三”；仅固定成语、熟语和构词成分（如“一定”“一直”“一般”“统一”“唯一”“一方面”“一举两得”）保留汉字。";
+
+    return `\n\n${nounRule}\n${formulaRule}\n${numeralRule}`;
   }
 
   const nounRuleEn = "Proper nouns: When a localized/non-English name is used for a well-established foreign brand, company, product, institution, theorem, or person whose official English name is unambiguous and not yet stated, append the official English name in parentheses on first mention only. Never annotate native terms, already-English names, or uncertain mappings, and disambiguate polysemous words from context.";

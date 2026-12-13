@@ -2,6 +2,11 @@
 
 每个版本的安装包都在 [Releases](https://github.com/FlaxXTT/Typeleast/releases) 页面。
 
+## 2.1.55（2026-12-13）
+
+- macOS：紧急修复 2.1.54 中 `Recorder.finishDetached()` 提前清空 `pcm` 缓冲区，导致豆包实时语音识别（`DoubaoLiveAudio`）等待尾包直至 60 秒超时卡死的问题，并补充 `finishDetached` 回归测试。
+- macOS 与 Windows：中文听写中的数值、数量、序号与列举编号统一优先使用阿拉伯数字（`1、2、3`），仅固定成语与惯用词保留汉字。
+
 ## 2.1.54（2026-12-13）
 
 - macOS：修复 `FnTapGate` 读取 `AppleFnUsageType` 未查 `com.apple.HIToolbox` 导致的 250 ms 无效延迟，并支持 `Fn` 按下即唤起录音与胶囊（补按 `Fn + Space` / `Fn + Left Shift` 等组合键时静默取消让位）。

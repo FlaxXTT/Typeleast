@@ -354,7 +354,9 @@ final class Recorder {
         }
         isRecording = false
         startedAt = nil
-        lock.lock(); captureGeneration &+= 1; voice = 0; let data = pcm; pcm = Data(); lock.unlock()
+        // Keep `pcm` intact (just like `finish()`) so DoubaoLiveAudio can drain the tail
+        // via `pcmSnapshot` before the next `resetCapture()` clears it.
+        lock.lock(); captureGeneration &+= 1; voice = 0; let data = pcm; lock.unlock()
         if let closingEngine {
             startup.close { Self.closeInput(closingEngine) }
         }

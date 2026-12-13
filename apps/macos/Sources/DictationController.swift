@@ -464,7 +464,7 @@ final class DictationController {
         if betaSession != nil { beta.setBusy(L10n.text("正在更新…")) }
         do {
             let r = try recorder.finishDetached()
-            doubao?.audio.finish(byteCount: r.bytes)
+            doubao?.audio.finish(byteCount: r.bytes, pcm: r.pcm)
             playSound(start: false)
             phase = .thinking
             setHint(auto ? L10n.text("已到 {0} 秒上限 · thinking", recorder.maxSeconds) : nil)

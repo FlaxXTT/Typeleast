@@ -3,15 +3,15 @@ TypeLeast：按一下，说话。再按一下，文字写到光标处。
 ## 本次更新 / What is new
 
 <!-- typeleast-update:zh -->
-- 录音按下即唤起：修复 `AppleFnUsageType` 读取 `com.apple.HIToolbox` 偏好域的问题（省去 250 ms 无效等待），并在按下 `Fn` 时立即唤起胶囊与音频采集；若继续按下 `Fn + Space`、`Fn + Left Shift` 或其他 `Fn` 组合键，将自动静默取消并无缝切回组合键。
-- 录音胶囊全流程丝滑动画：升级为 120 Hz ProMotion VSync 同步（`CADisplayLink`）与固定 `RGBA8Uint` 渲染画布，消除缩放重分配、离屏图层和无效阴影重算；将 `AVAudioEngine` 停止、蓝牙静音恢复与录音加密写盘全部移出主线程。
-- 新增专有名词官方英文标注与公式智能渲染：中文口述提及外文专有名词（如品牌、模型、机构、定理等）时在首次出现处括号标注官方英文名；口述数学、物理、化学、统计及复杂度公式时按当前对话框自动输出标准 LaTeX（`$...$` / `$$...$$`）或纯文本 Unicode 数学符号，全链路保护不被后处理和审校破坏。
+- 紧急修复 2.1.54 中 `Recorder.finishDetached()` 提前清空 PCM 缓冲区，导致豆包实时流式识别（Doubao Live ASR）收尾一直等待直至 60 秒超时卡死的问题。
+- 优化中文数字规范：口述的数值、数量、序号与列举编号优先统一输出阿拉伯数字（`1、2、3` / `1. 2. 3.`），不再输出中文“一、二、三”（仅成语与惯用词保留汉字），并同步放行 DeepSeek 二次审校。
+- 包含 2.1.54 全部优化：Fn 按下即唤起录音、120 Hz 丝滑胶囊全流程动画、专有名词官方英文标注与目标对话框自适应 LaTeX/Unicode 公式渲染。
 <!-- /typeleast-update -->
 
 <!-- typeleast-update:en -->
-- Instant Fn press-to-record wake-up: fixed `AppleFnUsageType` lookup against `com.apple.HIToolbox` (eliminating the 250 ms wait) and started capsule presentation and microphone open immediately on `Fn` key-down, while silently cancelling when an `Fn` chord (`Fn + Space`, `Fn + Left Shift`, etc.) is completed.
-- Smooth full-lifecycle capsule motion: switched to VSync-aligned 120 Hz `CADisplayLink`, a fixed `RGBA8Uint` drawing canvas, direct alpha handoff, and off-main-thread `AVAudioEngine` teardown, output muting, and encrypted WAV persistence.
-- Smart proper-noun & formula notation: appends official English names in parentheses on first mention of localized proper nouns, and renders spoken math, physics, chemistry, statistics, and complexity formulas as standard LaTeX (`$...$` / `$$...$$`) or clean Unicode math matched to the active app, preserved through post-processing and review.
+- Hotfix for 2.1.54 where `Recorder.finishDetached()` cleared the PCM buffer before `DoubaoLiveAudio` drained the final packet, causing live streaming ASR to stall until its 60-second timeout.
+- Normalized Chinese spoken numbers, quantities, and enumerations to Arabic numerals (`1, 2, 3` / `1. 2. 3.`) while keeping Chinese characters only in fixed idioms and set phrases.
+- Includes all 2.1.54 improvements: instant Fn press-to-record wake-up, 120 Hz smooth capsule motion, and smart proper-noun & formula notation.
 <!-- /typeleast-update -->
 
 ## 安装 / Installation

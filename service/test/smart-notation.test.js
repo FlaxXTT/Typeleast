@@ -50,6 +50,7 @@ test("smartNotationAddendum instructs both first-mention proper-noun annotation 
   assert.match(zhLatex, /首次出现/);
   assert.match(zhLatex, /标准 LaTeX/);
   assert.match(zhLatex, /不代为推导/);
+  assert.match(zhLatex, /阿拉伯数字/);
 
   const zhUnicode = smartNotationAddendum({ rawText: "奈飞的财报显示德尔塔 t 变小了。", appHint: "com.tencent.xinWeChat" });
   assert.match(zhUnicode, /专有名词标注/);

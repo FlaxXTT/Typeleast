@@ -1161,6 +1161,29 @@ do {
     checkEq("Doubao sends one nonempty terminal packet", lock.withLock { terminalPackets }, 1)
     task.cancel()
 
+    // Detached finish must preserve PCM for DoubaoLiveAudio so live streaming never stalls.
+    var detachedReceived = Data()
+    var detachedTerminals = 0
+    var detachedDone = false
+    try recorder.start()
+    let detachedAudio = DoubaoLiveAudio(recorder: recorder)
+    let detachedTask = Task.detached {
+        try await detachedAudio.send { packet, final in
+            lock.withLock {
+                detachedReceived.append(packet)
+                if final && !packet.isEmpty { detachedTerminals += 1 }
+            }
+        }
+        lock.withLock { detachedDone = true }
+    }
+    check("Doubao detached fixture reaches packet boundary", pumpLive { recorder.byteCount == fixture.count })
+    let detachedFinish = try recorder.finishDetached()
+    detachedAudio.finish(byteCount: detachedFinish.bytes, pcm: detachedFinish.pcm)
+    check("Doubao flushes the final packet after finishDetached", pumpLive { lock.withLock { detachedDone } })
+    checkEq("Doubao finishDetached sends every captured byte once", lock.withLock { detachedReceived }, fixture)
+    checkEq("Doubao finishDetached sends one nonempty terminal packet", lock.withLock { detachedTerminals }, 1)
+    detachedTask.cancel()
+
     try recorder.start()
     let cancelledAudio = DoubaoLiveAudio(recorder: recorder)
     var sentWhileRecording = false

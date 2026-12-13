@@ -64,14 +64,18 @@ final class DoubaoLiveAudio: @unchecked Sendable {
     private let recorder: Recorder
     private let lock = NSLock()
     private var finalByteCount: Int?
+    private var finalPCM: Data?
     private let completion = AsyncStream<Void>.makeStream()
 
     init(recorder: Recorder) { self.recorder = recorder }
 
     var endOfRecording: AsyncStream<Void> { completion.stream }
 
-    func finish(byteCount: Int) {
-        lock.withLock { finalByteCount = byteCount }
+    func finish(byteCount: Int, pcm: Data? = nil) {
+        lock.withLock {
+            finalByteCount = byteCount
+            if let pcm { finalPCM = pcm }
+        }
         completion.continuation.finish()
     }
 
@@ -80,13 +84,23 @@ final class DoubaoLiveAudio: @unchecked Sendable {
         var offset = 0
         while true {
             try Task.checkCancellation()
-            let end = lock.withLock { finalByteCount }
+            let (end, finalData) = lock.withLock { (finalByteCount, finalPCM) }
             let limit = min(offset + packetBytes, end ?? Int.max)
-            let snapshot = recorder.pcmSnapshot(fromByteOffset: offset, endByteOffset: limit)
+            let snapshot: (pcm: Data, nextByteOffset: Int)
+            if let finalData {
+                let availableEnd = finalData.count - finalData.count % 2
+                let boundedOffset = min(max(0, offset), availableEnd)
+                let start = boundedOffset - boundedOffset % 2
+                let boundedEnd = min(max(0, limit), availableEnd)
+                let clampedEnd = max(start, boundedEnd - boundedEnd % 2)
+                snapshot = (finalData.subdata(in: start..<clampedEnd), clampedEnd)
+            } else {
+                snapshot = recorder.pcmSnapshot(fromByteOffset: offset, endByteOffset: limit)
+            }
             let last = snapshot.nextByteOffset == end
             // Keep one sample in reserve while live so the final packet carries audio,
             // even when the take ends exactly on a packet boundary.
-            if last || (snapshot.pcm.count == packetBytes && recorder.byteCount > limit) {
+            if last || (snapshot.pcm.count == packetBytes && (finalData?.count ?? recorder.byteCount) > limit) {
                 try Task.checkCancellation()
                 try await chunk(snapshot.pcm, last)
                 offset = snapshot.nextByteOffset
