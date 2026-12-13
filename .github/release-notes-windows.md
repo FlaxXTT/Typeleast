@@ -1,11 +1,11 @@
-# TypeLeast 2.1.55 for Windows 11 x64
+# TypeLeast 2.1.56 for Windows 11 x64
 
 <!-- typeleast-update:zh -->
-- 优化数字规范化：中文口述中的数值、序号、列举等默认输出阿拉伯数字（如 `1、2、3`），仅固定成语与惯用语保留汉字数字。
+- 公式默认改为直接可读的 Unicode 数学/科学特殊字符（如 `Δt`、`E = mc²`、`x₁² + x₂²`、`α ≤ β`、`∂f/∂t`、`CO₂`），不再默认输出未编译的 `$...$` LaTeX 源码，并内置确定性兜底转换；仅在明确说出“用 LaTeX”时输出 LaTeX。
 <!-- /typeleast-update -->
 
 <!-- typeleast-update:en -->
-- Improved numeral normalization: spoken numbers, ordinals, and enumerations in Chinese default to Arabic numerals (`1, 2, 3`), keeping Chinese numeral characters only in fixed idioms and set phrases.
+- Formulas now default everywhere to paste-ready Unicode math and science symbols (`Δt`, `E = mc²`, `x₁² + x₂²`, `α ≤ β`, `∂f/∂t`, `CO₂`) with a deterministic LaTeX-to-Unicode safety net; raw LaTeX is emitted only when explicitly requested.
 <!-- /typeleast-update -->
 
 需要 Windows 11 x64（内部版本 22000 或更高）。运行 Setup 进行当前用户安装，或解压 Portable 后打开 `TypeLeast.exe`。NVIDIA、AMD 和 Intel 加速包可在应用的模型设置中按需下载。`SHA256SUMS.txt` 提供五个下载包的校验值。

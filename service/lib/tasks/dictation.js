@@ -27,7 +27,7 @@ import { parseVariants, variantInstruction } from "../variants.js";
 import { timing } from "./timing.js";
 import { isAppleIntelligence } from "../openai-compat.js";
 import { agentEffortAddendum, detectAgentTarget } from "../effort-hint.js";
-import { smartNotationAddendum } from "../smart-notation.js";
+import { detectFormulaSurface, normalizeUnicodeMathOutput, smartNotationAddendum } from "../smart-notation.js";
 import { dictationFormatInstruction, dictationUsesMarkdown, explicitlyEnumeratesPoints, losesLiteralRepeat, normalizeDictationSubpoints, plainDictationText, removeMechanicalRepeats, separateProseTopics, splitLayoutDirection, spaceDictationParagraphs } from "../dictation-format.js";
 
 function spellingInstruction(request, rawText, redact) {
@@ -83,6 +83,13 @@ export async function runDictation(ctx, { cleanupOverride = "", pendingCorrectio
     const agentTarget = !compactZhOnDevice
       ? detectAgentTarget(request.appHint, targetWindowTitle)
       : null;
+    const formulaSurface = detectFormulaSurface({
+      rawText: redacted,
+      appHint: request.appHint,
+      windowTitle: targetWindowTitle,
+      fieldContext: request.fieldContext,
+      markdown,
+    });
     const notationAddendum = smartNotationAddendum({
       rawText: redacted,
       appHint: request.appHint,
@@ -142,7 +149,10 @@ export async function runDictation(ctx, { cleanupOverride = "", pendingCorrectio
       if (revision) parsed = { ok: true, mode: "json", text: revision };
     }
     if (parsed.mode !== "json") stats.jsonRecovered++;
-    const draft = parsed.mode === "plain" ? unwrap(parsed.text).text || parsed.text : parsed.text;
+    const unwrappedDraft = parsed.mode === "plain" ? unwrap(parsed.text).text || parsed.text : parsed.text;
+    const draft = formulaSurface === "unicode-math"
+      ? normalizeUnicodeMathOutput(unwrappedDraft, rawText)
+      : unwrappedDraft;
     const cleaned = removeSpellingEchoes(normalizePunctuation(draft)).trim() || draft;
     const plain = markdown ? cleaned : normalizeDictationSubpoints(plainDictationText(cleaned, rawText), rawText);
     const finalText = markdown ? cleaned : separateProseTopics(removeMechanicalRepeats(plain, rawText)) || draft;

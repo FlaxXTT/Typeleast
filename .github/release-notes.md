@@ -3,15 +3,15 @@ TypeLeast：按一下，说话。再按一下，文字写到光标处。
 ## 本次更新 / What is new
 
 <!-- typeleast-update:zh -->
-- 紧急修复 2.1.54 中 `Recorder.finishDetached()` 提前清空 PCM 缓冲区，导致豆包实时流式识别（Doubao Live ASR）收尾一直等待直至 60 秒超时卡死的问题。
-- 优化中文数字规范：口述的数值、数量、序号与列举编号优先统一输出阿拉伯数字（`1、2、3` / `1. 2. 3.`），不再输出中文“一、二、三”（仅成语与惯用词保留汉字），并同步放行 DeepSeek 二次审校。
-- 包含 2.1.54 全部优化：Fn 按下即唤起录音、120 Hz 丝滑胶囊全流程动画、专有名词官方英文标注与目标对话框自适应 LaTeX/Unicode 公式渲染。
+- 公式默认改为直接可读的 Unicode 数学/科学特殊字符：无论在 AI 对话框、浏览器、笔记还是聊天软件里，口述数学/物理/化学公式都直接输出 `Δt`、`E = mc²`、`x₁² + x₂²`、`α ≤ β`、`∂f/∂t`、`CO₂` 等所见即所得符号，不再默认输出未编译的 `$...$` LaTeX 源码（并内置确定性兜底转换，防止模型偶发吐出 `$...$`）。
+- 仅当你明确说出“用 LaTeX”时才输出 LaTeX 源码。
+- 保留 2.1.55 全部修复与优化：Fn 按下即唤起录音、120 Hz 丝滑胶囊动画、豆包实时流式识别稳定秒出字、专有名词官方英文标注与阿拉伯数字规范。
 <!-- /typeleast-update -->
 
 <!-- typeleast-update:en -->
-- Hotfix for 2.1.54 where `Recorder.finishDetached()` cleared the PCM buffer before `DoubaoLiveAudio` drained the final packet, causing live streaming ASR to stall until its 60-second timeout.
-- Normalized Chinese spoken numbers, quantities, and enumerations to Arabic numerals (`1, 2, 3` / `1. 2. 3.`) while keeping Chinese characters only in fixed idioms and set phrases.
-- Includes all 2.1.54 improvements: instant Fn press-to-record wake-up, 120 Hz smooth capsule motion, and smart proper-noun & formula notation.
+- Formulas now default everywhere to paste-ready, human-readable Unicode mathematical and scientific symbols (`Δt`, `E = mc²`, `x₁² + x₂²`, `α ≤ β`, `∂f/∂t`, `CO₂`) instead of uncompiled `$...$` LaTeX source, backed by a deterministic safety-net converter when an LLM slips into LaTeX delimiters.
+- Raw LaTeX (`$...$` / `$$...$$`) is emitted only when explicitly requested by the speaker.
+- Includes all 2.1.55 improvements: instant Fn wake-up, 120 Hz smooth capsule animation, live streaming ASR stability, proper-noun English annotations, and Arabic numeral normalization.
 <!-- /typeleast-update -->
 
 ## 安装 / Installation

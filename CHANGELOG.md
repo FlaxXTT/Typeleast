@@ -2,6 +2,10 @@
 
 每个版本的安装包都在 [Releases](https://github.com/FlaxXTT/Typeleast/releases) 页面。
 
+## 2.1.56（2026-12-13）
+
+- macOS 与 Windows：公式输出全面默认改为可直接粘贴、肉眼即读的 Unicode 数学/科学特殊字符（如 `Δt`、`E = mc²`、`x₁² + x₂²`、`α ≤ β`、`∂f/∂t`、`CO₂`），不再默认输出未编译的 `$...$` LaTeX 源码，并新增确定性后处理兜底转换（即便模型偶发输出 `$...$` 也会自动转为 Unicode 符号，同时保护代码块与 `$10` 金额）。仅在口述明确要求“用 LaTeX”时输出 LaTeX 源码。
+
 ## 2.1.55（2026-12-13）
 
 - macOS：紧急修复 2.1.54 中 `Recorder.finishDetached()` 提前清空 `pcm` 缓冲区，导致豆包实时语音识别（`DoubaoLiveAudio`）等待尾包直至 60 秒超时卡死的问题，并补充 `finishDetached` 回归测试。
