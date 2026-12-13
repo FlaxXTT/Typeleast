@@ -3576,7 +3576,32 @@ do {
     checkEq("crossing the gap immediately disarms invocation", wheel.hit, .outside)
     wheel.settle(.collapse)
     check("leaving the wheel collapses the outer ring", wheel.active == nil)
+}
 
+// MARK: FormulaFormat setting and HTTP wire forwarding
+do {
+    let suiteName = "typeleast.test.formulaFormat.\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: suiteName)!
+    defaults.removePersistentDomain(forName: suiteName)
+    let settings = Settings(defaults: defaults)
+    checkEq("formulaFormat defaults to unicode", settings.formulaFormat, FormulaFormat.unicode.rawValue)
+    settings.formulaFormat = FormulaFormat.latex.rawValue
+    checkEq("formulaFormat persists latex", settings.formulaFormat, FormulaFormat.latex.rawValue)
+    defaults.set("invalid", forKey: "voice.formulaFormat")
+    checkEq("invalid formulaFormat falls back to unicode", settings.formulaFormat, FormulaFormat.unicode.rawValue)
+    defaults.removePersistentDomain(forName: suiteName)
+
+    state.mode = "health"
+    _ = try? client.dictateSync(wav: wav, language: "zh", appBundleId: "com.apple.TextEdit", strength: "prompt",
+                                formulaFormat: FormulaFormat.latex.rawValue)
+    checkEq("dictate sends x-voice-formula-format header", state.lastRequest?.header("x-voice-formula-format"), "latex")
+    _ = try? client.polishSync(text: "德尔塔 t", language: "zh", strength: "prompt", llm: nil,
+                               translateTo: nil, variants: nil, formulaFormat: FormulaFormat.unicode.rawValue)
+    let polishBody = (try? JSONSerialization.jsonObject(with: state.lastRequest?.body ?? Data())) as? [String: Any] ?? [:]
+    checkEq("polish sends formulaFormat in JSON body", polishBody["formulaFormat"] as? String, "unicode")
+    _ = try? client.betaSync(sessionId: "s", skip: true, appBundleId: "com.apple.TextEdit", llm: nil,
+                             formulaFormat: FormulaFormat.latex.rawValue)
+    checkEq("beta sends x-voice-formula-format header", state.lastRequest?.header("x-voice-formula-format"), "latex")
 }
 
 server.stop()

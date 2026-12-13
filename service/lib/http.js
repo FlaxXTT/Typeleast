@@ -338,6 +338,7 @@ export function createHandler(options) {
           hasConfiguredBackups: body.hasConfiguredBackups === true,
           translateTo: typeof body.translateTo === "string" ? body.translateTo : null,
           variants: body.variants ?? null,
+          formulaFormat: typeof body.formulaFormat === "string" ? body.formulaFormat : null,
           signal: controller.signal,
         });
         // service.polish() records the attempt itself.
@@ -443,6 +444,7 @@ export function createHandler(options) {
           retryInitial: meta.retryInitial === true,
           translateTo: req.headers["x-voice-translate"] || null,
           variants: req.headers["x-voice-variants"] || null,
+          formulaFormat: req.headers["x-voice-formula-format"] || null,
         });
         reply(res, 200, result);
         return;
@@ -491,6 +493,7 @@ export function createHandler(options) {
           betaSession: sessionId,
           betaSkip: true,
           variants: req.headers["x-voice-variants"] || null,
+          formulaFormat: req.headers["x-voice-formula-format"] || null,
           signal: controller.signal,
         });
         reply(res, 200, {

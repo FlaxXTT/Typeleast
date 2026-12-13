@@ -230,6 +230,18 @@ struct SettingsPage: View {
         SettingsSection(title: L10n.text("整理选项")) {
             ToggleRow(title: L10n.text("参考光标附近的文字"), detail: nil,
                       isOn: model.setting(\.readFieldContext))
+            SettingRow(title: L10n.text("公式格式"), detail: nil) {
+                HStack(spacing: 2) {
+                    ForEach(FormulaFormat.allCases, id: \.self) { format in
+                        FlexibleSegment(label: format.label, selected: model.settings.formulaFormat == format.rawValue) {
+                            model.setting(\.formulaFormat).wrappedValue = format.rawValue
+                        }
+                    }
+                }
+                .padding(3)
+                .background(RoundedRectangle(cornerRadius: Theme.radius, style: .circular).fill(Theme.window))
+                .frame(width: 240)
+            }
         }
     }
 

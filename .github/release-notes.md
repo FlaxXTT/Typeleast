@@ -3,14 +3,12 @@ TypeLeast：按一下，说话。再按一下，文字写到光标处。
 ## 本次更新 / What is new
 
 <!-- typeleast-update:zh -->
-- 公式默认改为直接可读的 Unicode 数学/科学特殊字符：无论在 AI 对话框、浏览器、笔记还是聊天软件里，口述数学/物理/化学公式都直接输出 `Δt`、`E = mc²`、`x₁² + x₂²`、`α ≤ β`、`∂f/∂t`、`CO₂` 等所见即所得符号，不再默认输出未编译的 `$...$` LaTeX 源码（并内置确定性兜底转换，防止模型偶发吐出 `$...$`）。
-- 仅当你明确说出“用 LaTeX”时才输出 LaTeX 源码。
+- 新增「公式格式」设置项（位于「设置 › 听写 › 整理选项」）：默认选中 **Unicode 符号**（直接输出 `Δt`、`E = mc²`、`x₁² + x₂²`、`α ≤ β`、`∂f/∂t`、`CO₂` 等所见即所得特殊字符，并内置确定性兜底转换），也可一键切换为 **LaTeX 源码**（统一输出 `$...$` / `$$...$$`）。修改即时生效，选定哪个格式就严格只用那个格式，不做自动猜测切换。
 - 保留 2.1.55 全部修复与优化：Fn 按下即唤起录音、120 Hz 丝滑胶囊动画、豆包实时流式识别稳定秒出字、专有名词官方英文标注与阿拉伯数字规范。
 <!-- /typeleast-update -->
 
 <!-- typeleast-update:en -->
-- Formulas now default everywhere to paste-ready, human-readable Unicode mathematical and scientific symbols (`Δt`, `E = mc²`, `x₁² + x₂²`, `α ≤ β`, `∂f/∂t`, `CO₂`) instead of uncompiled `$...$` LaTeX source, backed by a deterministic safety-net converter when an LLM slips into LaTeX delimiters.
-- Raw LaTeX (`$...$` / `$$...$$`) is emitted only when explicitly requested by the speaker.
+- Added a **Formula format** setting under Settings › Dictation › Cleanup options: defaults to **Unicode** (paste-ready `Δt`, `E = mc²`, `x₁² + x₂²`, `α ≤ β`, `∂f/∂t`, `CO₂` with deterministic safety-net conversion) and can be switched anytime to **LaTeX** (`$...$` / `$$...$$`). Takes effect immediately and strictly follows the selected format without heuristic switching.
 - Includes all 2.1.55 improvements: instant Fn wake-up, 120 Hz smooth capsule animation, live streaming ASR stability, proper-noun English annotations, and Arabic numeral normalization.
 <!-- /typeleast-update -->
 

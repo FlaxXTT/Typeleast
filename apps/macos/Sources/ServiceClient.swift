@@ -924,7 +924,7 @@ final class ServiceClient {
 
     func dictateSync(wav: Data, language: String, appBundleId: String, strength: String,
                      fieldContext: Data? = nil, llm: LLMRoute? = nil, betaSession: String? = nil,
-                     translateTo: String? = nil, variants: String? = nil, baseline: String? = nil, translatePrompt: String? = nil, hasConfiguredBackups: Bool = false,
+                     translateTo: String? = nil, variants: String? = nil, formulaFormat: String? = nil, baseline: String? = nil, translatePrompt: String? = nil, hasConfiguredBackups: Bool = false,
                      skipCleanup: Bool = false,
                      recognitionOnly: Bool = false, speechModelID: String? = nil, generationTicket: Int? = nil,
                      onProgress: ((TaskProgress) -> Void)? = nil, onCleanupStart: (() -> Void)? = nil) throws -> DictateResponse {
@@ -932,7 +932,7 @@ final class ServiceClient {
         return try withPortRetry { try dictateOnce(wav: wav, language: language, appBundleId: appBundleId,
                                             strength: strength, fieldContext: fieldContext,
                                             llm: llm, betaSession: betaSession,
-                                            translateTo: translateTo, variants: variants, baseline: baseline, translatePrompt: translatePrompt, hasConfiguredBackups: hasConfiguredBackups,
+                                            translateTo: translateTo, variants: variants, formulaFormat: formulaFormat, baseline: baseline, translatePrompt: translatePrompt, hasConfiguredBackups: hasConfiguredBackups,
                                             skipCleanup: skipCleanup, recognitionOnly: recognitionOnly, speechModelID: speechModelID, onProgress: onProgress,
                                             onCleanupStart: onCleanupStart, generation: generation) }
     }
@@ -950,7 +950,7 @@ final class ServiceClient {
         return (json + wav, json.count)
     }
 
-    func polishSync(text: String, language: String, strength: String, llm: LLMRoute?, translateTo: String?, variants: String?, fieldContext: Data? = nil, betaSession: String? = nil, source: String? = nil, translatePrompt: String? = nil, baseline: String? = nil, appHint: String? = nil, generationTicket: Int? = nil, llmBackups: [LLMRoute] = [], hasConfiguredBackups: Bool = false, retryInitial: Bool = false, betaSkip: Bool = false, skipCleanup: Bool = false, protectedTerms: [String] = [], cancellation: ServiceRequestCancellation? = nil, onCleanupStart: (() -> Void)? = nil) throws -> DictateResponse {
+    func polishSync(text: String, language: String, strength: String, llm: LLMRoute?, translateTo: String?, variants: String?, formulaFormat: String? = nil, fieldContext: Data? = nil, betaSession: String? = nil, source: String? = nil, translatePrompt: String? = nil, baseline: String? = nil, appHint: String? = nil, generationTicket: Int? = nil, llmBackups: [LLMRoute] = [], hasConfiguredBackups: Bool = false, retryInitial: Bool = false, betaSkip: Bool = false, skipCleanup: Bool = false, protectedTerms: [String] = [], cancellation: ServiceRequestCancellation? = nil, onCleanupStart: (() -> Void)? = nil) throws -> DictateResponse {
         let generation = generationTicket ?? epoch()
         return try withPortRetry { try withTokenRetry { token in
             var body: [String: Any] = ["text": text, "language": language, "strength": strength, "task": translateTo == nil ? (strength == "promptbeta" ? "assistant" : "dictation") : "translation"]
@@ -966,6 +966,7 @@ final class ServiceClient {
             if let fieldContext, let context = try? JSONSerialization.jsonObject(with: fieldContext) { body["fieldContext"] = context }
             if let translateTo { body["translateTo"] = translateTo }
             if let variants { body["variants"] = variants }
+            if let formulaFormat { body["formulaFormat"] = formulaFormat }
             if let betaSession { body["betaSession"] = betaSession }
             if let baseline, !baseline.isEmpty { body["baseline"] = baseline }
             if let appHint, !appHint.isEmpty { body["appHint"] = appHint }
@@ -984,11 +985,12 @@ final class ServiceClient {
     /// Prompt Beta: write the prompt now (skip), with `answer` (chosen but not yet sent), or forget
     /// the questions (cancel).
     func betaSync(sessionId: String, skip: Bool, appBundleId: String, llm: LLMRoute?,
-                  variants: String? = nil, answer: String? = nil, llmBackups: [LLMRoute] = [], hasConfiguredBackups: Bool = false, generationTicket: Int? = nil) throws -> DictateResponse {
+                  variants: String? = nil, formulaFormat: String? = nil, answer: String? = nil, llmBackups: [LLMRoute] = [], hasConfiguredBackups: Bool = false, generationTicket: Int? = nil) throws -> DictateResponse {
         let generation = generationTicket ?? epoch()
         return try withPortRetry { try withTokenRetry { token in
             var headers = ["content-type": "application/json", "x-voice-app": appBundleId]
             if let variants { headers["x-voice-variants"] = variants }
+            if let formulaFormat { headers["x-voice-formula-format"] = formulaFormat }
             if let route = ServiceClient.encodeRouteHeader(llm) { headers["x-voice-llm"] = route }
             var fields: [String: Any] = ["sessionId": sessionId]
             if skip, let answer, !answer.isEmpty { fields["answer"] = answer }
@@ -1008,7 +1010,7 @@ final class ServiceClient {
 
     private func dictateOnce(wav: Data, language: String, appBundleId: String, strength: String,
                              fieldContext: Data?, llm: LLMRoute?, betaSession: String?,
-                             translateTo: String?, variants: String?, baseline: String?, translatePrompt: String?, hasConfiguredBackups: Bool, skipCleanup: Bool,
+                             translateTo: String?, variants: String?, formulaFormat: String?, baseline: String?, translatePrompt: String?, hasConfiguredBackups: Bool, skipCleanup: Bool,
                              recognitionOnly: Bool, speechModelID: String?, onProgress: ((TaskProgress) -> Void)?, onCleanupStart: (() -> Void)?, generation: Int) throws -> DictateResponse {
         try withTokenRetry { token in
             let requestID = UUID().uuidString
@@ -1029,6 +1031,7 @@ final class ServiceClient {
             if let betaSession { headers["x-voice-beta-session"] = betaSession }
             if let translateTo { headers["x-voice-translate"] = translateTo }
             if let variants { headers["x-voice-variants"] = variants }
+            if let formulaFormat { headers["x-voice-formula-format"] = formulaFormat }
             if recognitionOnly { headers["x-voice-recognition-only"] = "1" }
             if let speechModelID, !speechModelID.isEmpty { headers["x-voice-speech-model"] = speechModelID }
             // Prompt Beta makes up to four model calls in one request.

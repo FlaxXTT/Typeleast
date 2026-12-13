@@ -27,7 +27,7 @@ import { parseVariants, variantInstruction } from "../variants.js";
 import { timing } from "./timing.js";
 import { isAppleIntelligence } from "../openai-compat.js";
 import { agentEffortAddendum, detectAgentTarget } from "../effort-hint.js";
-import { detectFormulaSurface, normalizeUnicodeMathOutput, smartNotationAddendum } from "../smart-notation.js";
+import { detectFormulaSurface, normalizeFormulaFormat, normalizeUnicodeMathOutput, smartNotationAddendum } from "../smart-notation.js";
 import { dictationFormatInstruction, dictationUsesMarkdown, explicitlyEnumeratesPoints, losesLiteralRepeat, normalizeDictationSubpoints, plainDictationText, removeMechanicalRepeats, separateProseTopics, splitLayoutDirection, spaceDictationParagraphs } from "../dictation-format.js";
 
 function spellingInstruction(request, rawText, redact) {
@@ -83,19 +83,11 @@ export async function runDictation(ctx, { cleanupOverride = "", pendingCorrectio
     const agentTarget = !compactZhOnDevice
       ? detectAgentTarget(request.appHint, targetWindowTitle)
       : null;
-    const formulaSurface = detectFormulaSurface({
-      rawText: redacted,
-      appHint: request.appHint,
-      windowTitle: targetWindowTitle,
-      fieldContext: request.fieldContext,
-      markdown,
-    });
+    const formulaFormat = normalizeFormulaFormat(request.formulaFormat);
+    const formulaSurface = detectFormulaSurface({ formulaFormat });
     const notationAddendum = smartNotationAddendum({
       rawText: redacted,
-      appHint: request.appHint,
-      windowTitle: targetWindowTitle,
-      fieldContext: request.fieldContext,
-      markdown,
+      formulaFormat,
       compactOnDevice: compactZhOnDevice,
     });
     const system = prompt
@@ -145,7 +137,7 @@ export async function runDictation(ctx, { cleanupOverride = "", pendingCorrectio
         detail: "output-format:" + parsed.failure, ms: timing(started, 0), attempts: result.attempts });
     }
     if (reviewIntent && base.provider === "custom:api.deepseek.com") {
-      const revision = await auditIntentDraft(ctx, task, rawText, parsed.text, modelOptions);
+      const revision = await auditIntentDraft(ctx, task, rawText, parsed.text, { ...modelOptions, formulaFormat });
       if (revision) parsed = { ok: true, mode: "json", text: revision };
     }
     if (parsed.mode !== "json") stats.jsonRecovered++;

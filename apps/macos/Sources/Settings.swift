@@ -141,6 +141,17 @@ enum ChineseVariant: String, CaseIterable {
     }
 }
 
+/// How mathematical and scientific formulas are formatted in dictation output (公式格式).
+enum FormulaFormat: String, CaseIterable {
+    case unicode, latex
+    var label: String {
+        switch self {
+        case .unicode: return L10n.text("Unicode 符号")
+        case .latex: return L10n.text("LaTeX 源码")
+        }
+    }
+}
+
 /// The cleanup modes. "prompt" is the historical stored id for 自然整理.
 /// Retired prompt tiers read as `.concise`; retired verbatim reads as `.prompt`.
 enum VoiceStrength: String, CaseIterable {
@@ -453,6 +464,11 @@ final class Settings {
 
     /// Sent with every request ("zh=tw"); nil for simplified Chinese.
     var variantsHeader: String? { zhVariant == ChineseVariant.hans.rawValue ? nil : "zh=" + zhVariant }
+
+    var formulaFormat: String {
+        get { (FormulaFormat(rawValue: d.string(forKey: "voice.formulaFormat") ?? "") ?? .unicode).rawValue }
+        set { d.set(newValue, forKey: "voice.formulaFormat"); changed() }
+    }
 
     var strength: String {
         get { VoiceStrength.stored(d.string(forKey: "voice.strength")).rawValue }

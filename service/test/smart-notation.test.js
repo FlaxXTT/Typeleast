@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   detectFormulaSurface,
   latexExprToUnicode,
+  normalizeFormulaFormat,
   normalizeUnicodeMathOutput,
   smartNotationAddendum,
 } from "../lib/smart-notation.js";
@@ -10,54 +11,47 @@ import { plainDictationText, spaceDictationParagraphs } from "../lib/dictation-f
 import { normalizePunctuation } from "../lib/punctuation.js";
 import { VoicePolishService } from "../lib/service.js";
 
-test("detectFormulaSurface defaults to unicode-math across all apps and only uses latex-markdown on explicit request", () => {
-  for (const input of [
-    { appHint: "com.google.antigravity" },
-    { appHint: "com.openai.codex" },
-    { appHint: "com.anthropic.claudefordesktop" },
-    { appHint: "com.microsoft.VSCode" },
-    { appHint: "md.obsidian" },
-    { appHint: "notion.id" },
-    { appHint: "TeXShop" },
-    { appHint: "com.google.Chrome", windowTitle: "Overleaf - Thesis" },
-    { appHint: "com.google.Chrome", windowTitle: "ChatGPT" },
-    { appHint: "com.apple.Notes", fieldContext: { before: "Given $\\Delta t = t_2 - t_1$, " } },
-    { appHint: "com.tencent.xinWeChat" },
-    { appHint: "com.google.antigravity", markdown: true, rawText: "用 Markdown 整理，德尔塔 t 等于 t2 减 t1" },
-    { appHint: "com.google.antigravity", rawText: "德尔塔 t，不要用 LaTeX 格式" },
-  ]) {
-    assert.equal(detectFormulaSurface(input), "unicode-math", JSON.stringify(input));
+test("normalizeFormulaFormat and detectFormulaSurface strictly follow the configured setting without heuristic switching", () => {
+  for (const value of [undefined, null, "", "unicode", "unicode-math", "unknown"]) {
+    assert.equal(normalizeFormulaFormat(value), "unicode");
+    assert.equal(detectFormulaSurface({ formulaFormat: value }), "unicode-math");
   }
-
-  for (const input of [
-    { appHint: "com.tencent.xinWeChat", rawText: "用 LaTeX 写出德尔塔 t 等于 t2 减 t1" },
-    { appHint: "com.google.antigravity", rawText: "把质能方程输出为 LaTeX" },
-    { appHint: "com.apple.Notes", rawText: "给我 LaTeX 格式的偏导数" },
-    { appHint: "com.openai.chat", rawText: "Write delta t in LaTeX." },
-  ]) {
-    assert.equal(detectFormulaSurface(input), "latex-markdown", JSON.stringify(input));
+  for (const value of ["latex", "LaTeX", "latex-markdown"]) {
+    assert.equal(normalizeFormulaFormat(value), "latex");
+    assert.equal(detectFormulaSurface({ formulaFormat: value }), "latex-markdown");
   }
+  // Never second-guess or auto-switch based on appHint, windowTitle, or spoken text.
+  assert.equal(
+    detectFormulaSurface({ formulaFormat: "unicode", appHint: "com.google.antigravity", rawText: "用 LaTeX 写德尔塔 t" }),
+    "unicode-math",
+  );
+  assert.equal(
+    detectFormulaSurface({ formulaFormat: "latex", appHint: "com.tencent.xinWeChat", rawText: "德尔塔 t，不要用 LaTeX" }),
+    "latex-markdown",
+  );
 });
 
-test("smartNotationAddendum defaults to Unicode math symbols and switches to LaTeX only when explicitly asked", () => {
-  const zhDefault = smartNotationAddendum({ rawText: "奈飞的财报显示德尔塔 t 变小了。", appHint: "com.google.antigravity" });
-  assert.match(zhDefault, /专有名词标注/);
-  assert.match(zhDefault, /首次出现/);
-  assert.match(zhDefault, /Unicode 数学/);
-  assert.match(zhDefault, /严禁输出未编译的 LaTeX/);
-  assert.match(zhDefault, /不代为推导/);
-  assert.match(zhDefault, /阿拉伯数字/);
+test("smartNotationAddendum emits strict Unicode or LaTeX instructions matching the chosen setting", () => {
+  const zhUnicode = smartNotationAddendum({ rawText: "奈飞的财报显示德尔塔 t 变小了。", formulaFormat: "unicode" });
+  assert.match(zhUnicode, /专有名词标注/);
+  assert.match(zhUnicode, /首次出现/);
+  assert.match(zhUnicode, /Unicode 符号格式/);
+  assert.match(zhUnicode, /严禁输出未编译的 LaTeX/);
+  assert.match(zhUnicode, /不代为推导/);
+  assert.match(zhUnicode, /阿拉伯数字/);
 
-  const zhExplicitLatex = smartNotationAddendum({ rawText: "用 LaTeX 写出德尔塔 t 等于 t2 减 t1。", appHint: "com.google.antigravity" });
-  assert.match(zhExplicitLatex, /标准 LaTeX/);
+  const zhLatex = smartNotationAddendum({ rawText: "奈飞的财报显示德尔塔 t 变小了。", formulaFormat: "latex" });
+  assert.match(zhLatex, /LaTeX 源码格式/);
+  assert.match(zhLatex, /标准 LaTeX 源码/);
 
-  const enDefault = smartNotationAddendum({ rawText: "Let delta t equal t2 minus t1.", appHint: "com.openai.chat" });
-  assert.match(enDefault, /Proper nouns:/);
-  assert.match(enDefault, /Unicode mathematical/);
-  assert.match(enDefault, /Never output uncompiled LaTeX/);
+  const enUnicode = smartNotationAddendum({ rawText: "Let delta t equal t2 minus t1.", formulaFormat: "unicode" });
+  assert.match(enUnicode, /Proper nouns:/);
+  assert.match(enUnicode, /Unicode symbol format/);
+  assert.match(enUnicode, /Never output uncompiled LaTeX/);
 
-  const enExplicitLatex = smartNotationAddendum({ rawText: "Write delta t in LaTeX.", appHint: "com.openai.chat" });
-  assert.match(enExplicitLatex, /standard LaTeX/);
+  const enLatex = smartNotationAddendum({ rawText: "Let delta t equal t2 minus t1.", formulaFormat: "latex" });
+  assert.match(enLatex, /LaTeX source format/);
+  assert.match(enLatex, /standard LaTeX/);
 });
 
 test("latexExprToUnicode and normalizeUnicodeMathOutput convert accidental LaTeX into clean Unicode symbols", () => {
@@ -88,7 +82,7 @@ test("latexExprToUnicode and normalizeUnicodeMathOutput convert accidental LaTeX
   );
 });
 
-test("post-processing preserves explicit LaTeX math without mangling subscripts, operators, or currency", () => {
+test("post-processing preserves LaTeX math when latex mode is active without mangling subscripts, operators, or currency", () => {
   const inline = "奈飞（Netflix）的时间间隔 $\\Delta t = t_2 - t_1$ 且 $x_1 + x_2 = a * b * c$。";
   assert.equal(normalizePunctuation(inline), inline);
   assert.equal(plainDictationText(inline, "奈飞的时间间隔德尔塔 t"), inline);
@@ -119,7 +113,6 @@ test("VoicePolishService defaults to Unicode math symbols and auto-converts acci
   t.mock.method(service, "complete", async (options) => {
     calls.push(options);
     if (calls.length === 1) {
-      // Simulate an LLM slipping back into uncompiled LaTeX despite Unicode instructions.
       return {
         text: JSON.stringify({
           text: "我刚看了奈飞（Netflix）的财报，响应间隔 $\\Delta t = t_2 - t_1$ 明显缩短，而且 $E = mc^2$ 与 $\\alpha \\le \\beta$ 都成立。",
@@ -143,26 +136,32 @@ test("VoicePolishService defaults to Unicode math symbols and auto-converts acci
   );
   assert.equal(calls.length, 2);
   assert.match(calls[0].system, /专有名词标注/);
-  assert.match(calls[0].system, /Unicode 数学/);
+  assert.match(calls[0].system, /Unicode 符号格式/);
   assert.match(calls[1].system, /Unicode 数学特殊字符/);
 });
 
-test("VoicePolishService preserves LaTeX output when the speaker explicitly requests LaTeX", async (t) => {
-  const service = new VoicePolishService({ config: { deepSeekIntentReview: false } });
-  const expected = "时间间隔为 $\\Delta t = t_2 - t_1$。";
+test("VoicePolishService strictly outputs and preserves LaTeX source when formulaFormat is latex", async (t) => {
+  const service = new VoicePolishService({ config: { deepSeekIntentReview: true } });
+  const expected = "时间间隔为 $\\Delta t = t_2 - t_1$，能量为 $E = mc^2$。";
   const calls = [];
   t.mock.method(service, "complete", async (options) => {
     calls.push(options);
-    return { text: JSON.stringify({ text: expected }), attempts: 1 };
+    if (calls.length === 1) {
+      return { text: JSON.stringify({ text: expected }), attempts: 1 };
+    }
+    return { text: JSON.stringify({ aside: "", aside_still_in_draft: false, decision: "keep" }), attempts: 1 };
   });
 
   const result = await service.polish({
-    rawText: "用 LaTeX 写出时间间隔为德尔塔 t 等于 t2 减 t1。",
-    appHint: "com.google.antigravity",
+    rawText: "时间间隔为德尔塔 t 等于 t2 减 t1，能量为 E 等于 m c 平方。",
+    appHint: "com.tencent.xinWeChat",
+    formulaFormat: "latex",
     llm: { baseURL: "https://api.deepseek.com", model: "deepseek-flash", apiKey: "test-key" },
   });
 
   assert.equal(result.fallback, false);
   assert.equal(result.text, expected);
-  assert.match(calls[0].system, /标准 LaTeX/);
+  assert.equal(calls.length, 2);
+  assert.match(calls[0].system, /LaTeX 源码格式/);
+  assert.match(calls[1].system, /标准 LaTeX 源码/);
 });
