@@ -3,13 +3,15 @@ TypeLeast：按一下，说话。再按一下，文字写到光标处。
 ## 本次更新 / What is new
 
 <!-- typeleast-update:zh -->
-- 新增「公式格式」设置项（位于「设置 › 听写 › 整理选项」）：默认选中 **Unicode 符号**（直接输出 `Δt`、`E = mc²`、`x₁² + x₂²`、`α ≤ β`、`∂f/∂t`、`CO₂` 等所见即所得特殊字符，并内置确定性兜底转换），也可一键切换为 **LaTeX 源码**（统一输出 `$...$` / `$$...$$`）。修改即时生效，选定哪个格式就严格只用那个格式，不做自动猜测切换。
-- 保留 2.1.55 全部修复与优化：Fn 按下即唤起录音、120 Hz 丝滑胶囊动画、豆包实时流式识别稳定秒出字、专有名词官方英文标注与阿拉伯数字规范。
+- 听写上下文架构优化：光标上下文与应用标识移入用户消息 JSON（`editor_context`），与系统指令隔离；macOS 仅从真实文本输入控件采集光标上下文；移除硬规则闸门并将公式/专名/数字提示词统一改为正向表述。
+- 修复 DeepSeek 思考能力缓存过期后默认漏发 `thinking: { type: "disabled" }` 导致暗中开启思考、短句延迟异常升高的 Bug。
+- macOS 历史页新增 **「导出 JSON」** 按钮，可一键将已解锁的历史记录导出为格式化 JSON 文件。
 <!-- /typeleast-update -->
 
 <!-- typeleast-update:en -->
-- Added a **Formula format** setting under Settings › Dictation › Cleanup options: defaults to **Unicode** (paste-ready `Δt`, `E = mc²`, `x₁² + x₂²`, `α ≤ β`, `∂f/∂t`, `CO₂` with deterministic safety-net conversion) and can be switched anytime to **LaTeX** (`$...$` / `$$...$$`). Takes effect immediately and strictly follows the selected format without heuristic switching.
-- Includes all 2.1.55 improvements: instant Fn wake-up, 120 Hz smooth capsule animation, live streaming ASR stability, proper-noun English annotations, and Arabic numeral normalization.
+- Cleaner dictation context separation: cursor context and application metadata now travel in the user message JSON (`editor_context`) instead of the system prompt; macOS restricts cursor-context capture to real text input controls; notation prompts are now phrased positively without rigid fidelity-gate fallbacks.
+- Fixed a bug where an expired DeepSeek thinking-capability cache sent `thinkingMode: "default"` and dropped `thinking: { type: "disabled" }`, unintentionally enabling thinking on short dictations.
+- Added an **Export JSON** button to the macOS History toolbar for exporting unlocked dictation history as formatted JSON.
 <!-- /typeleast-update -->
 
 ## 安装 / Installation

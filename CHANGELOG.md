@@ -2,6 +2,12 @@
 
 每个版本的安装包都在 [Releases](https://github.com/FlaxXTT/Typeleast/releases) 页面。
 
+## 2.1.58（2026-12-17）
+
+- macOS 与 Windows：听写光标上下文与应用标识从系统提示词移入用户消息 JSON 的 `editor_context` 字段，实现指令与数据隔离；移除硬规则保真闸门，并将 `smart-notation` 提示词统一改为正向表述。
+- macOS 与 Windows：修复 DeepSeek 能力缓存过期后 `thinkingMode: "default"` 清空 `thinking: { type: "disabled" }` 导致暗中开启思考模式的问题。
+- macOS：在历史页顶部工具栏新增「导出 JSON」按钮，支持将已解锁的历史记录导出为格式化 JSON；限制光标上下文仅从真实文本输入控件读取。
+
 ## 2.1.57（2026-12-13）
 
 - macOS：在「设置 › 听写 › 整理选项」新增「公式格式」开关（默认「Unicode 符号」，可切换为「LaTeX 源码」），修改即时生效，无需重启；听写整理严格遵循所选格式，不再自动猜测或跨格式切换。
