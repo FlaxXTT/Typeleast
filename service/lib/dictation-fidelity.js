@@ -2,11 +2,11 @@
  * Catastrophic-fidelity guard for one-shot dictation cleanup.
  *
  * The cleanup prompt normally preserves the speaker's content. This guard is a
- * last line of defence for answers that plainly did not come from the
- * transcript: a draft copied verbatim from the cursor context, or one whose
- * wording is almost entirely absent from what was said. It deliberately stays
- * narrow so ordinary editing, compression, self-corrections, number/term fixes
- * and layout changes are never rejected.
+ * last line of defence for task mismatches: a draft copied verbatim from the
+ * cursor context, a question replaced by an answer, or one whose wording is
+ * almost entirely absent from what was said. It deliberately stays narrow so
+ * ordinary editing, compression, self-corrections, number/term fixes and
+ * layout changes are never rejected.
  *
  * @module typeleast-service/dictation-fidelity
  */
@@ -60,6 +60,28 @@ function retainedShare(rawUnits, outputUnits) {
   return shared / outputUnits.size;
 }
 
+function lastSentence(text) {
+  const parts = String(text ?? "").trim().match(/[^。！？!?\n]+[。！？!?…]*/gu)?.map((part) => part.trim()).filter(Boolean) ?? [];
+  return parts.at(-1) ?? String(text ?? "").trim();
+}
+
+/** Whether a sentence carries interrogative form, including punctuation-free ASR output. */
+export function isQuestionSentence(sentence) {
+  const source = String(sentence ?? "").trim();
+  if (!source) return false;
+  if (/[?？]/u.test(source)) return true;
+  const bare = source
+    .replace(/[”’」』"')）\]]+$/u, "")
+    .replace(/[。.!！…\s]+$/u, "")
+    .trim();
+  if (/(?:吗|嗎|么|麼|呢|吧|对吧|對吧|是吧|好吗|好嗎|行吗|行嗎|可以吗|可以嗎|对不对|對不對|是不是|有没有|有沒有|要不要|能不能|可不可以|会不会|會不會)$/u.test(bare)) return true;
+  if (/(?:是不是|有没有|有沒有|要不要|能不能|可不可以|会不会|會不會|对不对|對不對|是否)/u.test(bare)) return true;
+  if (/^(?:那|那么|那如果|所以|但是|可是|不过|请问|我想问|我想知道|你知道)?[，,、\s]*(?:为什么|為何|为何|怎么|怎麼|怎样|怎樣|怎么样|怎麼樣|如何|什么|什麼|哪|谁|誰)/u.test(bare)) return true;
+  if (/^(?:那|那么|那如果|所以|但是|可是|不过|请问|我想问|我想知道|你知道)?[，,、\s]*(?:why|how|what|when|where|who|which)\b/iu.test(bare)) return true;
+  if (/^(?:is|are|was|were|do|does|did|can|could|would|should|will|have|has|am)\b/iu.test(bare)) return true;
+  return false;
+}
+
 /**
  * Detect a draft that cannot be a faithful cleanup of the transcript.
  *
@@ -67,7 +89,7 @@ function retainedShare(rawUnits, outputUnits) {
  * tidied transcript instead of inserting the model's draft.
  *
  * @param {object} input - the source sent to the model, the final candidate and optional cursor context.
- * @returns {{reason: "context-copied"|"unrelated-output", retained: number, rawLength: number, outputLength: number}|null}
+ * @returns {{reason: "context-copied"|"question-answered"|"unrelated-output", retained: number, rawLength: number, outputLength: number}|null}
  */
 export function dictationFidelityIssue({ rawText, output, fieldContext } = {}) {
   const raw = String(rawText ?? "");
@@ -91,6 +113,17 @@ export function dictationFidelityIssue({ rawText, output, fieldContext } = {}) {
     if (candidateKey.length >= 6 && compact(contextText).includes(candidateKey)
         && !compact(raw).includes(candidateKey) && retained < 0.5) {
       return { reason: "context-copied", retained, rawLength, outputLength };
+    }
+  }
+
+  // A dictated question must stay a question. If the transcript's last sentence
+  // is interrogative, an output that answers it (drops every question cue) or
+  // expands it into a long explanation is a task mismatch, not cleanup.
+  if (isQuestionSentence(lastSentence(raw))) {
+    const outputIsQuestion = /[?？]/u.test(candidate) || isQuestionSentence(lastSentence(candidate));
+    if (!outputIsQuestion) return { reason: "question-answered", retained, rawLength, outputLength };
+    if (outputLength > rawLength * 2.5 && outputLength - rawLength > 60) {
+      return { reason: "question-answered", retained, rawLength, outputLength };
     }
   }
 

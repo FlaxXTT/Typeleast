@@ -55,6 +55,18 @@ test('a draft copied from the cursor context falls back to the tidied transcript
   assert.ok(!result.text.includes(copied));
 });
 
+test('a model answer to a dictated question falls back to the question', async () => {
+  const rawText = '这个报错一直返回 500，是不是因为缓存没有清导致的？';
+  const answer = '如果这里的缓存是指浏览器缓存，通常不是这个 500 的主因；更像是服务端配置问题。补救按这个顺序排查：\n1. 查看服务端日志：curl -s https://example.invalid/logs。';
+  const { service } = fixture([answer]);
+  const result = await service.polish({ rawText, strength: 'prompt', llm: route });
+  assert.equal(result.fallback, true);
+  assert.equal(result.reason, 'unrelated-output');
+  assert.match(result.detail, /question-answered/);
+  assert.equal(result.text, rawText);
+  assert.ok(result.text.endsWith('？'));
+});
+
 test('a draft unrelated to the transcript falls back instead of being inserted', async () => {
   const rawText = '明天上午九点在三楼会议室讨论秋季活动的预算和场地安排，请把需要确认的事项提前列出来。';
   const unrelated = '请把冰箱里的牛奶拿出来，顺便把窗户关上。';

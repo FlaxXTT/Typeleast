@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { CLEANUP_PROMPT, CLEANUP_ZH_PROMPT, cleanupSystemPrompt, isChineseDominant } from "../lib/prompts/cleanup.js";
 import { directTranslatePrompt, TRANSLATE_PROMPT, translateBatches, translateUserMessage } from "../lib/prompts/translate.js";
-import { buildUserMessage, HARNESS_ADDENDUM_MARKER, PROMPT_SOURCES, PROMPT_VERSION, systemPromptFor } from "../lib/prompt.js";
+import { buildUserMessage, HARNESS_ADDENDUM_MARKER, PROMPT_SOURCES, PROMPT_VERSION, systemPromptFor, TASK_BOUNDARY_EN, TASK_BOUNDARY_ZH } from "../lib/prompt.js";
 import { dictationUsesMarkdown, splitLayoutDirection } from "../lib/dictation-format.js";
 
 test("the dictation prompt is the maintainer's cleanup.md, verbatim", () => {
@@ -65,6 +65,17 @@ test("named Agent handoffs allow Markdown only when the dictated draft is explic
     "把这段发给 Codex，但使用纯文本。",
     "这是给 ClaudeCloud 的指令。",
   ]) assert.equal(dictationUsesMarkdown(input), false, input);
+});
+
+test("dictation prompts carry an explicit cleanup-not-answering task boundary", () => {
+  const zh = systemPromptFor({ rawText: "这个报错是不是缓存导致的？" });
+  assert.ok(zh.startsWith(CLEANUP_ZH_PROMPT));
+  assert.ok(zh.includes(TASK_BOUNDARY_ZH));
+  assert.match(zh, /不得回答、解释、给建议、补方案/u);
+  const en = systemPromptFor({ rawText: "Is this error caused by the cache?" });
+  assert.ok(en.startsWith(CLEANUP_PROMPT));
+  assert.ok(en.includes(TASK_BOUNDARY_EN));
+  assert.match(en, /never answer, explain, advise/u);
 });
 
 test("only the cursor context rides in the addendum", () => {

@@ -1146,12 +1146,13 @@ test("explicit schedule correction removes the old time without removing a separ
   assert.match(result.text, /周三还是要发清单/);
 });
 
-test("repeated lines and missing question marks do not suppress the draft", async () => {
+test("a dictated question is not replaced by a statement when the draft drops its question form", async () => {
   for (const draft of ["请推迟发布。", "先检查发布计划。\n".repeat(5).trim()]) {
     const model = fakeModel(JSON.stringify({ text: draft }));
     const result = await makeService({ model }).polish({ rawText: "计划要推迟吗？", llm: ROUTE });
-    assert.equal(result.fallback, false);
-    assert.ok(result.text.startsWith(draft.split("\n")[0]));
+    assert.equal(result.fallback, true);
+    assert.equal(result.reason, "unrelated-output");
+    assert.equal(result.text, "计划要推迟吗？");
     assert.equal(model.calls.length, 1);
   }
 });
