@@ -15,7 +15,6 @@
 import { auditIntentDraft } from "../intent-audit.js";
 import { CleanupTask, cleanupParameters } from "../cleanup-task.js";
 import { normalizeFieldContext, redactFieldContext } from "../context.js";
-import { dictationFidelityIssue } from "../dictation-fidelity.js";
 import { failureDetail, failureReason, ModelCallError } from "../llm.js";
 import { parsePolishOutput } from "../parse-output.js";
 import { buildUserMessage, systemPromptFor } from "../prompt.js";
@@ -70,12 +69,12 @@ export async function runDictation(ctx, { cleanupOverride = "", pendingCorrectio
   const compactZhOnDevice = onDeviceApple && !activeOverride && isChineseDominant(rawText);
   const reviewIntent = (config.deepSeekIntentReview ?? true) && !activeOverride && route.host === "api.deepseek.com";
   const redacted = ctx.redact(rawText);
-  const fieldContext = normalizeFieldContext(request.fieldContext);
   const fallbackDraft = () => dictationFallback(ctx.rawText, { formatProse: !markdown });
+  const fieldContext = redactFieldContext(normalizeFieldContext(request.fieldContext), redactOn);
   try {
     const prompt = systemPromptFor({
       appHint: request.appHint,
-      fieldContext: redactFieldContext(fieldContext, redactOn),
+      fieldContext,
       cleanupOverride: ctx.redact(activeOverride),
       rawText: redacted,
       compactOnDevice: compactZhOnDevice,
@@ -115,7 +114,7 @@ export async function runDictation(ctx, { cleanupOverride = "", pendingCorrectio
     const requestedList = requestedFormat === "bullets" ? layoutOverride : undefined;
     const user = compactZhOnDevice
       ? (requestedList ? redacted + "\n" + requestedList : redacted)
-      : buildUserMessage({ rawText: redacted, requestedFormat: requestedList });
+      : buildUserMessage({ rawText: redacted, requestedFormat: requestedList, fieldContext, appHint: request.appHint });
     ctx.progress("generating");
     const budget = cleanupParameters(rawText, request.strength, config);
     if (route.reasoningEffort || route.thinkingMode === "enabled") {
@@ -150,24 +149,9 @@ export async function runDictation(ctx, { cleanupOverride = "", pendingCorrectio
     const cleaned = removeSpellingEchoes(normalizePunctuation(draft)).trim() || draft;
     const plain = markdown ? cleaned : normalizeDictationSubpoints(plainDictationText(cleaned, rawText), rawText);
     const finalText = markdown ? cleaned : separateProseTopics(removeMechanicalRepeats(plain, rawText)) || draft;
-    const outputText = markdown ? finalText : spaceDictationParagraphs(finalText, requestedFormat);
-    const fidelity = dictationFidelityIssue({ rawText, output: outputText, fieldContext });
-    if (fidelity) {
-      const tidyOnly = fallbackDraft();
-      return await ctx.fail({
-        ...base,
-        text: tidyOnly.text,
-        fallback: true,
-        reason: "unrelated-output",
-        detail: `unrelated-output:${fidelity.reason} retained=${fidelity.retained.toFixed(2)} ratio=${(fidelity.outputLength / Math.max(1, fidelity.rawLength)).toFixed(2)}`,
-        ms: timing(started, 0),
-        attempts: result.attempts,
-        postprocess: tidyOnly.applied,
-      });
-    }
     return await ctx.done({
       ...base,
-      text: outputText,
+      text: markdown ? finalText : spaceDictationParagraphs(finalText, requestedFormat),
       ms: timing(started, 0),
       usage: result.usage,
       attempts: result.attempts,

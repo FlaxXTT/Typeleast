@@ -36,22 +36,26 @@ test("smartNotationAddendum emits strict Unicode or LaTeX instructions matching 
   assert.match(zhUnicode, /专有名词标注/);
   assert.match(zhUnicode, /首次出现/);
   assert.match(zhUnicode, /Unicode 符号格式/);
-  assert.match(zhUnicode, /严禁输出未编译的 LaTeX/);
-  assert.match(zhUnicode, /不代为推导/);
+  assert.match(zhUnicode, /纯文本 Unicode 数学\/科学特殊字符/);
+  assert.match(zhUnicode, /忠实转写口述的公式本身/);
+  assert.doesNotMatch(zhUnicode, /严禁|不要|绝不|不得/);
   assert.match(zhUnicode, /阿拉伯数字/);
 
   const zhLatex = smartNotationAddendum({ rawText: "奈飞的财报显示德尔塔 t 变小了。", formulaFormat: "latex" });
   assert.match(zhLatex, /LaTeX 源码格式/);
   assert.match(zhLatex, /标准 LaTeX 源码/);
+  assert.doesNotMatch(zhLatex, /严禁|不要|绝不|不得/);
 
   const enUnicode = smartNotationAddendum({ rawText: "Let delta t equal t2 minus t1.", formulaFormat: "unicode" });
   assert.match(enUnicode, /Proper nouns:/);
   assert.match(enUnicode, /Unicode symbol format/);
-  assert.match(enUnicode, /Never output uncompiled LaTeX/);
+  assert.match(enUnicode, /human-readable Unicode/);
+  assert.doesNotMatch(enUnicode, /\bnever\b/i);
 
   const enLatex = smartNotationAddendum({ rawText: "Let delta t equal t2 minus t1.", formulaFormat: "latex" });
   assert.match(enLatex, /LaTeX source format/);
   assert.match(enLatex, /standard LaTeX/);
+  assert.doesNotMatch(enLatex, /\bnever\b/i);
 });
 
 test("latexExprToUnicode and normalizeUnicodeMathOutput convert accidental LaTeX into clean Unicode symbols", () => {
