@@ -73,6 +73,7 @@ test("only the cursor context rides in the addendum", () => {
   assert.equal(base.trimEnd(), CLEANUP_PROMPT);
   assert.match(addendum, /Window title: "New Message"/);
   assert.match(addendum, /Text before the cursor: "Hi Emma,"/);
+  assert.match(addendum, /Never copy, continue, quote or answer it as the output/u);
   assert.doesNotMatch(addendum, /Selected text|Text after the cursor|dictionary|spelled/i);
 });
 

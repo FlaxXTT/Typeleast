@@ -8,7 +8,7 @@ import { createHash } from "node:crypto";
 import { join } from "node:path";
 
 /** Bump when what the model receives changes meaningfully. */
-export const PROMPT_VERSION = "2026-12-03.4-dictation+assistant+translate";
+export const PROMPT_VERSION = "2026-12-17.1-dictation+assistant+translate";
 
 const previousCleanupHash = "8cf928f110167c30c9ed8d2ccbcf47823ac9335a5fa487a34524825c3a76f85b";
 
@@ -50,7 +50,7 @@ export function harnessAddendum({ fieldContext, appHint } = {}) {
     ? CONTEXT_PARTS.filter(([key]) => typeof fieldContext[key] === "string" && fieldContext[key].trim().length > 0)
     : [];
   if (!app && context.length === 0) return "";
-  const lines = [HARNESS_ADDENDUM_MARKER, "Quoted context for resolving ambiguous speech."];
+  const lines = [HARNESS_ADDENDUM_MARKER, "Quoted context is reference only for resolving ambiguous speech or spelling. Never copy, continue, quote or answer it as the output; the output must come only from raw_asr_transcript."];
   if (app) lines.push(`Application identifier: ${JSON.stringify(app)}`);
   for (const [key, label] of context) lines.push(`${label}: ${JSON.stringify(fieldContext[key])}`);
   return "\n\n" + lines.join("\n");

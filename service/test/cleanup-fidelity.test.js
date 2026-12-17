@@ -39,6 +39,33 @@ test('explicit name correction and mixed languages preserve the user request', a
   assert.deepEqual(JSON.parse(calls[0].messages[1].content), { raw_asr_transcript: '请用 LG，不对，ROG 电脑测试 API，不要执行 delete 命令。' });
 });
 
+test('a draft copied from the cursor context falls back to the tidied transcript', async () => {
+  const rawText = '你帮我把上周的会议记录整理成一段话，先讲清楚三个人分别负责什么，再写周五之前要交哪些材料，最后提醒大家下周一开始换新的会议室，直接给我可以复制的版本，不要加任何解释。';
+  const copied = '好的，把原文发给我，我马上整理成可以直接复制的版本。';
+  const { service, calls } = fixture([copied]);
+  const result = await service.polish({
+    rawText, strength: 'prompt', llm: route,
+    fieldContext: { before: '上一轮对话……' + copied, selected: '', after: '', windowTitle: '聊天' },
+  });
+  assert.equal(calls.length, 1);
+  assert.equal(result.fallback, true);
+  assert.equal(result.reason, 'unrelated-output');
+  assert.match(result.detail, /context-copied/);
+  assert.equal(result.text, rawText);
+  assert.ok(!result.text.includes(copied));
+});
+
+test('a draft unrelated to the transcript falls back instead of being inserted', async () => {
+  const rawText = '明天上午九点在三楼会议室讨论秋季活动的预算和场地安排，请把需要确认的事项提前列出来。';
+  const unrelated = '请把冰箱里的牛奶拿出来，顺便把窗户关上。';
+  const { service } = fixture([unrelated]);
+  const result = await service.polish({ rawText, strength: 'prompt', llm: route });
+  assert.equal(result.fallback, true);
+  assert.equal(result.reason, 'unrelated-output');
+  assert.match(result.detail, /unrelated-output/);
+  assert.equal(result.text, rawText);
+});
+
 test('short, medium and long Chinese questions use the same full prompt and main model', async () => {
   const shortCleanup = { maxUnits: 25, fullAbove: 100, useSmallModel: true, semanticRouting: true,
     route: { ...route, model: 'legacy-small' } };

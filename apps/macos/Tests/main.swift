@@ -1441,6 +1441,9 @@ do {
     checkEq("empty context encodes to nothing", FieldContext(before: "", selected: "", after: "", windowTitle: "").encoded(), nil)
     let huge = Data(repeating: 65, count: ServiceClient.maxContextHeaderBytes)
     checkEq("oversized context is dropped, not truncated", ServiceClient.encodeContextHeader(huge), nil)
+    checkEq("text inputs supply cursor context", FieldContextReader.isTextFieldRole("AXTextArea"), true)
+    checkEq("text fields supply cursor context", FieldContextReader.isTextFieldRole("AXTextField"), true)
+    checkEq("non-input chat groups do not supply cursor context", FieldContextReader.isTextFieldRole("AXGroup"), false)
 } catch {
     check("field context header", false, String(describing: error))
 }

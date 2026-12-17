@@ -126,19 +126,24 @@ enum FieldContextReader {
         let subrole: String? = copy(element, kAXSubroleAttribute)
         if subrole == (kAXSecureTextFieldSubrole as String) { return nil }
 
+        let role: String = copy(element, kAXRoleAttribute) ?? ""
+        let isTextInput = isTextFieldRole(role)
         let selected: String = copy(element, kAXSelectedTextAttribute) ?? ""
         if requiringSelection, !DictationController.hasText(selected) { return nil }
-        let readable: String? = copy(element, kAXValueAttribute)
+        // Cursor context belongs to a real text input. Electron chat panes can expose the whole
+        // conversation as AXValue on a focused group; reading that would send chat history to the
+        // cleanup model as if it were text already typed in the box.
+        let readable: String? = isTextInput ? copy(element, kAXValueAttribute) : nil
         let value = readable ?? ""
         var before = ""
         var after = ""
         var anchor: CFRange?
         let ns = value as NSString
-        if let range = selectedRange(element), range.location != kCFNotFound,
+        if isTextInput, let range = selectedRange(element), range.location != kCFNotFound,
            range.location >= 0, range.location + range.length <= ns.length {
             // Only a real text field whose text can be read again is worth coming back to. Electron
             // apps (Claude, Codex) report a text-less group here, with a range that means nothing.
-            if readable != nil, textFieldRoles.contains(copy(element, kAXRoleAttribute) ?? "") { anchor = range }
+            if readable != nil { anchor = range }
             let start = max(0, range.location - beforeLimit)
             before = ns.substring(with: NSRange(location: start, length: range.location - start))
             let tail = range.location + range.length
@@ -194,6 +199,9 @@ enum FieldContextReader {
     }
 
     private static let textFieldRoles: Set<String> = [kAXTextFieldRole as String, kAXTextAreaRole as String, kAXComboBoxRole as String]
+
+    /// Only these roles are editable text inputs whose value is cursor context.
+    static func isTextFieldRole(_ role: String) -> Bool { textFieldRoles.contains(role) }
     /// Focus on one of these is not a place to type; anything else may be an editor that reads as a group.
     private static let notEditableRoles: Set<String> = ["AXWebArea", "AXWindow", "AXApplication", "AXList", "AXOutline", "AXTable",
                                                         "AXButton", "AXScrollArea", "AXToolbar", "AXMenu", "AXMenuItem"]
