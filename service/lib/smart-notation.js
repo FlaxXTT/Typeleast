@@ -36,28 +36,28 @@ export function smartNotationAddendum({ rawText = "", formulaFormat = "unicode",
 
   if (zh) {
     const nounRule = compactOnDevice
-      ? "专有名词：中文口述提及公认有唯一官方英文名的外国品牌/公司/产品/机构/模型/学术概念或外文人名译名且原话未说英文时，首次出现紧跟中文括号标注（如“奈飞（Netflix）”），后续不重复；中文原生词、已说英文或不确定的绝不标注，多义词须按语境判断。"
-      : "专有名词标注：当中文口述中出现有公认唯一官方英文/外文名称的外国品牌、公司、产品、技术或模型、学术机构、期刊、定理/专业概念或外文人名译名，且原话仅说出中文译名、尚未出现对应英文时，在全文首次出现处紧跟中文括号标注其准确官方英文名（例如“奈飞（Netflix）”“英伟达（NVIDIA）”“贝叶斯定理（Bayes' theorem）”），同一段话后续重复提及不再重复标注。中文原生实体、普通日常词、原话已直接说出英文或对应关系不确定时绝不强加；遇到一词多义（如“苹果”“亚马逊”“特斯拉”“双子座”）须结合语境判断，仅在确指专有名词时标注。";
+      ? "专有名词：中文口述提及公认有唯一官方英文名的外国品牌/公司/产品/机构/模型/学术概念或外文人名译名且原话仅说中文时，仅首次出现紧跟中文括号标注（如“奈飞（Netflix）”），后续沿用原写法；中文原生词、已含英文或对应关系不确定的原样保留，多义词结合语境判断。"
+      : "专有名词标注：当中文口述中出现有公认唯一官方英文/外文名称的外国品牌、公司、产品、技术或模型、学术机构、期刊、定理/专业概念或外文人名译名，且原话仅说出中文译名时，仅在全文首次出现处紧跟中文括号标注其准确官方英文名（例如“奈飞（Netflix）”“英伟达（NVIDIA）”“贝叶斯定理（Bayes' theorem）”），后续提及直接沿用原写法。中文原生实体、普通日常词、原话已含英文或对应关系不确定的词语原样保留；遇到一词多义（如“苹果”“亚马逊”“特斯拉”“双子座”）结合语境判断，仅在确指专有名词时标注。";
 
     const formulaRule = surface === "latex-markdown"
       ? (compactOnDevice
-          ? "公式：用户已选择 LaTeX 源码格式。口述数学/物理/化学/统计/复杂度符号或方程（非普通数字、日期、金额、版本号）一律写成标准 LaTeX：行内用 `$...$`（如 `$\\Delta t$`），独立完整方程用 `$$...$$`。只转写表达，不求解推导。"
-          : "公式渲染：用户已选择 LaTeX 源码格式。当说话人口述数学、物理、化学、统计或算法复杂度等符号、变量或公式表达式（如希腊字母、上下标、分式、根号、微积分、极限、求和、矩阵、物理定律、化学式、显著性指标等，排除普通日常数字、日期、金额、版本号与一般百分比）时，一律输出标准 LaTeX 源码：行内符号或短表达式用 `$...$`（如 `$\\Delta t$`、`$E = mc^2$`、`$p < 0.05$`、`$O(n \\log n)$`），独立成句的完整方程或复杂公式用独立块 `$$...$$`。只忠实转写公式本身，绝不代为推导、化简或求解；若原话仅提及定理/公式名称而非口述表达式，则按专有名词处理而不强行展开公式。")
+          ? "公式：用户已选择 LaTeX 源码格式。口述数学/物理/化学/统计/复杂度符号或方程（普通数字、日期、金额、版本号保持原文）写成标准 LaTeX：行内用 `$...$`（如 `$\\Delta t$`），独立完整方程用 `$$...$$`。忠实转写所说表达本身。"
+          : "公式渲染：用户已选择 LaTeX 源码格式。当说话人口述数学、物理、化学、统计或算法复杂度等符号、变量或公式表达式（如希腊字母、上下标、分式、根号、微积分、极限、求和、矩阵、物理定律、化学式、显著性指标等；普通日常数字、日期、金额、版本号与一般百分比保持普通文本）时，输出标准 LaTeX 源码：行内符号或短表达式用 `$...$`（如 `$\\Delta t$`、`$E = mc^2$`、`$p < 0.05$`、`$O(n \\log n)$`），独立成句的完整方程或复杂公式用独立块 `$$...$$`。忠实转写口述的公式本身；仅提及定理或公式名称时按专有名词处理。")
       : (compactOnDevice
-          ? "公式：用户已选择 Unicode 符号格式。口述数学/物理/化学/统计/复杂度符号或方程（非普通数字、日期、金额、版本号）一律直接输出肉眼可读的 Unicode 数学特殊字符（如 `Δt`、`E = mc²`、`x₁² + x₂²`、`α ≤ β`、`∂f/∂t`、`CO₂`），严禁输出 `$`、反斜杠命令（如 `\\Delta`）或 `^`、`_` 源码；只转写不求解。"
-          : "公式渲染：用户已选择 Unicode 符号格式。当说话人口述数学、物理、化学、统计或算法复杂度等符号、变量或公式表达式（如希腊字母、上下标、幂次、分式、根号、微积分、求和、物理定律、化学式、不等关系、集合符号等，排除普通日常数字、日期、金额、版本号与一般百分比）时，一律直接输出可直接粘贴、肉眼立即可读的 Unicode 数学/科学特殊字符（例如 `Δt`、`Δt = t₂ - t₁`、`E = mc²`、`x₁² + x₂²`、`α ≤ β`、`∂f/∂t`、`√(a² + b²)`、`∑ᵢ₌₁ⁿ xᵢ`、`CO₂`、`H₂O`、`× ÷ ± ≈ ≠ ≤ ≥ ∞ ∂ ∇ → ∈ ℝ`；复杂分式写成紧凑可读形式如 `(a + b)/(c + d)`）。严禁输出未编译的 LaTeX 源码（不要输出 `$...$`、`$$...$$`、`\\(...)`、反斜杠命令如 `\\Delta`、`\\frac` 或裸 `^2`、`_1`）。只忠实转写公式本身，绝不代为推导、化简或求解；若原话仅提及定理/公式名称而非口述表达式，则按专有名词处理而不强行展开公式。");
+          ? "公式：用户已选择 Unicode 符号格式。口述数学/物理/化学/统计/复杂度符号或方程（普通数字、日期、金额、版本号保持原文）直接写成可直接粘贴、肉眼可读的纯文本 Unicode 数学特殊字符（如 `Δt`、`E = mc²`、`x₁² + x₂²`、`α ≤ β`、`∂f/∂t`、`CO₂`），忠实转写所说表达本身。"
+          : "公式渲染：用户已选择 Unicode 符号格式。当说话人口述数学、物理、化学、统计或算法复杂度等符号、变量或公式表达式（如希腊字母、上下标、幂次、分式、根号、微积分、求和、物理定律、化学式、不等关系、集合符号等；普通日常数字、日期、金额、版本号与一般百分比保持普通文本）时，直接写成可直接粘贴、肉眼立即可读的纯文本 Unicode 数学/科学特殊字符（例如 `Δt`、`Δt = t₂ - t₁`、`E = mc²`、`x₁² + x₂²`、`α ≤ β`、`∂f/∂t`、`√(a² + b²)`、`∑ᵢ₌₁ⁿ xᵢ`、`CO₂`、`H₂O`、`× ÷ ± ≈ ≠ ≤ ≥ ∞ ∂ ∇ → ∈ ℝ`；复杂分式写成紧凑可读形式如 `(a + b)/(c + d)`）。忠实转写口述的公式本身；仅提及定理或公式名称时按专有名词处理。");
 
     const numeralRule = compactOnDevice
-      ? "数字规范：数值、数量、序号、列举编号、时间与比例一律用阿拉伯数字（如 `1、2、3`、`1. 2. 3.`、`3 个`），不要写成中文“一、二、三”；仅固定成语与惯用词（如“一直”“一定”“统一”“唯一”）保留汉字。"
-      : "数字规范：口述的数值、数量、序号、并列列举编号、日期、时间、比例、倍数、参数及明确提到的数字一律优先使用阿拉伯数字（如 `1、2、3`、`1. 2. 3.`、`第 1 点`、`3 个`、`20%`），不要保留或改写成中文数字“一、二、三”；仅固定成语、熟语和构词成分（如“一定”“一直”“一般”“统一”“唯一”“一方面”“一举两得”）保留汉字。";
+      ? "数字规范：数值、数量、序号、列举编号、时间与比例一律用阿拉伯数字（如 `1、2、3`、`1. 2. 3.`、`3 个`）；固定成语与惯用词（如“一直”“一定”“统一”“唯一”）保留汉字。"
+      : "数字规范：口述的数值、数量、序号、并列列举编号、日期、时间、比例、倍数、参数及明确提到的数字一律优先使用阿拉伯数字（如 `1、2、3`、`1. 2. 3.`、`第 1 点`、`3 个`、`20%`）；固定成语、熟语和构词成分（如“一定”“一直”“一般”“统一”“唯一”“一方面”“一举两得”）保留汉字。";
 
     return `\n\n${nounRule}\n${formulaRule}\n${numeralRule}`;
   }
 
-  const nounRuleEn = "Proper nouns: When a localized/non-English name is used for a well-established foreign brand, company, product, institution, theorem, or person whose official English name is unambiguous and not yet stated, append the official English name in parentheses on first mention only. Never annotate native terms, already-English names, or uncertain mappings, and disambiguate polysemous words from context.";
+  const nounRuleEn = "Proper nouns: When a localized/non-English name is used for a well-established foreign brand, company, product, institution, theorem, or person whose official English name is unambiguous and omitted in the transcript, append the official English name in parentheses on first mention only. Leave native terms, already-English names, and uncertain mappings as spoken, and disambiguate polysemous words from context.";
   const formulaRuleEn = surface === "latex-markdown"
-    ? "Mathematical & scientific formulas: The user selected LaTeX source format. Always render dictated mathematical, physical, chemical, statistical, or algorithmic complexity symbols or equations (not ordinary prose numbers, dates, currency, or versions) as standard LaTeX—inline `$...$` for symbols/short expressions (e.g. `$\\Delta t$`, `$E = mc^2$`) and display `$$...$$` for standalone multi-term equations. Transcribe only what was spoken; never solve, simplify, or derive."
-    : "Mathematical & scientific formulas: The user selected Unicode symbol format. Always render dictated mathematical, physical, chemical, statistical, or complexity symbols or equations (not ordinary prose numbers, dates, currency, or versions) directly using paste-ready, human-readable Unicode mathematical and scientific characters (e.g. `Δt`, `E = mc²`, `x₁² + x₂²`, `α ≤ β`, `∂f/∂t`, `√(a² + b²)`, `CO₂`, `H₂O`, `× ÷ ± ≈ ≠ ≤ ≥ ∞ ∂ ∇ → ∈ ℝ`; compact readable fractions like `(a + b)/(c + d)`). Never output uncompiled LaTeX source (`$...$`, `$$...$$`, `\\(...)`, backslash commands like `\\Delta`, or raw `^2`/`_1`). Transcribe only what was spoken; never solve or derive.";
+    ? "Mathematical & scientific formulas: The user selected LaTeX source format. Render dictated mathematical, physical, chemical, statistical, or algorithmic complexity symbols or equations as standard LaTeX—inline `$...$` for symbols/short expressions (e.g. `$\\Delta t$`, `$E = mc^2$`) and display `$$...$$` for standalone multi-term equations—while keeping ordinary prose numbers, dates, currency, and versions as plain text. Transcribe strictly what was spoken."
+    : "Mathematical & scientific formulas: The user selected Unicode symbol format. Render dictated mathematical, physical, chemical, statistical, or complexity symbols or equations directly as paste-ready, human-readable Unicode mathematical and scientific characters (e.g. `Δt`, `E = mc²`, `x₁² + x₂²`, `α ≤ β`, `∂f/∂t`, `√(a² + b²)`, `CO₂`, `H₂O`, `× ÷ ± ≈ ≠ ≤ ≥ ∞ ∂ ∇ → ∈ ℝ`; compact readable fractions like `(a + b)/(c + d)`), while keeping ordinary prose numbers, dates, currency, and versions as plain text. Transcribe strictly what was spoken.";
 
   return `\n\n${nounRuleEn}\n${formulaRuleEn}`;
 }

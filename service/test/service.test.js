@@ -226,10 +226,9 @@ test("the model gets the cleanup prompt and the transcript as JSON", async () =>
   const [system, user] = model.calls[0].body.messages;
   assert.equal(system.role, "system");
   assert.ok(system.content.startsWith(CLEANUP_PROMPT));
-  assert.match(system.content, /Application identifier: "com\.apple\.mail"/);
-  assert.doesNotMatch(system.content, /Window title:|Text before the cursor:/);
+  assert.doesNotMatch(system.content, /com\.apple\.mail|Window title:|Text before the cursor:/);
   assert.equal(user.role, "user");
-  assert.deepEqual(JSON.parse(user.content), { raw_asr_transcript: RAW });
+  assert.deepEqual(JSON.parse(user.content), { raw_asr_transcript: RAW, editor_context: { application: "com.apple.mail" } });
   assert.equal(model.calls[0].body.messages.length, 2);
 });
 
@@ -241,6 +240,7 @@ test("saving the ASR Engineering prompt changes the next dictation on both recog
   const service = makeService({ model, stateDir });
   const input = { rawText: RAW, llm: ROUTE };
   const currentPrompt = () => model.calls.at(-1).body.messages[0].content;
+  const currentUser = () => JSON.parse(model.calls.at(-1).body.messages[1].content);
 
   await service.polish(input);
   assert.ok(currentPrompt().startsWith(CLEANUP_PROMPT));
@@ -249,7 +249,7 @@ test("saving the ASR Engineering prompt changes the next dictation on both recog
   await service.polish({ ...input, fieldContext: { before: "项目邮件" } });
   assert.match(currentPrompt(), /^Preserve the original paragraph breaks\./);
   assert.match(currentPrompt(), /JSON \{"text":"\.\.\."\}/u);
-  assert.match(currentPrompt(), /Text before the cursor: "项目邮件"/);
+  assert.equal(currentUser().editor_context.text_before_cursor, "项目邮件");
   assert.ok(!currentPrompt().includes(CLEANUP_PROMPT));
 
   await writeFile(file, "Keep each sentence short.");
@@ -686,9 +686,10 @@ test("the primary model receives full reasoning and prompt context across former
     assert.equal(body.reasoning_effort, "low");
     assert.equal(body.max_tokens, 2048);
     const prompt = body.messages[0].content;
+    const user = JSON.parse(body.messages[1].content);
     assert.ok(prompt.startsWith(CLEANUP_ZH_PROMPT));
-    assert.match(prompt, /cursor evidence/);
-    assert.match(prompt, /com\.example\.editor/);
+    assert.equal(user.editor_context.text_before_cursor, "cursor evidence");
+    assert.equal(user.editor_context.application, "com.example.editor");
   }
 });
 
@@ -786,12 +787,14 @@ test("the full prompt uses nearby terminology even in a short mixed-language rew
         selected: "Local terminology for this edit", windowTitle: "Project notes" },
     });
     assert.equal(result.text, fixture.text);
-    const system = model.calls[0].body.messages[0].content;
+    const [{ content: system }, { content: user }] = model.calls[0].body.messages;
     assert.ok(system.startsWith(CLEANUP_ZH_PROMPT));
-    assert.ok(system.includes(fixture.scene));
-    assert.match(system, /Window title: "Project notes"/);
-    assert.match(system, /Local terminology for this edit/);
-    assert.doesNotMatch(system, /Omitted distant text|sk-test-123456789012/);
+    assert.doesNotMatch(system, /Project notes|Local terminology/);
+    const context = JSON.parse(user).editor_context;
+    assert.ok(context.text_before_cursor.includes(fixture.scene));
+    assert.equal(context.window_title, "Project notes");
+    assert.equal(context.selected_text, "Local terminology for this edit");
+    assert.doesNotMatch(user, /Omitted distant text|sk-test-123456789012/);
     assert.equal(model.calls.length, 1);
   }
 });
@@ -919,7 +922,7 @@ test("snapshot reports readiness and counters", async () => {
   assert.equal(typeof after.promptVersion, "string");
 });
 
-test("the target field's text reaches the model in the addendum, redacted", async () => {
+test("the target field's text reaches the model in the user message, redacted", async () => {
   const model = fakeModel("Send the report on Wednesday.");
   const service = makeService({ model });
   await service.polish({
@@ -929,10 +932,11 @@ test("the target field's text reaches the model in the addendum, redacted", asyn
     fieldContext: { before: "Hi Emma, my token is sk-abcdefghijklmnopqrstuvwxyz", selected: "", after: "", windowTitle: "Re: report" },
   });
   const [system, user] = model.calls[0].body.messages;
-  assert.match(system.content, /Window title: "Re: report"/);
-  assert.match(system.content, /Text before the cursor: "Hi Emma/);
-  assert.doesNotMatch(system.content, /sk-abcdefghijklmnop/, "secrets in the field are redacted before leaving");
-  assert.deepEqual(JSON.parse(user.content), { raw_asr_transcript: RAW }, "the field never leaks into the user message");
+  assert.doesNotMatch(system.content, /Re: report|Hi Emma/, "the field stays out of the instructions");
+  const context = JSON.parse(user.content).editor_context;
+  assert.equal(context.window_title, "Re: report");
+  assert.match(context.text_before_cursor, /^Hi Emma/);
+  assert.doesNotMatch(user.content, /sk-abcdefghijklmnop/, "secrets in the field are redacted before leaving");
 });
 
 test("a dictated secret is redacted before it reaches the model", async () => {
@@ -1146,13 +1150,12 @@ test("explicit schedule correction removes the old time without removing a separ
   assert.match(result.text, /周三还是要发清单/);
 });
 
-test("a dictated question is not replaced by a statement when the draft drops its question form", async () => {
+test("repeated lines and missing question marks do not suppress the draft", async () => {
   for (const draft of ["请推迟发布。", "先检查发布计划。\n".repeat(5).trim()]) {
     const model = fakeModel(JSON.stringify({ text: draft }));
     const result = await makeService({ model }).polish({ rawText: "计划要推迟吗？", llm: ROUTE });
-    assert.equal(result.fallback, true);
-    assert.equal(result.reason, "unrelated-output");
-    assert.equal(result.text, "计划要推迟吗？");
+    assert.equal(result.fallback, false);
+    assert.ok(result.text.startsWith(draft.split("\n")[0]));
     assert.equal(model.calls.length, 1);
   }
 });

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { CLEANUP_PROMPT, CLEANUP_ZH_PROMPT, cleanupSystemPrompt, isChineseDominant } from "../lib/prompts/cleanup.js";
 import { directTranslatePrompt, TRANSLATE_PROMPT, translateBatches, translateUserMessage } from "../lib/prompts/translate.js";
-import { buildUserMessage, HARNESS_ADDENDUM_MARKER, PROMPT_SOURCES, PROMPT_VERSION, systemPromptFor, TASK_BOUNDARY_EN, TASK_BOUNDARY_ZH } from "../lib/prompt.js";
+import { buildUserMessage, EDITOR_CONTEXT_NOTE, HARNESS_ADDENDUM_MARKER, PROMPT_SOURCES, PROMPT_VERSION, systemPromptFor } from "../lib/prompt.js";
 import { dictationUsesMarkdown, splitLayoutDirection } from "../lib/dictation-format.js";
 
 test("the dictation prompt is the maintainer's cleanup.md, verbatim", () => {
@@ -67,25 +67,20 @@ test("named Agent handoffs allow Markdown only when the dictated draft is explic
   ]) assert.equal(dictationUsesMarkdown(input), false, input);
 });
 
-test("dictation prompts carry an explicit cleanup-not-answering task boundary", () => {
-  const zh = systemPromptFor({ rawText: "这个报错是不是缓存导致的？" });
-  assert.ok(zh.startsWith(CLEANUP_ZH_PROMPT));
-  assert.ok(zh.includes(TASK_BOUNDARY_ZH));
-  assert.match(zh, /不得回答、解释、给建议、补方案/u);
-  const en = systemPromptFor({ rawText: "Is this error caused by the cache?" });
-  assert.ok(en.startsWith(CLEANUP_PROMPT));
-  assert.ok(en.includes(TASK_BOUNDARY_EN));
-  assert.match(en, /never answer, explain, advise/u);
+test("cursor context travels in the user message; the system prompt only names it", () => {
+  const fieldContext = { windowTitle: "New Message", before: "Hi Emma,", after: "" };
+  const prompt = systemPromptFor({ fieldContext, appHint: "com.apple.mail" });
+  assert.equal(prompt, CLEANUP_PROMPT + EDITOR_CONTEXT_NOTE);
+  assert.doesNotMatch(prompt, /Hi Emma|New Message|com\.apple\.mail|HARNESS ADDENDUM/);
+  assert.deepEqual(JSON.parse(buildUserMessage({ rawText: "Thanks", fieldContext, appHint: "com.apple.mail" })), {
+    raw_asr_transcript: "Thanks",
+    editor_context: { application: "com.apple.mail", window_title: "New Message", text_before_cursor: "Hi Emma," },
+  });
 });
 
-test("only the cursor context rides in the addendum", () => {
-  const prompt = systemPromptFor({ fieldContext: { windowTitle: "New Message", before: "Hi Emma,", after: "" } });
-  const [base, addendum] = prompt.split(HARNESS_ADDENDUM_MARKER);
-  assert.equal(base.trimEnd(), CLEANUP_PROMPT);
-  assert.match(addendum, /Window title: "New Message"/);
-  assert.match(addendum, /Text before the cursor: "Hi Emma,"/);
-  assert.match(addendum, /Never copy, continue, quote or answer it as the output/u);
-  assert.doesNotMatch(addendum, /Selected text|Text after the cursor|dictionary|spelled/i);
+test("the compact on-device prompt keeps the context addendum", () => {
+  const prompt = systemPromptFor({ rawText: "你好你好", fieldContext: { before: "项目邮件" }, compactOnDevice: true });
+  assert.match(prompt.split(HARNESS_ADDENDUM_MARKER)[1], /Text before the cursor: "项目邮件"/);
 });
 
 test("the user message has the shape the examples use", () => {
