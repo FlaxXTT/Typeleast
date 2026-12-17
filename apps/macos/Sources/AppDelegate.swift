@@ -3,6 +3,7 @@ import AVFoundation
 import Carbon.HIToolbox
 import LocalAuthentication
 import ServiceManagement
+import UniformTypeIdentifiers
 
 // AppDelegate.swift - lifecycle, hotkeys, windows and the actions the UI calls.
 // DictationController owns recording, service requests and insertion.
@@ -1079,6 +1080,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, MenuActionTarget, AppA
         HubFeedback.shared.show(L10n.text("记录已删除"),
                                 undo: { history.undoRemoval(id: id) },
                                 expired: { history.finishRemoval(id: id) })
+    }
+
+    func exportHistoryJSON() {
+        let entries = HistoryStore.shared.entries
+        guard !entries.isEmpty else { return }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd"
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "typeleast-history-\(formatter.string(from: Date())).json"
+        panel.allowedContentTypes = [.json]
+        panel.canCreateDirectories = true
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            let data = try HistoryStore.exportJSON(entries)
+            try data.write(to: url, options: .atomic)
+            try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+            HubFeedback.shared.show(L10n.text("已导出历史为 JSON"))
+        } catch {
+            HubFeedback.shared.show(L10n.text("导出失败"))
+        }
     }
 
     func clearHistory() {

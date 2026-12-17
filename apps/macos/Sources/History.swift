@@ -496,5 +496,18 @@ final class HistoryStore {
         }
     }
 
+    /// Pretty-printed JSON for user-initiated export (omits temporary local audio paths).
+    static func exportJSON(_ entries: [LocalHistoryEntry]) throws -> Data {
+        let portable = entries.map { entry -> LocalHistoryEntry in
+            var copy = entry
+            copy.audioPath = nil
+            return copy
+        }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        encoder.dateEncodingStrategy = .iso8601
+        return try encoder.encode(portable)
+    }
+
     static func newID() -> String { UUID().uuidString }
 }

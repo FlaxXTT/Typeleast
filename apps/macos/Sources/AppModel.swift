@@ -82,6 +82,7 @@ protocol AppActions: AnyObject {
     func reviewEntry(id: String)
     func retryEntry(id: String)
     func deleteEntry(id: String)
+    func exportHistoryJSON()
     func clearHistory()
     func unlockCredentials()
     func openRecommendedApp(_ bundle: String)

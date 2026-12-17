@@ -549,6 +549,16 @@ struct HistoryPage: View {
         VStack(alignment: .leading, spacing: 0) {
             PageHeader(title: HubPage.history.title) {
                 HStack(spacing: 10) {
+                    Button {
+                        model.actions?.exportHistoryJSON()
+                    } label: {
+                        Label(L10n.text("导出 JSON"), systemImage: "square.and.arrow.up")
+                            .font(InterfaceTypography.localized(12, weight: .medium))
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(model.history.isEmpty)
+                    .hoverFeedback(.fixed)
                     Picker(L10n.text("保留"), selection: model.setting(\.historyRetention, then: {
                         HistoryStore.shared.applyRetention(Settings.shared.historyRetention)
                     })) {

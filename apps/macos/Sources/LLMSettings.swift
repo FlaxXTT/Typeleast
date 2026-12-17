@@ -453,7 +453,7 @@ extension Settings {
     func configuredCleanupRoute(_ original: LLMRoute, full: Bool) -> LLMRoute {
         var route = original
         let capability = LLMThinkingCache().capabilities(for: route.baseURL)[route.model.lowercased()]
-        route.thinkingMode = .providerDefault
+        route.thinkingMode = capability == nil ? nil : .providerDefault
         route.thinkingControl = capability?.control
         if capability?.mode == .toggle {
             route.thinkingMode = full && cleanupThinking ? .enabled : .disabled
