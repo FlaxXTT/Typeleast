@@ -171,4 +171,10 @@ test("explicit cleanup thinking settings reach the provider without silent fallb
   const rejects = fakeFetch(() => status(400));
   await assert.rejects(completeOpenAI({ ...settings, route, fetchImpl: rejects }), { code: "HTTP_400" });
   assert.equal(rejects.calls.length, 1);
+
+  // DeepSeek turns thinking on if the field is omitted, so "default" without effort must keep thinking disabled.
+  const dsSent = fakeFetch(() => ok("OK"));
+  const dsRoute = normalizeRoute({ ...ROUTE, baseURL: "https://api.deepseek.com", model: "deepseek-flash", thinkingMode: "default" });
+  await completeOpenAI({ ...settings, route: dsRoute, fetchImpl: dsSent });
+  assert.deepEqual(dsSent.calls[0].body.thinking, { type: "disabled" });
 });

@@ -260,7 +260,10 @@ export async function completeOpenAI(options) {
   let extra = !isDeepSeekHost(route.host) && thinkingSwitchRejected.has(thinkingKey) ? {} : noThinkingFields(route.host, route.model);
   const effort = route.thinkingMode ? safeEffort(route.reasoningEffort) : deepSeekEffort(route.host, route.reasoningEffort);
   if (effort) extra = { thinking: { type: "enabled" }, reasoning_effort: effort };
-  if (route.thinkingMode) extra = thinkingFields(route.thinkingControl ?? thinkingControl(route.host), route.thinkingMode, effort);
+  if (route.thinkingMode) {
+    const fields = thinkingFields(route.thinkingControl ?? thinkingControl(route.host), route.thinkingMode, effort);
+    extra = (route.thinkingMode === "default" && !effort && isDeepSeekHost(route.host)) ? extra : fields;
+  }
   let triedWithoutThinkingSwitch = false;
   let budget = maxTokens;
   let widened = false;
