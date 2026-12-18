@@ -964,8 +964,23 @@ do {
 
     capsule.processing(activity: .transcription)
     let recognitionTitle = capsule.thinkingTitle
-    check("recognition picks a title from the five selected words",
-          ["Musing", "Mulling", "Reflect", "Ponder", "Meditate"].contains(recognitionTitle))
+    check("recognition picks a title from the curated dictation word list",
+          RecordingBarModel.dictationTitles.contains(recognitionTitle))
+    check("dictation title list has expanded variety", RecordingBarModel.dictationTitles.count >= 24)
+    var bagTest = RecordingBarModel()
+    var seenTitles = Set<String>()
+    for _ in 0..<RecordingBarModel.dictationTitles.count {
+        bagTest.showRecording(destination: "Test")
+        bagTest.processing(activity: .transcription)
+        seenTitles.insert(bagTest.thinkingTitle)
+    }
+    checkEq("dictation title shuffle bag cycles through every word without repeating",
+            seenTitles.count, RecordingBarModel.dictationTitles.count)
+    bagTest.showRetry(attempt: 2, total: 5, offline: false)
+    checkEq("retry state displays Retrying title", bagTest.thinkingTitle, "Retrying")
+    checkEq("retry state displays attempt counter", bagTest.thinkingSubtitle, "2 / 5")
+    bagTest.clearRetry()
+    check("clearing retry restores dictation title", RecordingBarModel.dictationTitles.contains(bagTest.thinkingTitle))
     check("recognition leaves the second line empty", capsule.thinkingSubtitle == nil)
     let recognitionWidth = PillView.width(for: capsule, limit: 120)
     let liveView = PillView(frame: NSRect(x: 0, y: 0, width: recognitionWidth, height: PillView.height))
