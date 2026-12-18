@@ -2,6 +2,11 @@
 
 每个版本的安装包都在 [Releases](https://github.com/FlaxXTT/Typeleast/releases) 页面。
 
+## 2.1.59（2026-12-17）
+
+- macOS 与 Windows：收紧听写光标上下文上限（`before: 200`、`selected: 200`、`after: 80`、`windowTitle: 80`），保留拼写消歧与光标衔接同时减少噪声与输入 token。
+- macOS 与 Windows：公式渲染提示词改为按需注入（仅在原话出现数学/物理/化学/统计/复杂度线索时附加），日常口述的 system prompt 体积显著瘦身。
+
 ## 2.1.58（2026-12-17）
 
 - macOS 与 Windows：听写光标上下文与应用标识从系统提示词移入用户消息 JSON 的 `editor_context` 字段，实现指令与数据隔离；移除硬规则保真闸门，并将 `smart-notation` 提示词统一改为正向表述。
