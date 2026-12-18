@@ -55,7 +55,7 @@ export function redactSecrets(text) {
 }
 
 /** Per-field ceilings for the target-field context, in characters. */
-export const FIELD_CONTEXT_LIMITS = { before: 800, selected: 400, after: 300, windowTitle: 200 };
+export const FIELD_CONTEXT_LIMITS = { before: 200, selected: 200, after: 80, windowTitle: 80 };
 
 /**
  * Decode the `x-voice-context` header: base64 of a JSON object

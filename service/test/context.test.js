@@ -54,6 +54,7 @@ test("field context header is base64 JSON, bounded, and dropped when malformed",
   const header = Buffer.from(JSON.stringify({ before: "x".repeat(2000) + "END", selected: "sel", after: "after", windowTitle: "Title" })).toString("base64");
   const parsed = parseFieldContext(header);
   assert.equal(parsed.before.length, FIELD_CONTEXT_LIMITS.before);
+  assert.deepEqual(FIELD_CONTEXT_LIMITS, { before: 200, selected: 200, after: 80, windowTitle: 80 });
   assert.ok(parsed.before.endsWith("END"), "the text nearest the cursor survives");
   assert.equal(parsed.windowTitle, "Title");
   assert.equal(parseFieldContext("%%%not-base64"), null);
