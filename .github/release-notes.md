@@ -3,15 +3,15 @@ TypeLeast：按一下，说话。再按一下，文字写到光标处。
 ## 本次更新 / What is new
 
 <!-- typeleast-update:zh -->
-- 超长口述支持 30~60 分钟录音与秒级整理：单次听写上限默认放宽至 30 分钟（最高 60 分钟）；超过 1,500 字的长稿自动按句边界分块、4 路并发整理，并附带前块末尾 120 字衔接上下文，既不撞单次 token 上限，也能在 10 秒级完成 30 分钟长稿整理。
-- 听写架构与忠实性全面优化：光标上下文与应用标识移入用户消息 JSON（`editor_context`）并收紧长度上限（200/200/80/80）；公式渲染规则按需注入；修复 DeepSeek 思考能力缓存过期后暗中开启思考导致短句慢与偶发代答的 Bug。
-- macOS 历史页新增 **「导出 JSON」** 按钮，可一键导出已解锁的历史记录。
+- 豆包长录音稳定性与重试全面升级：支持 2.5~3 分钟静音点自动分段续连，彻底避免 30~60 分钟长录音单条 WebSocket 断流；失败重传升级为 3 路并发 + 20 倍速发送。
+- 网络检测与多轮自动重试：新增系统离线检测（`NWPathMonitor`），网络波动或服务端临时异常自动退避重试（ASR 最多 5 次、LLM 最多 4 次尝试），彻底失败时立即退出并清晰报出错误码。
+- 胶囊动效与词库焕新：重试态升级为纯白极简「断桥火花跃迁 → 连上瞬间磁吸合拢 + 涟漪 → 无缝汇入双螺旋」120Hz 动效；识别态主词库从 5 词扩充至 24 词洗牌无重复队列，告别高频重复。
 <!-- /typeleast-update -->
 
 <!-- typeleast-update:en -->
-- Long-form dictation (30–60 min) with fast parallel cleanup: raised the macOS dictation recording cap to 30 min by default (up to 60 min), and added sentence-aware 4-way parallel chunked cleanup for transcripts over 1,500 chars with 120-char read-only continuity context.
-- Cleaner, faster dictation pipeline: cursor context now travels in `editor_context` inside user JSON with tighter bounds (200/200/80/80), formula rules inject on demand, and fixed the expired DeepSeek thinking-cache bug that silently enabled thinking on short dictations.
-- Added an **Export JSON** button to the macOS History toolbar for exporting unlocked dictation history.
+- Rock-solid long-form Doubao ASR: live streaming now rolls cleanly across fresh WebSockets at quiet pauses every 2.5–3 minutes (eliminating single-stream timeouts on 30–60 min takes), and offline replay runs 3-way parallel at 20x real-time.
+- Network reachability & resilient retries: added live OS offline detection (`NWPathMonitor`), multi-attempt exponential backoff (up to 5 ASR retries, 4 LLM transport attempts), and clear exit notices with exact error codes when persistent failures occur.
+- Sculpted monochrome capsule & expanded vocabulary: retrying now plays a 120Hz pure-white broken-bridge leap with magnetic spring-snap reconnect into the cleanup helix, and the dictation title list expanded from 5 to 24 shuffle-bag words.
 <!-- /typeleast-update -->
 
 ## 安装 / Installation
