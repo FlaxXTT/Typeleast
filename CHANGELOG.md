@@ -2,6 +2,11 @@
 
 每个版本的安装包都在 [Releases](https://github.com/FlaxXTT/Typeleast/releases) 页面。
 
+## 2.1.60（2026-12-17）
+
+- macOS 与 Windows：超长口述（> 1,500 字）自动按句边界分块并采用 4 路有界并发整理，附带前块末尾 120 字只读衔接上下文，避免撞单次 `max_tokens` 上限并将 30 分钟长录音整理时间压至秒级。
+- macOS：放宽单次听写录音上限至默认 30 分钟（最高 60 分钟）。
+
 ## 2.1.59（2026-12-17）
 
 - macOS 与 Windows：收紧听写光标上下文上限（`before: 200`、`selected: 200`、`after: 80`、`windowTitle: 80`），保留拼写消歧与光标衔接同时减少噪声与输入 token。

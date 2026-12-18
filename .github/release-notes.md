@@ -3,13 +3,15 @@ TypeLeast：按一下，说话。再按一下，文字写到光标处。
 ## 本次更新 / What is new
 
 <!-- typeleast-update:zh -->
-- 听写提示词与上下文进一步瘦身：光标上下文收紧为最近 200 字前文 / 80 字后文，公式渲染规则改为仅在口述涉及数学/科学表达式时按需注入，日常口述响应更轻快、干扰更少。
-- 包含 2.1.58 全部改进：光标上下文移入 `editor_context`、修复 DeepSeek 思考缓存过期 Bug、macOS 历史页新增「导出 JSON」按钮。
+- 超长口述支持 30~60 分钟录音与秒级整理：单次听写上限默认放宽至 30 分钟（最高 60 分钟）；超过 1,500 字的长稿自动按句边界分块、4 路并发整理，并附带前块末尾 120 字衔接上下文，既不撞单次 token 上限，也能在 10 秒级完成 30 分钟长稿整理。
+- 听写架构与忠实性全面优化：光标上下文与应用标识移入用户消息 JSON（`editor_context`）并收紧长度上限（200/200/80/80）；公式渲染规则按需注入；修复 DeepSeek 思考能力缓存过期后暗中开启思考导致短句慢与偶发代答的 Bug。
+- macOS 历史页新增 **「导出 JSON」** 按钮，可一键导出已解锁的历史记录。
 <!-- /typeleast-update -->
 
 <!-- typeleast-update:en -->
-- Leaner dictation prompts and context: tightened cursor-context limits (200 chars before / 80 chars after cursor) and made formula-rendering rules conditional on math/science cues so everyday prose dictations stay fast and focused.
-- Includes all 2.1.58 improvements: `editor_context` in user JSON, DeepSeek expired thinking-cache fix, and the macOS History **Export JSON** button.
+- Long-form dictation (30–60 min) with fast parallel cleanup: raised the macOS dictation recording cap to 30 min by default (up to 60 min), and added sentence-aware 4-way parallel chunked cleanup for transcripts over 1,500 chars with 120-char read-only continuity context.
+- Cleaner, faster dictation pipeline: cursor context now travels in `editor_context` inside user JSON with tighter bounds (200/200/80/80), formula rules inject on demand, and fixed the expired DeepSeek thinking-cache bug that silently enabled thinking on short dictations.
+- Added an **Export JSON** button to the macOS History toolbar for exporting unlocked dictation history.
 <!-- /typeleast-update -->
 
 ## 安装 / Installation
