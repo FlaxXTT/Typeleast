@@ -4,10 +4,10 @@ import { mapOutsideLiterals } from "./punctuation.js";
 // Cased letters let adjacent text in uncased scripts delimit an alphabetic spelling.
 const letter = String.raw`\p{Cased}\p{M}*`;
 const edge = String.raw`[\p{Cased}\p{M}\p{N}\p{Pd}/／]`;
-const spelling = String.raw`${letter}(?:(?:[ \t]*[\p{Pd}/／][ \t]*${letter}){2,}|(?:[ \t]+${letter}){3,})`;
+const spelling = String.raw`${letter}(?:(?:[ \t]*[\p{Pd}/／,，、][ \t]*${letter}){2,}|(?:[ \t]+${letter}){3,})`;
 const spelledWord = new RegExp(String.raw`(?<!${edge})${spelling}(?!${edge})`, "gu");
-const echo = new RegExp(String.raw`(?<!${edge})((?:${letter}){2,})(?:[ \t]*[,，:：][ \t]*|[ \t]+)(${spelling})(?!${edge})`, "gu");
-const separators = /[ \t\p{Pd}/／]+/gu;
+const echo = new RegExp(String.raw`(?<!${edge})((?:${letter}){2,})(?:[ \t]*[,，、:：][ \t]*|[ \t]+)(${spelling})(?!${edge})`, "gu");
+const separators = /[ \t\p{Pd}/／,，、]+/gu;
 const assemble = (spelling) => spelling.replace(separators, "");
 const wordsIn = (text) => text.normalize("NFC").toLowerCase().match(/[\p{Cased}\p{M}\p{N}]+/gu) ?? [];
 

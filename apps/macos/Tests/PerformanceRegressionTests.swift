@@ -192,8 +192,9 @@ func dashboardWindowTests() {
     hub.reopenMainWindow()
     check("Dock restores the minimized Home window", waitFor { window.isVisible && !window.isMiniaturized })
     hub.applicationDidBecomeActive()
-    checkEq("restoring the minimized window does not restart the Home mask", model.homePresentationID, nextPresentation)
-    check("restoring does not suspend the existing Home view", !model.homePresentationSuspended)
+    let restoredPresentation = nextPresentation &+ 1
+    checkEq("restoring the minimized window replays the Home mask", model.homePresentationID, restoredPresentation)
+    check("restoring unsuspends the Home view", !model.homePresentationSuspended)
 
     let initialPalette = model.sidebarBrandPalette
     model.navigate(to: .history)
@@ -202,7 +203,7 @@ func dashboardWindowTests() {
     checkEq("the Dock leaves the visible History page open", model.page, .history)
     hub.applicationDidBecomeActive()
     check("returning to a History window preserves the page and Home presentation",
-          model.page == .history && model.homePresentationID == nextPresentation)
+          model.page == .history && model.homePresentationID == restoredPresentation)
     hub.show(page: .history)
     checkEq("explicit history navigation is preserved", model.page, .history)
     hub.openMainWindow()

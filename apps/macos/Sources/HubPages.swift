@@ -683,7 +683,8 @@ struct HistoryRow: View {
 
     private var retryTitle: String? {
         if entry.canRetryCleanup { return L10n.text("重试整理") }
-        return canRetry ? L10n.text("用这段录音重试") : nil
+        if canRetry { return L10n.text("用这段录音重试") }
+        return entry.canRepolishFromRaw ? L10n.text("重新整理") : nil
     }
 
     private var mode: VoiceStrength? {
@@ -885,8 +886,8 @@ private struct HistoryDetail: View {
                         copyFeedback = UUID()
                     }.buttonStyle(PrimaryButtonStyle())
                 }
-                if entry.canRetryCleanup || (entry.recognitionFailure != nil && entry.retryAudioURL() != nil) {
-                    Button(L10n.text(entry.canRetryCleanup ? "重试整理" : "用这段录音重试")) {
+                if entry.canRetryCleanup || entry.canRepolishFromRaw || (entry.recognitionFailure != nil && entry.retryAudioURL() != nil) {
+                    Button(L10n.text(entry.canRetryCleanup ? "重试整理" : entry.recognitionFailure != nil ? "用这段录音重试" : "重新整理")) {
                         model.actions?.retryEntry(id: entry.id)
                     }.buttonStyle(SecondaryButtonStyle()).disabled(model.phase != .idle)
                 }

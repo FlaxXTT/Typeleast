@@ -52,8 +52,11 @@ final class HubWindowController: NSObject, NSWindowDelegate {
 
     func reopenMainWindow() {
         if let window, window.isMiniaturized {
-            homePresentationPending = false
+            homePresentationPending = true
+            model.homePresentationSuspended = true
+            requestedRestorePage = .home
             window.deminiaturize(nil)
+            NSApp.activate(ignoringOtherApps: true)
             window.makeKeyAndOrderFront(nil)
             return
         }
@@ -62,8 +65,13 @@ final class HubWindowController: NSObject, NSWindowDelegate {
             openMainWindow()
             return
         }
+        if NSApp.isHidden {
+            homePresentationPending = true
+            model.homePresentationSuspended = true
+            openMainWindow()
+            return
+        }
         guard !NSApp.isActive || NSApp.keyWindow == nil else { return }
-        if NSApp.isHidden { NSApp.unhide(nil) }
         NSApp.activate(ignoringOtherApps: true)
         (settingsWindow.visibleWindow ?? window).makeKeyAndOrderFront(nil)
     }
@@ -85,10 +93,11 @@ final class HubWindowController: NSObject, NSWindowDelegate {
         if window.isMiniaturized { window.deminiaturize(nil) }
         window.makeKeyAndOrderFront(nil)
         if NSApp.isActive { playHomePresentationIfVisible() }
-        // AppKit lays out the title bar again on first presentation. Reposition the
-        // native buttons afterwards so they stay inside the window curve.
-        DispatchQueue.main.async { [weak window] in
+        // AppKit lays out the title bar again on first presentation, and activation
+        // can complete asynchronously after makeKeyAndOrderFront.
+        DispatchQueue.main.async { [weak self, weak window] in
             if let window { AppWindowStyle.round(window) }
+            self?.playHomePresentationIfVisible()
         }
     }
 
@@ -171,14 +180,17 @@ final class HubWindowController: NSObject, NSWindowDelegate {
     }
 
     func windowWillMiniaturize(_ notification: Notification) {
-        homePresentationPending = false
+        homePresentationPending = true
+        model.homePresentationSuspended = true
     }
 
     func windowDidDeminiaturize(_ notification: Notification) {
-        homePresentationPending = false
-        if let page = requestedRestorePage {
-            requestedRestorePage = nil
-            present(page)
+        let target = requestedRestorePage ?? .home
+        requestedRestorePage = nil
+        present(target)
+        playHomePresentationIfVisible()
+        DispatchQueue.main.async { [weak self] in
+            self?.playHomePresentationIfVisible()
         }
     }
 

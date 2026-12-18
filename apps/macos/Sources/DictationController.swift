@@ -584,7 +584,7 @@ final class DictationController {
         guard phase == .idle else { return }
         guard let entry = history.entries.first(where: { $0.id == id }) else { return }
         let audio = entry.retryAudioURL()
-        if entry.canRetryCleanup {
+        if entry.canRetryCleanup || (audio == nil && entry.canRepolishFromRaw) {
             model.retryingHistoryID = id
             sendToServer(audioURL: nil, appBundleId: entry.app ?? "", language: entry.language,
                          strength: entry.strength, keepAudioPath: nil, seconds: entry.seconds, field: nil, insert: false,
