@@ -185,7 +185,7 @@ enum OnlineASR {
                                               doubaoSpeechSmoothing: false)
         return try await connect(request, duration: duration(pcm), responseTimeout: 1.5) { socket in
             try await recognizeDoubao(socket, language: language, meeting: false, configuration: neutral) { send in
-                try await sendPCM(pcm, send: send)
+                try await sendPCM(pcm, chunkBytes: 6_400, paceMilliseconds: 10, send: send)
             }.text
         }
     }
@@ -301,7 +301,7 @@ enum OnlineASR {
             result = try await connect(request, duration: duration(pcm)) { socket in
                 try await recognizeDoubao(socket, language: language, meeting: meeting,
                                           configuration: configuration) { send in
-                    try await sendPCM(pcm, send: send)
+                    try await sendPCM(pcm, chunkBytes: 6_400, paceMilliseconds: 10, send: send)
                 }
             }
         case .funASR:
@@ -454,16 +454,19 @@ enum OnlineASR {
         }
     }
 
-    /// Pace chunks at the rate in the providers' WebSocket examples.
-    private static func sendPCM(_ pcm: Data, send: (Data, Bool) async throws -> Void) async throws {
-        let chunkBytes = 3_200
+    /// Send an already-recorded PCM buffer. Doubao accepts 200 ms frames at 20x
+    /// real-time on replay/retry so a 3.5-minute retry takes ~11s instead of 217s.
+    private static func sendPCM(_ pcm: Data, chunkBytes: Int = 3_200, paceMilliseconds: Int = 100,
+                                send: (Data, Bool) async throws -> Void) async throws {
         var offset = pcm.startIndex
         while offset < pcm.endIndex {
             try Task.checkCancellation()
             let end = min(offset + chunkBytes, pcm.endIndex)
             try await send(pcm.subdata(in: offset..<end), end == pcm.endIndex)
             offset = end
-            if offset < pcm.endIndex { try await Task.sleep(for: .milliseconds(100)) }
+            if offset < pcm.endIndex, paceMilliseconds > 0 {
+                try await Task.sleep(for: .milliseconds(paceMilliseconds))
+            }
         }
     }
 
