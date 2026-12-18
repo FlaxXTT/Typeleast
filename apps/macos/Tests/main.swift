@@ -1203,6 +1203,48 @@ do {
     check("cancelling a Doubao take stops the uploader without finalizing it",
           pumpLive { lock.withLock { cancelledWithoutFinalizing } })
 
+    // Rolling-segment Doubao streaming & offline PCM splitting must preserve every byte in order.
+    var rollingBytes = Data()
+    let frameBytes = Recorder.bytesPerSecond / 10
+    for i in 0..<8 {
+        var frame = Data(count: frameBytes)
+        if i != 4 { // make frame 4 silent so soft split prefers it
+            frame.withUnsafeMutableBytes { raw in
+                let ptr = raw.bindMemory(to: Int16.self)
+                for s in 0..<(frameBytes / 2) { ptr[s] = Int16(8000).littleEndian }
+            }
+        }
+        rollingBytes.append(frame)
+    }
+    let splitOffline = OnlineASR.splitDoubaoPCM(rollingBytes, softMaxBytes: frameBytes * 3, hardMaxBytes: frameBytes * 6)
+    checkEq("splitDoubaoPCM splits long audio into multiple segments", splitOffline.count, 2)
+    checkEq("splitDoubaoPCM preserves every byte", splitOffline.reduce(Data()) { $0 + $1.pcm }, rollingBytes)
+    checkEq("splitDoubaoPCM picks the quiet frame inside the soft-to-hard window", splitOffline[0].pcm.count, frameBytes * 5)
+    checkEq("joinTranscriptSegments joins Chinese without extra spaces and separates ASCII words",
+            OnlineASR.joinTranscriptSegments(["第一段。", "第二段", "hello", "world"]), "第一段。第二段hello world")
+
+    let segAudio = DoubaoLiveAudio(recorder: recorder)
+    segAudio.finish(byteCount: rollingBytes.count, pcm: rollingBytes)
+    var segCollected = Data()
+    var segCount = 0
+    var segDone = false
+    let segTask = Task.detached {
+        var offset = 0
+        while true {
+            let step = try await segAudio.sendSegment(from: offset, softMaxBytes: frameBytes * 3, hardMaxBytes: frameBytes * 6) { chunk, _ in
+                lock.withLock { segCollected.append(chunk) }
+            }
+            lock.withLock { segCount += 1 }
+            offset = step.nextOffset
+            if !step.moreAudio { break }
+        }
+        lock.withLock { segDone = true }
+    }
+    check("DoubaoLiveAudio.sendSegment finishes multi-segment rolling stream", pumpLive { lock.withLock { segDone } })
+    checkEq("DoubaoLiveAudio.sendSegment rolls into 2 segments", lock.withLock { segCount }, 2)
+    checkEq("DoubaoLiveAudio.sendSegment delivers every byte exactly once", lock.withLock { segCollected }, rollingBytes)
+    segTask.cancel()
+
     var recoveryChecks: [(String, Bool)]?
     let recovery = Task.detached {
         var checks: [(String, Bool)] = []
