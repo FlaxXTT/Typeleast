@@ -28,6 +28,7 @@ import { timing } from "./timing.js";
 import { isAppleIntelligence } from "../openai-compat.js";
 import { agentEffortAddendum, detectAgentTarget } from "../effort-hint.js";
 import { detectFormulaSurface, normalizeFormulaFormat, normalizeUnicodeMathOutput, smartNotationAddendum } from "../smart-notation.js";
+import { LONG_DICTATION_CONCURRENCY, LONG_DICTATION_OVERLAP_CHARS, mergeUsage, runWithConcurrency, splitDictationChunks } from "../dictation-chunks.js";
 import { dictationFormatInstruction, dictationUsesMarkdown, explicitlyEnumeratesPoints, losesLiteralRepeat, normalizeDictationSubpoints, plainDictationText, removeMechanicalRepeats, separateProseTopics, splitLayoutDirection, spaceDictationParagraphs } from "../dictation-format.js";
 
 function spellingInstruction(request, rawText, redact) {
@@ -71,32 +72,39 @@ export async function runDictation(ctx, { cleanupOverride = "", pendingCorrectio
   const redacted = ctx.redact(rawText);
   const fallbackDraft = () => dictationFallback(ctx.rawText, { formatProse: !markdown });
   const fieldContext = redactFieldContext(normalizeFieldContext(request.fieldContext), redactOn);
-  try {
+  const needsSymbolInstruction = Boolean(request.spokenSymbols?.required?.length);
+  const targetWindowTitle = request.targetWindowTitle ?? request.fieldContext?.windowTitle;
+  const agentTarget = !compactZhOnDevice
+    ? detectAgentTarget(request.appHint, targetWindowTitle)
+    : null;
+  const formulaFormat = normalizeFormulaFormat(request.formulaFormat);
+  const formulaSurface = detectFormulaSurface({ formulaFormat });
+  const requestedList = requestedFormat === "bullets" ? layoutOverride : undefined;
+  const variantsAddendum = variantInstruction(parseVariants(request.variants));
+  const cleanedOverride = ctx.redact(activeOverride);
+
+  async function polishPiece({ pieceRaw, pieceContext, pieceTask, includeAgentEffort, allowIntentReview }) {
+    const pieceRedacted = ctx.redact(pieceRaw);
+    const pieceExplicitOutline = !requestedFormat && explicitlyEnumeratesPoints(pieceRaw);
+    const pieceRevisits = /(?:回到|再说)(?:刚才|之前|前面)|(?:对了|说回|关于)[^。！？\n]{0,18}(?:还要|补充)|\b(?:back to|one more thing about)\b/iu.test(maskLiterals(pieceRaw));
     const prompt = systemPromptFor({
       appHint: request.appHint,
-      fieldContext,
-      cleanupOverride: ctx.redact(activeOverride),
-      rawText: redacted,
+      fieldContext: pieceContext,
+      cleanupOverride: cleanedOverride,
+      rawText: pieceRedacted,
       compactOnDevice: compactZhOnDevice,
     });
-    const needsSymbolInstruction = Boolean(request.spokenSymbols?.required?.length);
-    const targetWindowTitle = request.targetWindowTitle ?? request.fieldContext?.windowTitle;
-    const agentTarget = !compactZhOnDevice
-      ? detectAgentTarget(request.appHint, targetWindowTitle)
-      : null;
-    const formulaFormat = normalizeFormulaFormat(request.formulaFormat);
-    const formulaSurface = detectFormulaSurface({ formulaFormat });
     const notationAddendum = smartNotationAddendum({
-      rawText: redacted,
+      rawText: pieceRedacted,
       formulaFormat,
       compactOnDevice: compactZhOnDevice,
     });
     const system = prompt
-      + (explicitOutline
+      + (pieceExplicitOutline
         ? (compactZhOnDevice ? "\n主项用 1.、2. 编号，细节随主项成句，密集清单可用缩进的 •。" : "\nUse 1., 2., 3. for explicit main points and keep details with their main point. Indent • lines only for dense checklists.")
         : "")
-      + (!requestedFormat && !explicitOutline && !activeOverride && revisitsTopic
-        ? (isChineseDominant(rawText)
+      + (!requestedFormat && !pieceExplicitOutline && !activeOverride && pieceRevisits
+        ? (isChineseDominant(pieceRaw)
           ? "\n补充前文时，先按任务各写一个编号主项，再把迟说的要求放入所属主项；同一任务无须编号。"
           : "\nNumber distinct tasks and move late details under the task they qualify. A single task needs no number.")
         : "")
@@ -106,60 +114,137 @@ export async function runDictation(ctx, { cleanupOverride = "", pendingCorrectio
         : "")
       + (markdown ? dictationFormatInstruction(true) : (needsSymbolInstruction ? dictationFormatInstruction(false) : ""))
       + notationAddendum
-      + spellingInstruction(request, rawText, ctx.redact)
-      + variantInstruction(parseVariants(request.variants))
-      + (agentTarget ? agentEffortAddendum(agentTarget) : "");
+      + spellingInstruction(request, pieceRaw, ctx.redact)
+      + variantsAddendum
+      + (includeAgentEffort && agentTarget ? agentEffortAddendum(agentTarget) : "");
     // The transcript is redacted on the way OUT to the provider: a dictated key or
     // password must not reach the model. The user gets the model's text (or the original).
-    const requestedList = requestedFormat === "bullets" ? layoutOverride : undefined;
     const user = compactZhOnDevice
-      ? (requestedList ? redacted + "\n" + requestedList : redacted)
-      : buildUserMessage({ rawText: redacted, requestedFormat: requestedList, fieldContext, appHint: request.appHint });
-    ctx.progress("generating");
-    const budget = cleanupParameters(rawText, request.strength, config);
+      ? (requestedList ? pieceRedacted + "\n" + requestedList : pieceRedacted)
+      : buildUserMessage({ rawText: pieceRedacted, requestedFormat: requestedList, fieldContext: pieceContext, appHint: request.appHint });
+    const budget = cleanupParameters(pieceRaw, request.strength, config);
     if (route.reasoningEffort || route.thinkingMode === "enabled") {
       budget.maxTokens = Math.min(config.maxOutputTokens ?? 8192, 8192);
       budget.timeoutMs = Math.min(config.timeoutMs ?? 300000, Math.max(budget.timeoutMs, 90000));
     }
-    const modelOptions = { ...budget, signal: task.signal, retryBudget: task };
+    const modelOptions = { ...budget, signal: pieceTask.signal, retryBudget: pieceTask };
     let result = await ctx.complete({ ...modelOptions, system, user });
-    task.assertTime();
+    pieceTask.assertTime();
     // Providers can return a JSON envelope or a paste-ready plain-text draft.
-    let parsed = parsePolishOutput(result.text, { source: rawText, allowParagraphs: true, acceptDraft: true });
-    if (!parsed.ok && task.retry()) {
+    let parsed = parsePolishOutput(result.text, { source: pieceRaw, allowParagraphs: true, acceptDraft: true });
+    if (!parsed.ok && pieceTask.retry()) {
       const retry = await ctx.repairComplete({ ...modelOptions, system, maxTransportAttempts: 1,
-        user: JSON.stringify({ raw_asr_transcript: redacted, formatting_problem: parsed.failure }) });
-      parsed = parsePolishOutput(retry.text, { source: rawText, allowParagraphs: true, acceptDraft: true });
+        user: JSON.stringify({ raw_asr_transcript: pieceRedacted, formatting_problem: parsed.failure }) });
+      parsed = parsePolishOutput(retry.text, { source: pieceRaw, allowParagraphs: true, acceptDraft: true });
       result = retry;
     }
     if (!parsed.ok) {
-      stats.jsonFallback++;
-      return await ctx.fail({ ...base, text: fallbackDraft().text, fallback: true, reason: "output-format",
-        detail: "output-format:" + parsed.failure, ms: timing(started, 0), attempts: result.attempts });
+      return { ok: false, failure: parsed.failure, attempts: result.attempts };
     }
-    if (reviewIntent && base.provider === "custom:api.deepseek.com") {
-      const revision = await auditIntentDraft(ctx, task, rawText, parsed.text, { ...modelOptions, formulaFormat });
+    if (allowIntentReview && reviewIntent && base.provider === "custom:api.deepseek.com") {
+      const revision = await auditIntentDraft(ctx, pieceTask, pieceRaw, parsed.text, { ...modelOptions, formulaFormat });
       if (revision) parsed = { ok: true, mode: "json", text: revision };
     }
     if (parsed.mode !== "json") stats.jsonRecovered++;
     const unwrappedDraft = parsed.mode === "plain" ? unwrap(parsed.text).text || parsed.text : parsed.text;
     const draft = formulaSurface === "unicode-math"
-      ? normalizeUnicodeMathOutput(unwrappedDraft, rawText)
+      ? normalizeUnicodeMathOutput(unwrappedDraft, pieceRaw)
       : unwrappedDraft;
     const cleaned = removeSpellingEchoes(normalizePunctuation(draft)).trim() || draft;
-    const plain = markdown ? cleaned : normalizeDictationSubpoints(plainDictationText(cleaned, rawText), rawText);
-    const finalText = markdown ? cleaned : separateProseTopics(removeMechanicalRepeats(plain, rawText)) || draft;
+    const plain = markdown ? cleaned : normalizeDictationSubpoints(plainDictationText(cleaned, pieceRaw), pieceRaw);
+    const finalText = markdown ? cleaned : separateProseTopics(removeMechanicalRepeats(plain, pieceRaw)) || draft;
+    return { ok: true, finalText, result, parsed };
+  }
+
+  try {
+    ctx.progress("generating");
+    const chunks = splitDictationChunks(rawText);
+    if (chunks.length === 1) {
+      const single = await polishPiece({
+        pieceRaw: rawText,
+        pieceContext: fieldContext,
+        pieceTask: task,
+        includeAgentEffort: true,
+        allowIntentReview: true,
+      });
+      if (!single.ok) {
+        stats.jsonFallback++;
+        return await ctx.fail({ ...base, text: fallbackDraft().text, fallback: true, reason: "output-format",
+          detail: "output-format:" + single.failure, ms: timing(started, 0), attempts: single.attempts });
+      }
+      const { finalText, result, parsed } = single;
+      return await ctx.done({
+        ...base,
+        text: markdown ? finalText : spaceDictationParagraphs(finalText, requestedFormat),
+        ms: timing(started, 0),
+        usage: result.usage,
+        attempts: result.attempts,
+        modelNote: parsed.reason ?? undefined,
+        outputMode: parsed.mode,
+        ...(parsed.corrections ? { corrections: parsed.corrections } : {}),
+        ...(parsed.intention ? { intention: parsed.intention } : {}),
+        ...(parsed.effort ? { effort: parsed.effort } : {}),
+      });
+    }
+
+    // Long dictation (> 1,500 chars): polish sentence-aligned chunks in parallel
+    // with bounded concurrency so 30+ minute transcripts stay within per-call
+    // token limits and finish in seconds instead of minutes.
+    const groupAbort = new AbortController();
+    const forwardAbort = () => groupAbort.abort(task.signal.reason);
+    if (task.signal.aborted) forwardAbort();
+    else task.signal.addEventListener("abort", forwardAbort, { once: true });
+    let pieces;
+    try {
+      pieces = await runWithConcurrency(chunks, LONG_DICTATION_CONCURRENCY, async (chunk, index) => {
+        const chunkTask = new CleanupTask(groupAbort.signal, { totalMs: Math.max(30000, task.remainingMs()) });
+        try {
+          const pieceContext = index === 0
+            ? fieldContext
+            : redactFieldContext(normalizeFieldContext({
+                before: chunks[index - 1].slice(-LONG_DICTATION_OVERLAP_CHARS),
+                selected: "",
+                after: "",
+                windowTitle: fieldContext?.windowTitle ?? "",
+              }), redactOn);
+          const out = await polishPiece({
+            pieceRaw: chunk,
+            pieceContext,
+            pieceTask: chunkTask,
+            includeAgentEffort: false,
+            allowIntentReview: false,
+          });
+          if (!out.ok) {
+            groupAbort.abort();
+            return out;
+          }
+          return out;
+        } catch (err) {
+          groupAbort.abort();
+          throw err;
+        } finally {
+          chunkTask.dispose();
+        }
+      });
+    } finally {
+      task.signal.removeEventListener("abort", forwardAbort);
+    }
+
+    const failed = pieces.find(p => !p.ok);
+    if (failed) {
+      stats.jsonFallback++;
+      return await ctx.fail({ ...base, text: fallbackDraft().text, fallback: true, reason: "output-format",
+        detail: "output-format:" + failed.failure, ms: timing(started, 0), attempts: failed.attempts });
+    }
+    const joined = pieces.map(p => p.finalText.trim()).filter(Boolean).join("\n\n");
+    const totalAttempts = pieces.reduce((sum, p) => sum + (p.result.attempts ?? 1), 0);
     return await ctx.done({
       ...base,
-      text: markdown ? finalText : spaceDictationParagraphs(finalText, requestedFormat),
+      text: markdown ? joined : spaceDictationParagraphs(joined, requestedFormat),
       ms: timing(started, 0),
-      usage: result.usage,
-      attempts: result.attempts,
-      modelNote: parsed.reason ?? undefined,
-      outputMode: parsed.mode,
-      ...(parsed.corrections ? { corrections: parsed.corrections } : {}),
-      ...(parsed.intention ? { intention: parsed.intention } : {}),
-      ...(parsed.effort ? { effort: parsed.effort } : {}),
+      usage: mergeUsage(pieces.map(p => p.result.usage)),
+      attempts: totalAttempts,
+      outputMode: pieces.every(p => p.parsed.mode === "json") ? "json" : "plain",
     });
   } catch (error) {
     if (!(error instanceof ModelCallError) && !request.signal?.aborted && !task.deadline.timedOut()) logger.warn?.("typeleast: internal cleanup error (%s)", error?.name ?? "error");
