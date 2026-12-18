@@ -516,8 +516,8 @@ test("an unreachable model falls back to the raw transcript, retried once, and s
   assert.ok(result.fallback || result.uncertain, 'not a clean pass');
   assert.equal(result.reason, "model-error:NETWORK");
   assert.equal(result.text, RAW);
-  assert.equal(result.attempts, 2);
-  assert.match(result.detail, /^api\.example\.com unreachable: fetch failed \(2 attempts, \d+ ms\)$/);
+  assert.equal(result.attempts, 4);
+  assert.match(result.detail, /^api\.example\.com unreachable: fetch failed \(4 attempts, \d+ ms\)$/);
   assert.ok(!result.detail.includes(ROUTE.apiKey));
   assert.notEqual(result.text, '', 'a result is inserted, never held');
   assert.equal(result.clarification, undefined);
@@ -528,7 +528,7 @@ test("model failures are named by what actually went wrong", async () => {
     [fakeModel("Send the", { finish: "length" }), "model-max-tokens", /token limit/],
     [fakeModel("", { finish: "tool_calls" }), "model-tool-calls", /requested a tool/],
     [fakeModel("", { status: 401 }), "model-error:HTTP_401", /HTTP 401/],
-    [fakeModel("", { status: 503 }), "model-error:HTTP_503", /HTTP 503 \(2 attempts/],
+    [fakeModel("", { status: 503 }), "model-error:HTTP_503", /HTTP 503 \(4 attempts/],
   ];
   for (const [model, reason, detail] of cases) {
       const service = makeService({ model });

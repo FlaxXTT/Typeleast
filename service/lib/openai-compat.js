@@ -248,7 +248,7 @@ export function routeLabel(route) {
  */
 export async function completeOpenAI(options) {
   const { route, system, user, maxTokens, temperature, timeoutMs, signal, retryBudget, fetchImpl = globalThis.fetch } = options;
-  const maxTransportAttempts = options.maxTransportAttempts === 1 ? 1 : 2;
+  const maxTransportAttempts = options.maxTransportAttempts === 1 ? 1 : 4;
   const started = Date.now();
   let lastError;
   const modelName = String(route.model ?? "").toLowerCase();
@@ -326,7 +326,7 @@ export async function completeOpenAI(options) {
       if (signal?.aborted) {
         throw new ModelCallError("cancelled", "caller cancelled", { attempts: attempt, elapsedMs: Date.now() - started, cause: error });
       }
-      if (deadline.timedOut() && retryBudget && attempt < maxTransportAttempts && retryBudget.retry()) continue;
+      if (deadline.timedOut() && retryBudget && attempt < Math.min(2, maxTransportAttempts) && retryBudget.retry()) continue;
       if (deadline.timedOut()) {
         throw new ModelCallError("timeout", `no answer from ${route.host} within ${timeoutMs} ms`, { attempts: attempt, elapsedMs: Date.now() - started });
       }
@@ -341,7 +341,8 @@ export async function completeOpenAI(options) {
       const status = Number(String(failure.code ?? "").replace("HTTP_", ""));
       const retryable = failure.kind === "error" && (failure.code === "NETWORK" || status === 429 || status >= 500);
       if (attempt < maxTransportAttempts && retryable && (!retryBudget || retryBudget.retry())) {
-        await new Promise((resolve) => setTimeout(resolve, 400));
+        const backoffMs = [300, 700, 1400][Math.min(attempt - 1, 2)];
+        await new Promise((resolve) => setTimeout(resolve, backoffMs));
         continue;
       }
       throw failure;

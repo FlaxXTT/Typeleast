@@ -521,7 +521,7 @@ final class PillView: NSView {
             return model.mode.width + (limit - model.elapsed <= countdownSeconds ? 40 : 0)
         case .thinking:
             if model.isStartingMicrophone { return VoiceBarGeometry.starting.width }
-            if model.isProcessingCapture || model.detail.isEmpty {
+            if model.detail.isEmpty {
                 let textWidth = thinkingTextWidth(for: model)
                 return max(thinkingWidth, textWidth + thinkingWaveGap + thinkingWaveWidth + 26)
             }
@@ -813,7 +813,7 @@ final class PillView: NSView {
     }
 
     private func drawThinking(in box: NSRect, alpha: CGFloat = 1) {
-        if model.isProcessingCapture || model.detail.isEmpty {
+        if model.detail.isEmpty {
             guard let context = NSGraphicsContext.current?.cgContext else { return }
             let cleanup = model.thinkingActivity == .cleanup
             let motion = certificationMotion
@@ -1342,6 +1342,13 @@ final class RecordingBar {
                 guard $0.model.phase == .recording else { return }
                 $0.model.processing(activity: activity)
                 $0.showThinking(detail: "")
+            }
+        }
+
+        func status(_ detail: String) {
+            apply {
+                guard $0.model.phase == .thinking, $0.model.isProcessingCapture else { return }
+                $0.showThinking(detail: detail)
             }
         }
 
