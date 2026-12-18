@@ -804,10 +804,20 @@ final class DictationController {
                     recognized = try await recognize()
                 } else {
                     recognized = try await OnlineASR.retryRecording(provider: asrProvider, initial: recognize,
-                        replay: transcribeRecording, onFailure: { code, retrying in
+                        replay: transcribeRecording, onRetry: { attempt, total, code in
+                            let label = code == "offline"
+                                ? L10n.text("网络未连接，重试 ({0}/{1})", attempt, total)
+                                : L10n.text("网络波动，重试 ({0}/{1})", attempt, total)
+                            if let take { take.status(label) }
+                            else { self.recordingBar.showThinking(detail: label) }
+                            DispatchQueue.main.async { [weak self] in
+                                self?.setHint(label + " (\(code))", warning: true)
+                            }
+                        }, onFailure: { code, retrying in
                             let prefix = liveDoubao == nil ? "dictation.asr" : "doubao.live-asr"
                             DiagnosticsLog.write(prefix + (retrying ? "-retry" : "-failed"), ["code": code])
                         })
+                    if let take { take.status("") }
                 }
                 let recognizedLanguage = recognized.recognitionLanguage ?? effectiveLanguage
                 try Task.checkCancellation()
@@ -1284,8 +1294,10 @@ final class DictationController {
             }
             let historyID = saveToHistory(entry)
             if heldCleanup {
-                let notice = L10n.text("整理未完成，未输入。")
-                showRequestResult(notice, true)
+                let code = entry.fallbackReason ?? "cleanup-unavailable"
+                let notice = L10n.text("整理未完成（{0}）", code)
+                if let take { take.failed(notice) }
+                else { showRequestResult(notice, true) }
                 setHint(notice, warning: true)
                 applyState()
                 return
@@ -1374,7 +1386,14 @@ final class DictationController {
                     audioPath: audioPath, preSealedAudio: preSealedAudio, appBundleId: appBundleId, language: language, strength: strength, seconds: seconds,
                     retryEntryID: retryEntryID)
                 if retained && preSealedAudio { adoptedPreSealedAudio = true }
-                let notice = retained ? L10n.text("听写失败，可在历史中重试") : classification.kind.message
+                let notice: String
+                if classification.code == "offline" {
+                    notice = L10n.text("网络未连接，已停止（offline）")
+                } else if retained {
+                    notice = L10n.text("听写失败，可在历史中重试（{0}）", classification.code)
+                } else {
+                    notice = "\(classification.kind.message)（\(classification.code)）"
+                }
                 if let take { take.failed(notice) }
                 else { showRequestResult(notice, true) }
                 setHint(notice, warning: true)

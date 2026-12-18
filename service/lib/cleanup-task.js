@@ -3,7 +3,7 @@ import {createDeadline, ModelCallError} from './llm.js';
 /** One operation owns its clock and its retries, including transport retries. Long dictations may take five minutes. */
 export class CleanupTask {
   constructor(signal, {now=Date.now, totalMs=300000}={}) {
-    this.now=now; this.end=now()+totalMs; this.retries=3;
+    this.now=now; this.end=now()+totalMs; this.retries=5;
     this.deadline=createDeadline(signal,totalMs); this.signal=this.deadline.signal;
   }
   remainingMs() { return Math.max(0,this.end-this.now()); }

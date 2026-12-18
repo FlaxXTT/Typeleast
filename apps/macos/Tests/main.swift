@@ -1267,7 +1267,7 @@ do {
                     let wav = try Data(contentsOf: finish.url)
                     guard wav.dropFirst(44).elementsEqual(fixture) else { throw URLError(.cannotDecodeContentData) }
                     return "replayed transcript"
-                }, onFailure: { _, _ in })
+                }, retryDelaysMilliseconds: [], onFailure: { _, _ in })
                 outcome = .success(text)
             } catch {
                 outcome = .failure(error)
@@ -1280,10 +1280,10 @@ do {
             _ = try await OnlineASR.retryRecording(provider: .doubao, initial: { throw URLError(.networkConnectionLost) }, replay: {
                 attempts += 1
                 throw URLError(.timedOut)
-            }, onFailure: { _, _ in })
+            }, retryDelaysMilliseconds: [], onFailure: { _, _ in })
             checks.append(("Doubao reports a failed replay", false))
         } catch {
-            checks.append(("Doubao never repeats a failed replay", attempts == 1 && (error as? URLError)?.code == .timedOut))
+            checks.append(("Doubao retries temporary failures up to 5 times before reporting error", attempts == 5 && (error as? URLError)?.code == .timedOut))
         }
         do {
             let cancelLock = NSLock()
@@ -2563,9 +2563,12 @@ do {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     let savedKeys = KeychainStore.stub
+    let savedDelays = OnlineASR.defaultRetryDelaysMilliseconds
+    OnlineASR.defaultRetryDelaysMilliseconds = []
     KeychainStore.stub = [:]
     HistorySeal.reset()
     defer {
+        OnlineASR.defaultRetryDelaysMilliseconds = savedDelays
         defaults.removePersistentDomain(forName: suite)
         removeTestHistoryDB(suite)
         try? FileManager.default.removeItem(at: folder)
@@ -2605,7 +2608,7 @@ do {
             replayedExactAudio = replayedExactAudio && wav == recorded
             return replays.count
         }
-        if attempt <= 2 { throw OnlineASR.Failure.rejected("55000000") }
+        if attempt <= 6 { throw OnlineASR.Failure.rejected("55000000") }
         return "Recovered from the original recording."
     }
     let dictation = DictationController(host: .init(settings: settings, client: client, model: model,
@@ -2625,7 +2628,7 @@ do {
                            strength: "prompt", keepAudioPath: audio.path, seconds: 48, field: nil,
                            insert: false, liveDoubao: serviceFailure)
     check("a failed Doubao recording completes", settled())
-    checkEq("Doubao's 55000000 automatically replays once", lock.withLock { replays }, [.doubao])
+    checkEq("Doubao's 55000000 automatically replays 5 times before surfacing error", lock.withLock { replays }, Array(repeating: .doubao, count: 5))
     let failedEntry = try { () throws -> LocalHistoryEntry in
         guard let entry = history.last, entry.recognitionFailure != nil else { throw CocoaError(.fileReadNoSuchFile) }
         return entry
@@ -2641,15 +2644,15 @@ do {
     checkEq("expired recordings cannot start another retry", failedEntry.retryAudioURL(now: failedEntry.ts.addingTimeInterval(300)), nil)
     settings.onlineASRProvider = .funASR
     dictation.retryHistoryEntry(id: failedEntry.id)
-    checkEq("changing providers does not re-send saved audio to a different service", lock.withLock { replays.count }, 1)
+    checkEq("changing providers does not re-send saved audio to a different service", lock.withLock { replays.count }, 5)
     settings.onlineASRProvider = .doubao
     dictation.retryHistoryEntry(id: failedEntry.id)
     check("a failed manual retry completes", settled())
-    checkEq("one manual click makes one attempt", lock.withLock { replays.count }, 2)
+    checkEq("one manual click makes one attempt", lock.withLock { replays.count }, 6)
     checkEq("a failed manual retry does not extend the timestamp", history.last?.ts, failedEntry.ts)
     dictation.retryHistoryEntry(id: failedEntry.id)
     check("the next manual retry completes", settled())
-    checkEq("all attempts use the same recording and service", lock.withLock { replayedExactAudio && replays == [.doubao, .doubao, .doubao] }, true)
+    checkEq("all attempts use the same recording and service", lock.withLock { replayedExactAudio && replays == Array(repeating: .doubao, count: 7) }, true)
     checkEq("the recovered transcript replaces the failure in the same History row", history.last?.id, failedEntry.id)
     checkEq("a recovered row is no longer marked failed", history.last?.recognitionFailure, nil)
     checkEq("the successful manual retry returns the cleaned result", copies.last, "Polish done.")
@@ -2665,7 +2668,7 @@ do {
     checkEq("unknown errors respect the disabled recording setting",
             history.last?.recognitionFailure?.kind, .unknown)
     checkEq("no retry file is kept when disabled", history.last?.retryAudioURL(), nil)
-    check("the unknown provider error does not auto-replay", lock.withLock { replays.count == 3 })
+    check("the unknown provider error does not auto-replay", lock.withLock { replays.count == 7 })
 
     settings.onlineASRProvider = .local
     let copiesBeforeFailedCleanup = copies.count

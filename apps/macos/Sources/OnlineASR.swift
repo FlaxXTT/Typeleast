@@ -1,4 +1,5 @@
 import Foundation
+import Network
 
 enum OnlineASRProvider: String, CaseIterable, Codable, Sendable {
     case local, doubao, funASR
@@ -57,6 +58,26 @@ struct OnlineASRTranscript: Sendable {
     var text: String
     var utterances: [OnlineASRUtterance] = []
     var temporaryAudioCleanupFailed = false
+}
+
+/// Lightweight OS network path observer so online ASR can detect offline state immediately
+/// instead of hanging silently on a dead socket.
+final class NetworkReachability: @unchecked Sendable {
+    static let shared = NetworkReachability()
+    private let lock = NSLock()
+    private var monitor: NWPathMonitor?
+    private var offline = false
+
+    private init() {
+        let m = NWPathMonitor()
+        m.pathUpdateHandler = { [weak self] path in
+            self?.lock.withLock { self?.offline = (path.status == .unsatisfied) }
+        }
+        m.start(queue: DispatchQueue(label: "com.dsh.voice.network-reachability", qos: .utility))
+        monitor = m
+    }
+
+    var isOffline: Bool { lock.withLock { offline } }
 }
 
 /// Each take has its own stop boundary. The recorder already stores the PCM for history.
@@ -312,22 +333,44 @@ enum OnlineASR {
         }
     }
 
-    /// Retry with the same route once. The caller owns the WAV and supplies the
-    /// replay operation, which can replace a failed live stream.
+    /// Default retry delays between automatic ASR recovery attempts (test-overridable).
+    static var defaultRetryDelaysMilliseconds: [UInt64] = [400, 800, 1_500, 2_500, 3_500]
+
+    /// Retry temporary/network failures up to `maxRetries` times with brief backoff,
+    /// failing fast when the OS reports the Mac is offline.
     static func retryRecording<T>(provider: OnlineASRProvider, initial: () async throws -> T,
                                   replay: () async throws -> T,
+                                  maxRetries: Int = 5,
+                                  retryDelaysMilliseconds: [UInt64]? = nil,
+                                  onRetry: ((_ attempt: Int, _ total: Int, _ code: String) -> Void)? = nil,
                                   onFailure: (_ code: String, _ retrying: Bool) -> Void) async throws -> T {
         try Task.checkCancellation()
-        do {
-            return try await initial()
-        } catch {
-            try Task.checkCancellation()
-            let failure = recognitionFailure(error, provider: provider)
-            let retrying = failure.kind == .temporary
-            onFailure(failure.code, retrying)
-            guard retrying else { throw error }
-            try Task.checkCancellation()
-            return try await replay()
+        let limit = max(0, maxRetries)
+        let delays = retryDelaysMilliseconds ?? defaultRetryDelaysMilliseconds
+        var attempt = 0
+        while true {
+            do {
+                return try await (attempt == 0 ? initial() : replay())
+            } catch {
+                try Task.checkCancellation()
+                var failure = recognitionFailure(error, provider: provider)
+                if provider != .local && NetworkReachability.shared.isOffline && failure.kind == .temporary {
+                    failure = (.temporary, "offline")
+                }
+                let retryable = failure.kind == .temporary || failure.kind == .rateLimited
+                // When the OS explicitly reports no network, allow at most 2 quick rechecks before exiting.
+                let effectiveLimit = failure.code == "offline" ? min(limit, 2) : limit
+                let willRetry = retryable && attempt < effectiveLimit
+                onFailure(failure.code, willRetry)
+                guard willRetry else { throw error }
+                attempt += 1
+                onRetry?(attempt, effectiveLimit, failure.code)
+                if !delays.isEmpty {
+                    let delayMs = delays[min(attempt - 1, delays.count - 1)]
+                    if delayMs > 0 { try await Task.sleep(for: .milliseconds(delayMs)) }
+                }
+                try Task.checkCancellation()
+            }
         }
     }
 
@@ -390,7 +433,9 @@ enum OnlineASR {
         if let code = (error as? URLError)?.code {
             switch code {
             case .timedOut: return (.temporary, "timeout")
-            case .cannotFindHost, .cannotConnectToHost, .networkConnectionLost, .dnsLookupFailed, .notConnectedToInternet:
+            case .notConnectedToInternet:
+                return (.temporary, "offline")
+            case .cannotFindHost, .cannotConnectToHost, .networkConnectionLost, .dnsLookupFailed:
                 return (.temporary, "connection")
             case .userAuthenticationRequired: return (.configuration, "authorization")
             case .cancelled: return (.cancelled, "cancelled")
