@@ -116,27 +116,27 @@ const EFFORT_KEYS = new Map([
  */
 const AGENT_EFFORT_PALETTES = {
   // OpenAI ChatGPT / Codex
-  chatgpt:     { ultra_fast: "Ultra Fast", low: "Low", medium: "Medium",  high: "High", extra_high: "Extra High", ultra: "Ultra" },
-  codex:       { ultra_fast: "Ultra Fast", low: "Low", medium: "Medium",  high: "High", extra_high: "Extra High", ultra: "Ultra" },
+  chatgpt:     { ultra_fast: "Low", low: "Low", medium: "Medium", high: "High", extra_high: "Extra High", ultra: "Extra High" },
+  codex:       { ultra_fast: "Low", low: "Low", medium: "Medium", high: "High", extra_high: "Extra High", ultra: "Extra High" },
   // Anthropic Claude Code / Claude
-  "claude-code": { ultra_fast: "Low",      low: "Low", medium: "Default", high: "High", extra_high: "Xhigh",      ultra: "Max" },
-  claude:      { ultra_fast: "Low",        low: "Low", medium: "Default", high: "High", extra_high: "Xhigh",      ultra: "Max" },
+  "claude-code": { ultra_fast: "Low", low: "Low", medium: "Medium", high: "High", extra_high: "High",     ultra: "Max" },
+  claude:      { ultra_fast: "Low", low: "Low", medium: "Medium", high: "High", extra_high: "High",       ultra: "Max" },
   // Google Antigravity / Gemini
-  antigravity: { ultra_fast: "Minimal",    low: "Low", medium: "Medium",  high: "High", extra_high: "Extra High", ultra: "Extra High" },
-  gemini:      { ultra_fast: "Minimal",    low: "Low", medium: "Medium",  high: "High", extra_high: "Extra High", ultra: "Extra High" },
+  antigravity: { ultra_fast: "Low", low: "Low", medium: "Medium", high: "High", extra_high: "Extra High", ultra: "Extra High" },
+  gemini:      { ultra_fast: "Low", low: "Low", medium: "Medium", high: "High", extra_high: "Extra High", ultra: "Extra High" },
   // OpenCode model variants
-  opencode:    { ultra_fast: "Minimal",    low: "Low", medium: "Medium",  high: "High", extra_high: "Xhigh",      ultra: "Max" },
+  opencode:    { ultra_fast: "Low", low: "Low", medium: "Medium", high: "High", extra_high: "High",       ultra: "Max" },
   // Editor agents (Cursor / Windsurf / Zed / Copilot)
-  cursor:      { ultra_fast: "Low",        low: "Low", medium: "Default", high: "High", extra_high: "Extra High", ultra: "Max" },
-  windsurf:    { ultra_fast: "Low",        low: "Low", medium: "Default", high: "High", extra_high: "Extra High", ultra: "Max" },
-  zed:         { ultra_fast: "Low",        low: "Low", medium: "Default", high: "High", extra_high: "Extra High", ultra: "Max" },
-  copilot:     { ultra_fast: "Low",        low: "Low", medium: "Default", high: "High", extra_high: "Extra High", ultra: "Max" },
+  cursor:      { ultra_fast: "Low", low: "Low", medium: "Medium", high: "High", extra_high: "Extra High", ultra: "Extra High" },
+  windsurf:    { ultra_fast: "Low", low: "Low", medium: "Medium", high: "High", extra_high: "Extra High", ultra: "Extra High" },
+  zed:         { ultra_fast: "Low", low: "Low", medium: "Medium", high: "High", extra_high: "Extra High", ultra: "Extra High" },
+  copilot:     { ultra_fast: "Low", low: "Low", medium: "Medium", high: "High", extra_high: "Extra High", ultra: "Extra High" },
   // DeepSeek
-  deepseek:    { ultra_fast: "Low",        low: "Low", medium: "Default", high: "High", extra_high: "High",       ultra: "High" },
+  deepseek:    { ultra_fast: "Low", low: "Low", medium: "Medium", high: "High", extra_high: "High",       ultra: "High" },
 };
 
 const DEFAULT_EFFORT_PALETTE = {
-  ultra_fast: "Ultra Fast", low: "Low", medium: "Default", high: "High", extra_high: "Extra High", ultra: "Ultra",
+  ultra_fast: "Low", low: "Low", medium: "Medium", high: "High", extra_high: "Extra High", ultra: "Extra High",
 };
 
 /** Normalize a canonical or LLM-emitted effort enum into the target tool's native label. */

@@ -847,6 +847,7 @@ enum L10n {
         "删除全部历史": "Delete all history",
         "删除全部历史？": "Delete all history?",
         "导出 JSON": "Export JSON",
+        "重新整理": "Re-polish",
         "已导出历史为 JSON": "History exported as JSON",
         "导出失败": "Export failed",
         "网络未连接，重试 ({0}/{1})": "Offline, retrying ({0}/{1})",

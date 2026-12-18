@@ -45,6 +45,13 @@ struct LocalHistoryEntry: Codable, Equatable, Identifiable {
             || reason.hasPrefix("model-error:")
     }
 
+    /// Any non-empty dictation transcript can be re-polished from its saved `raw` text,
+    /// even after the 5-minute temporary audio file has expired.
+    var canRepolishFromRaw: Bool {
+        guard recognitionFailure == nil, qualityReview == nil, strength != "promptbeta", !raw.isEmpty else { return false }
+        return task == nil || task == "dictation"
+    }
+
     func retryAudioURL(now: Date = Date()) -> URL? {
         guard strength != "promptbeta", now.timeIntervalSince(ts) < HistoryStore.audioLifetime,
               let audioPath, FileManager.default.fileExists(atPath: audioPath) else { return nil }

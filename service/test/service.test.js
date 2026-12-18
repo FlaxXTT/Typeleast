@@ -1025,14 +1025,14 @@ test("recommendEffortHint maps LLM first-principles effort to native vendor labe
   assert.equal(recommendEffortHint("ok", { appHint: "com.openai.chat", modelEffort: "low" }), null);
 
   // Per-vendor native effort labels (no "Effort" prefix)
-  assert.equal(recommendEffortHint("改个按钮文案", { appHint: "com.openai.chat", modelEffort: "ultra_fast" }), "Ultra Fast");
-  assert.equal(recommendEffortHint("改个按钮文案", { appHint: "com.google.antigravity", modelEffort: "ultra_fast" }), "Minimal");
+  assert.equal(recommendEffortHint("改个按钮文案", { appHint: "com.openai.chat", modelEffort: "ultra_fast" }), "Low");
+  assert.equal(recommendEffortHint("改个按钮文案", { appHint: "com.google.antigravity", modelEffort: "ultra_fast" }), "Low");
   assert.equal(recommendEffortHint("解释一下配置项", { appHint: "com.antigravity.app", modelEffort: "low" }), "Low");
-  assert.equal(recommendEffortHint("新增校验逻辑", { appHint: "com.googlecode.iterm2", windowTitle: "Claude Code", modelEffort: "medium" }), "Default");
+  assert.equal(recommendEffortHint("新增校验逻辑", { appHint: "com.googlecode.iterm2", windowTitle: "Claude Code", modelEffort: "medium" }), "Medium");
   assert.equal(recommendEffortHint("探索新交互方案", { appHint: "com.googlecode.iterm2", windowTitle: "OpenCode", modelEffort: "high" }), "High");
-  assert.equal(recommendEffortHint("深挖根因", { appHint: "com.googlecode.iterm2", windowTitle: "OpenCode", modelEffort: "extra_high" }), "Xhigh");
+  assert.equal(recommendEffortHint("深挖根因", { appHint: "com.googlecode.iterm2", windowTitle: "OpenCode", modelEffort: "extra_high" }), "High");
   assert.equal(recommendEffortHint("深挖根因", { appHint: "com.google.antigravity", modelEffort: "extra_high" }), "Extra High");
-  assert.equal(recommendEffortHint("全面审计", { appHint: "com.openai.chat", modelEffort: "ultra" }), "Ultra");
+  assert.equal(recommendEffortHint("全面审计", { appHint: "com.openai.chat", modelEffort: "ultra" }), "Extra High");
   assert.equal(recommendEffortHint("全面审计", { appHint: "com.googlecode.iterm2", windowTitle: "Claude Code", modelEffort: "ultra" }), "Max");
 });
 
@@ -1104,7 +1104,7 @@ test("dictation in agent tools receives the effort hint at every length and ordi
   });
   assert.equal(terminalModel.calls.length, 1);
   assert.match(terminalModel.calls[0].body.messages[0].content, /Claude Code \(coding agent\)/);
-  assert.equal(terminalRes.effortHint, "Xhigh");
+  assert.equal(terminalRes.effortHint, "High");
 
   // 5) Full-tier dictation in a non-Agent app never appends effort_basis
   const chatModel = fakeModel(JSON.stringify({ text: promptText }));
