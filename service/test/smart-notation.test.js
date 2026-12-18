@@ -56,6 +56,15 @@ test("smartNotationAddendum emits strict Unicode or LaTeX instructions matching 
   assert.match(enLatex, /LaTeX source format/);
   assert.match(enLatex, /standard LaTeX/);
   assert.doesNotMatch(enLatex, /\bnever\b/i);
+
+  // Ordinary prose without math/science cues omits the formula paragraph to keep the prompt lean.
+  const zhProse = smartNotationAddendum({ rawText: "把明天的会议改到下午三点吧。", formulaFormat: "unicode" });
+  assert.match(zhProse, /专有名词标注/);
+  assert.match(zhProse, /数字规范/);
+  assert.doesNotMatch(zhProse, /公式渲染/);
+  const enProse = smartNotationAddendum({ rawText: "Please move tomorrow's meeting to three.", formulaFormat: "unicode" });
+  assert.match(enProse, /Proper nouns:/);
+  assert.doesNotMatch(enProse, /Mathematical & scientific formulas/);
 });
 
 test("latexExprToUnicode and normalizeUnicodeMathOutput convert accidental LaTeX into clean Unicode symbols", () => {
