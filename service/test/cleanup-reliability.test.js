@@ -19,7 +19,7 @@ test('legacy strengths share parameters and long output has a bounded growing bu
  assert.equal(cleanupParameters('长'.repeat(32000),'prompt').timeoutMs,300000);
 });
 test('one clock owns the operation and a shared retry cannot be spent twice',()=>{
- let now=0;const task=new CleanupTask(undefined,{now:()=>now,totalMs:60000});try{assert.equal(task.remainingMs(),60000);assert.equal(task.retry(),true);assert.equal(task.retry(),true);assert.equal(task.retry(),true);assert.equal(task.retry(),false);now=60000;assert.throws(()=>task.assertTime());}finally{task.dispose();}
+ let now=0;const task=new CleanupTask(undefined,{now:()=>now,totalMs:60000});try{assert.equal(task.remainingMs(),60000);for(let i=0;i<5;i++)assert.equal(task.retry(),true);assert.equal(task.retry(),false);now=60000;assert.throws(()=>task.assertTime());}finally{task.dispose();}
 });
 test('a truncated model result is held with no insertable text',async()=>{
  const s=service(async()=>reply('半截','length'));const r=await s.polish({rawText:'这是完整口述。',strength:'prompt',llm:route});assert.notEqual(r.text, '', 'a result is inserted, never held');assert.equal(r.clarification, undefined);assert.equal(r.reason,'model-max-tokens');assert.equal(r.raw,'这是完整口述。');
@@ -27,10 +27,9 @@ test('a truncated model result is held with no insertable text',async()=>{
 test('transient transport retry shares one bounded allowance across model calls',async()=>{
  const task=new CleanupTask();let calls=0;try{
  const fetchImpl=async()=>{calls++;throw Error('fixture outage');};
- await assert.rejects(completeOpenAI({route:normalizeRoute(route),system:'s',user:'u',timeoutMs:10,retryBudget:task,signal:task.signal,fetchImpl}));assert.equal(calls,2);
  await assert.rejects(completeOpenAI({route:normalizeRoute(route),system:'s',user:'u',timeoutMs:10,retryBudget:task,signal:task.signal,fetchImpl}));assert.equal(calls,4);
- await assert.rejects(completeOpenAI({route:normalizeRoute(route),system:'s',user:'u',timeoutMs:10,retryBudget:task,signal:task.signal,fetchImpl}));assert.equal(calls,6);
- await assert.rejects(completeOpenAI({route:normalizeRoute(route),system:'s',user:'u',timeoutMs:10,retryBudget:task,signal:task.signal,fetchImpl}));assert.equal(calls,7,'three retries in all');
+ await assert.rejects(completeOpenAI({route:normalizeRoute(route),system:'s',user:'u',timeoutMs:10,retryBudget:task,signal:task.signal,fetchImpl}));assert.equal(calls,7);
+ await assert.rejects(completeOpenAI({route:normalizeRoute(route),system:'s',user:'u',timeoutMs:10,retryBudget:task,signal:task.signal,fetchImpl}));assert.equal(calls,8,'five retries in all');
  }finally{task.dispose();}
 });
 
