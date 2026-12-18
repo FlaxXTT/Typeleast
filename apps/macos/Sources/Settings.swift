@@ -255,7 +255,7 @@ final class Settings {
         }
         if !defaults.bool(forKey:"voice.unifiedDictation.v1") {
             defaults.set("prompt",forKey:"voice.strength")
-            defaults.set(600,forKey:"voice.maxSeconds")
+            defaults.set(1800,forKey:"voice.maxSeconds")
             defaults.set(true,forKey:"voice.unifiedDictation.v1")
         }
         migratePromptKey()
@@ -635,7 +635,7 @@ final class Settings {
     }
 
     var maxSeconds: Int {
-        get { d.object(forKey: "voice.maxSeconds") == nil ? 600 : d.integer(forKey: "voice.maxSeconds") }
+        get { d.object(forKey: "voice.maxSeconds") == nil ? 1800 : d.integer(forKey: "voice.maxSeconds") }
         set { d.set(newValue, forKey: "voice.maxSeconds"); changed() }
     }
 

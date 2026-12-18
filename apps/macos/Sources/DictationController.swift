@@ -305,7 +305,7 @@ final class DictationController {
         recorder.prepareEngine = { engine in
             AudioInputSelector.apply(deviceID: AudioDevices.deviceID(forUID: inputUID), to: engine)
         }
-        recorder.maxSeconds = max(5, min(600, settings.maxSeconds))
+        recorder.maxSeconds = max(5, min(3600, settings.maxSeconds))
         phase = .starting
         idleBar.hide()
         let take = recordingBar.begin(handsFree: !heldShortcut)

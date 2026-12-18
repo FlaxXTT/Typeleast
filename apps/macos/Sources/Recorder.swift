@@ -54,7 +54,7 @@ final class Recorder {
     private(set) var truncated = false
 
     /// Hard cap; auto-finalises when reached (contract: <= 600 s).
-    var maxSeconds: Int = 600
+    var maxSeconds: Int = 1800
     var onAutoStop: (() -> Void)?
     /// Called with the engine just before each recording starts.
     var prepareEngine: ((AVAudioEngine) -> Void)?
