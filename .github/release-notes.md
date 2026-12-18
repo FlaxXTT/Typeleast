@@ -3,15 +3,13 @@ TypeLeast：按一下，说话。再按一下，文字写到光标处。
 ## 本次更新 / What is new
 
 <!-- typeleast-update:zh -->
-- 听写上下文架构优化：光标上下文与应用标识移入用户消息 JSON（`editor_context`），与系统指令隔离；macOS 仅从真实文本输入控件采集光标上下文；移除硬规则闸门并将公式/专名/数字提示词统一改为正向表述。
-- 修复 DeepSeek 思考能力缓存过期后默认漏发 `thinking: { type: "disabled" }` 导致暗中开启思考、短句延迟异常升高的 Bug。
-- macOS 历史页新增 **「导出 JSON」** 按钮，可一键将已解锁的历史记录导出为格式化 JSON 文件。
+- 听写提示词与上下文进一步瘦身：光标上下文收紧为最近 200 字前文 / 80 字后文，公式渲染规则改为仅在口述涉及数学/科学表达式时按需注入，日常口述响应更轻快、干扰更少。
+- 包含 2.1.58 全部改进：光标上下文移入 `editor_context`、修复 DeepSeek 思考缓存过期 Bug、macOS 历史页新增「导出 JSON」按钮。
 <!-- /typeleast-update -->
 
 <!-- typeleast-update:en -->
-- Cleaner dictation context separation: cursor context and application metadata now travel in the user message JSON (`editor_context`) instead of the system prompt; macOS restricts cursor-context capture to real text input controls; notation prompts are now phrased positively without rigid fidelity-gate fallbacks.
-- Fixed a bug where an expired DeepSeek thinking-capability cache sent `thinkingMode: "default"` and dropped `thinking: { type: "disabled" }`, unintentionally enabling thinking on short dictations.
-- Added an **Export JSON** button to the macOS History toolbar for exporting unlocked dictation history as formatted JSON.
+- Leaner dictation prompts and context: tightened cursor-context limits (200 chars before / 80 chars after cursor) and made formula-rendering rules conditional on math/science cues so everyday prose dictations stay fast and focused.
+- Includes all 2.1.58 improvements: `editor_context` in user JSON, DeepSeek expired thinking-cache fix, and the macOS History **Export JSON** button.
 <!-- /typeleast-update -->
 
 ## 安装 / Installation
