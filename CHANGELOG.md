@@ -2,6 +2,12 @@
 
 每个版本的安装包都在 [Releases](https://github.com/FlaxXTT/Typeleast/releases) 页面。
 
+## 2.1.62（2026-12-18）
+
+- macOS 与 Windows：对齐各 Agent 思考强度推荐标签（Antigravity / Codex 统一为 `Low / Medium / High / Extra High`，Claude Code / OpenCode 为 `Low / Medium / High / Max`，移除 UI 中不存在的 `Minimal / Ultra Fast / Ultra / Default / Xhigh`）。
+- macOS 与 Windows：听写整理自动清理单字/短词口吃停顿重复，并支持英文词后紧跟逐字母拼写（含逗号/顿号分隔如 `m, u, l, i, n, g`）直接替换为目标英文词并删去拼写过程。
+- macOS：修复最小化、隐藏或关闭窗口后重新打开偶发不跳首页、不播首页遮罩动画的问题；历史页所有带原话的听写记录均支持「重新整理」（不再受 5 分钟临时录音过期限制）。
+
 ## 2.1.61（2026-12-18）
 
 - macOS：豆包实时语音识别支持 2.5~3 分钟静音点自动分段续连与 3 路并发 20 倍速重传，彻底解决 30~60 分钟长录音单连接断流与重试慢的问题。
