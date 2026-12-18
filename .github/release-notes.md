@@ -3,15 +3,15 @@ TypeLeast：按一下，说话。再按一下，文字写到光标处。
 ## 本次更新 / What is new
 
 <!-- typeleast-update:zh -->
-- 豆包长录音稳定性与重试全面升级：支持 2.5~3 分钟静音点自动分段续连，彻底避免 30~60 分钟长录音单条 WebSocket 断流；失败重传升级为 3 路并发 + 20 倍速发送。
-- 网络检测与多轮自动重试：新增系统离线检测（`NWPathMonitor`），网络波动或服务端临时异常自动退避重试（ASR 最多 5 次、LLM 最多 4 次尝试），彻底失败时立即退出并清晰报出错误码。
-- 胶囊动效与词库焕新：重试态升级为纯白极简「断桥火花跃迁 → 连上瞬间磁吸合拢 + 涟漪 → 无缝汇入双螺旋」120Hz 动效；识别态主词库从 5 词扩充至 24 词洗牌无重复队列，告别高频重复。
+- 思考强度推荐词表对齐：Antigravity / Codex 统一输出 `Low / Medium / High / Extra High`，Claude Code / OpenCode 输出 `Low / Medium / High / Max`，与各 Agent 实际档位完全对应。
+- 听写纠错细节优化：自动去除口吃停顿导致的单字/短词无意重复（保留正常叠词），并支持英文词后紧跟逐字母拼写（含逗号/顿号分隔）直接输出正确英文单词。
+- macOS 体验修复：最小化、隐藏或关闭窗口后重新打开均稳定回到首页并播放遮罩入场动画；历史页任意带原话的听写记录随时可点「重新整理」，不再受 5 分钟录音过期限制。
 <!-- /typeleast-update -->
 
 <!-- typeleast-update:en -->
-- Rock-solid long-form Doubao ASR: live streaming now rolls cleanly across fresh WebSockets at quiet pauses every 2.5–3 minutes (eliminating single-stream timeouts on 30–60 min takes), and offline replay runs 3-way parallel at 20x real-time.
-- Network reachability & resilient retries: added live OS offline detection (`NWPathMonitor`), multi-attempt exponential backoff (up to 5 ASR retries, 4 LLM transport attempts), and clear exit notices with exact error codes when persistent failures occur.
-- Sculpted monochrome capsule & expanded vocabulary: retrying now plays a 120Hz pure-white broken-bridge leap with magnetic spring-snap reconnect into the cleanup helix, and the dictation title list expanded from 5 to 24 shuffle-bag words.
+- Aligned agent effort labels: Antigravity and Codex now map strictly to `Low / Medium / High / Extra High`, and Claude Code / OpenCode to `Low / Medium / High / Max`, removing mismatched vendor labels.
+- Sharper dictation cleanup: strips unintended single-word stutters (preserving normal reduplications) and replaces misheard English words followed by letter-by-letter spelling (including comma-separated letters) with the intended word.
+- macOS polish: reopening from minimized, hidden, or closed states reliably returns to Home with the entry reveal animation; any dictation history entry with saved raw text can now be re-polished at any time beyond the 5-minute audio window.
 <!-- /typeleast-update -->
 
 ## 安装 / Installation
