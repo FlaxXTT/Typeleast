@@ -80,12 +80,24 @@ final class DoubaoLiveAudio: @unchecked Sendable {
     }
 
     func send(_ chunk: (Data, Bool) async throws -> Void) async throws {
+        _ = try await sendSegment(from: 0, softMaxBytes: Int.max, hardMaxBytes: Int.max, chunk)
+    }
+
+    /// Stream one bounded segment starting at `startOffset`.
+    /// When the segment reaches `softMaxBytes`, rolls cleanly on the first quiet
+    /// 100 ms frame (or unconditionally at `hardMaxBytes`) with `moreAudio = true`.
+    /// Short takes that finish before `softMaxBytes` complete in one segment with `moreAudio = false`.
+    func sendSegment(from startOffset: Int, softMaxBytes: Int, hardMaxBytes: Int,
+                     _ chunk: (Data, Bool) async throws -> Void) async throws -> (nextOffset: Int, moreAudio: Bool) {
         let packetBytes = Recorder.bytesPerSecond / 10
-        var offset = 0
+        let alignedStart = max(0, startOffset - startOffset % 2)
+        var offset = alignedStart
+        let softLimit = softMaxBytes == Int.max ? Int.max : alignedStart + max(packetBytes, softMaxBytes - softMaxBytes % 2)
+        let hardLimit = hardMaxBytes == Int.max ? Int.max : max(softLimit, alignedStart + max(packetBytes, hardMaxBytes - hardMaxBytes % 2))
         while true {
             try Task.checkCancellation()
             let (end, finalData) = lock.withLock { (finalByteCount, finalPCM) }
-            let limit = min(offset + packetBytes, end ?? Int.max)
+            let limit = min(offset + packetBytes, end ?? Int.max, hardLimit)
             let snapshot: (pcm: Data, nextByteOffset: Int)
             if let finalData {
                 let availableEnd = finalData.count - finalData.count % 2
@@ -97,14 +109,18 @@ final class DoubaoLiveAudio: @unchecked Sendable {
             } else {
                 snapshot = recorder.pcmSnapshot(fromByteOffset: offset, endByteOffset: limit)
             }
-            let last = snapshot.nextByteOffset == end
+            let recordingEnded = snapshot.nextByteOffset == end
+            let reachedHard = !recordingEnded && snapshot.nextByteOffset >= hardLimit
+            let reachedQuietSoft = !recordingEnded && snapshot.nextByteOffset >= softLimit
+                && snapshot.pcm.count >= packetBytes && OnlineASR.pcmRMS(snapshot.pcm) < 0.015
+            let segmentDone = recordingEnded || reachedHard || reachedQuietSoft
             // Keep one sample in reserve while live so the final packet carries audio,
             // even when the take ends exactly on a packet boundary.
-            if last || (snapshot.pcm.count == packetBytes && (finalData?.count ?? recorder.byteCount) > limit) {
+            if segmentDone || (snapshot.pcm.count == packetBytes && (finalData?.count ?? recorder.byteCount) > limit) {
                 try Task.checkCancellation()
-                try await chunk(snapshot.pcm, last)
+                try await chunk(snapshot.pcm, segmentDone)
                 offset = snapshot.nextByteOffset
-                if last { return }
+                if segmentDone { return (offset, !recordingEnded) }
             } else {
                 try await Task.sleep(for: .milliseconds(20))
             }
@@ -162,17 +178,123 @@ enum OnlineASR {
         try await recognize(wav: wav, language: "auto", configuration: configuration, meeting: true)
     }
 
+    /// Rolling segment bounds for Doubao WebSocket sessions: short takes (< 2.5 min)
+    /// stay on one socket, while 30–60 min takes roll cleanly at pauses every 2.5–3 min
+    /// so a single WebSocket never hits Doubao's long-stream timeout (rejected-55000000).
+    static let doubaoSegmentSoftBytes = 150 * Recorder.bytesPerSecond
+    static let doubaoSegmentHardBytes = 180 * Recorder.bytesPerSecond
+
+    static func pcmRMS(_ pcm: Data) -> Double {
+        let samples = pcm.count / 2
+        guard samples > 0 else { return 0 }
+        var sumSquares = 0.0
+        pcm.withUnsafeBytes { raw in
+            let ptr = raw.bindMemory(to: Int16.self)
+            for i in 0..<samples {
+                let v = Double(Int16(littleEndian: ptr[i])) / 32768.0
+                sumSquares += v * v
+            }
+        }
+        return (sumSquares / Double(samples)).squareRoot()
+    }
+
+    static func joinTranscriptSegments(_ parts: [String]) -> String {
+        var out = ""
+        for raw in parts {
+            let part = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !part.isEmpty else { continue }
+            if !out.isEmpty, let left = out.last, let right = part.first,
+               left.isASCII && (left.isLetter || left.isNumber),
+               right.isASCII && (right.isLetter || right.isNumber) {
+                out.append(" ")
+            }
+            out.append(part)
+        }
+        return out
+    }
+
+    /// Split a long offline PCM buffer into 2.5–3 minute segments, choosing the quietest
+    /// 100 ms frame inside each `[softMaxBytes, hardMaxBytes]` window.
+    static func splitDoubaoPCM(_ pcm: Data,
+                               softMaxBytes: Int = doubaoSegmentSoftBytes,
+                               hardMaxBytes: Int = doubaoSegmentHardBytes) -> [(offsetBytes: Int, pcm: Data)] {
+        let total = pcm.count - pcm.count % 2
+        guard total > hardMaxBytes else { return [(0, pcm.prefix(total))] }
+        let frameBytes = Recorder.bytesPerSecond / 10
+        var segments: [(Int, Data)] = []
+        var start = 0
+        while start < total {
+            let remaining = total - start
+            if remaining <= hardMaxBytes {
+                segments.append((start, pcm.subdata(in: start..<total)))
+                break
+            }
+            let searchStart = start + max(frameBytes, softMaxBytes - softMaxBytes % 2)
+            let searchEnd = min(total, start + max(frameBytes, hardMaxBytes - hardMaxBytes % 2))
+            var bestSplit = searchEnd
+            var bestRMS = Double.infinity
+            var cursor = searchStart
+            while cursor + frameBytes <= searchEnd {
+                let rms = pcmRMS(pcm.subdata(in: cursor..<(cursor + frameBytes)))
+                if rms < bestRMS {
+                    bestRMS = rms
+                    bestSplit = cursor + frameBytes
+                }
+                cursor += frameBytes
+            }
+            segments.append((start, pcm.subdata(in: start..<bestSplit)))
+            start = bestSplit
+        }
+        return segments
+    }
+
+    private static func shiftUtterances(_ utterances: [OnlineASRUtterance], offsetBytes: Int) -> [OnlineASRUtterance] {
+        guard offsetBytes > 0, !utterances.isEmpty else { return utterances }
+        let shiftMs = Int((Double(offsetBytes) / Double(Recorder.bytesPerSecond) * 1_000).rounded())
+        return utterances.map { u in
+            OnlineASRUtterance(
+                startMilliseconds: u.startMilliseconds + shiftMs,
+                endMilliseconds: u.endMilliseconds.map { $0 + shiftMs },
+                speakerID: u.speakerID,
+                text: u.text,
+                words: u.words.map { OnlineASRWord(startMilliseconds: $0.startMilliseconds + shiftMs,
+                                                   endMilliseconds: $0.endMilliseconds + shiftMs,
+                                                   text: $0.text) }
+            )
+        }
+    }
+
     static func transcribeLive(audio: DoubaoLiveAudio, maxSeconds: Int,
                                language: String, configuration: OnlineASRConfiguration) async throws -> OnlineASRTranscript {
         let request = try doubaoConnection(configuration)
-        var result = try await connect(request, duration: Double(maxSeconds), endOfRecording: audio.endOfRecording) { socket in
-            try await recognizeDoubao(socket, language: language, meeting: false,
-                                      configuration: configuration) { send in
-                try await audio.send(send)
+        var offset = 0
+        var texts: [String] = []
+        var utterances: [OnlineASRUtterance] = []
+        while true {
+            try Task.checkCancellation()
+            let segmentStart = offset
+            var segmentEnd = segmentStart
+            var moreAudio = false
+            let segmentBudget = Double(min(maxSeconds, doubaoSegmentHardBytes / Recorder.bytesPerSecond + 10))
+            let segment = try await connect(request, duration: segmentBudget, endOfRecording: audio.endOfRecording) { socket in
+                try await recognizeDoubao(socket, language: language, meeting: false,
+                                          configuration: configuration) { send in
+                    let progress = try await audio.sendSegment(from: segmentStart,
+                                                               softMaxBytes: doubaoSegmentSoftBytes,
+                                                               hardMaxBytes: doubaoSegmentHardBytes,
+                                                               send)
+                    segmentEnd = progress.nextOffset
+                    moreAudio = progress.moreAudio
+                }
             }
+            let trimmed = segment.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty { texts.append(trimmed) }
+            utterances.append(contentsOf: shiftUtterances(segment.utterances, offsetBytes: segmentStart))
+            offset = segmentEnd
+            if !moreAudio { break }
+            DiagnosticsLog.write("doubao.live-asr-roll", ["offsetBytes": String(offset)])
         }
-        result.text = result.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        return result
+        return OnlineASRTranscript(text: joinTranscriptSegments(texts), utterances: utterances)
     }
 
     /// A bounded second reading with the same ASR route and no vocabulary bias.
@@ -298,11 +420,61 @@ enum OnlineASR {
             throw Failure.missingKey
         case .doubao:
             let request = try doubaoConnection(configuration)
-            result = try await connect(request, duration: duration(pcm)) { socket in
-                try await recognizeDoubao(socket, language: language, meeting: meeting,
-                                          configuration: configuration) { send in
-                    try await sendPCM(pcm, chunkBytes: 6_400, paceMilliseconds: 10, send: send)
+            let segments = splitDoubaoPCM(pcm)
+            if segments.count == 1 {
+                result = try await connect(request, duration: duration(pcm)) { socket in
+                    try await recognizeDoubao(socket, language: language, meeting: meeting,
+                                              configuration: configuration) { send in
+                        try await sendPCM(pcm, chunkBytes: 6_400, paceMilliseconds: 10, send: send)
+                    }
                 }
+            } else {
+                // Bounded 3-way parallel segmented replay for long (> 3 min) offline WAVs.
+                let concurrency = min(3, segments.count)
+                var ordered = Array<OnlineASRTranscript?>(repeating: nil, count: segments.count)
+                try await withThrowingTaskGroup(of: (Int, OnlineASRTranscript).self) { group in
+                    var nextIndex = 0
+                    for _ in 0..<concurrency {
+                        let idx = nextIndex
+                        nextIndex += 1
+                        let seg = segments[idx]
+                        group.addTask {
+                            let part = try await connect(request, duration: duration(seg.pcm)) { socket in
+                                try await recognizeDoubao(socket, language: language, meeting: meeting,
+                                                          configuration: configuration) { send in
+                                    try await sendPCM(seg.pcm, chunkBytes: 6_400, paceMilliseconds: 10, send: send)
+                                }
+                            }
+                            return (idx, part)
+                        }
+                    }
+                    while let (idx, part) = try await group.next() {
+                        ordered[idx] = part
+                        if nextIndex < segments.count {
+                            let next = nextIndex
+                            nextIndex += 1
+                            let seg = segments[next]
+                            group.addTask {
+                                let p = try await connect(request, duration: duration(seg.pcm)) { socket in
+                                    try await recognizeDoubao(socket, language: language, meeting: meeting,
+                                                              configuration: configuration) { send in
+                                        try await sendPCM(seg.pcm, chunkBytes: 6_400, paceMilliseconds: 10, send: send)
+                                    }
+                                }
+                                return (next, p)
+                            }
+                        }
+                    }
+                }
+                var texts: [String] = []
+                var utterances: [OnlineASRUtterance] = []
+                for (i, seg) in segments.enumerated() {
+                    guard let part = ordered[i] else { continue }
+                    let trimmed = part.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !trimmed.isEmpty { texts.append(trimmed) }
+                    utterances.append(contentsOf: shiftUtterances(part.utterances, offsetBytes: seg.offsetBytes))
+                }
+                result = OnlineASRTranscript(text: joinTranscriptSegments(texts), utterances: utterances)
             }
         case .funASR:
             let request = try funASRConnection(configuration)
