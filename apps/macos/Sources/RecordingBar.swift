@@ -124,7 +124,19 @@ struct RecordingBarModel {
         case transcription
     }
 
-    static let dictationTitles = ["Musing", "Mulling", "Reflect", "Ponder", "Meditate"]
+    struct RetryState: Equatable {
+        let attempt: Int
+        let total: Int
+        let offline: Bool
+    }
+
+    static let dictationTitles = [
+        "Musing", "Mulling", "Reflect", "Ponder", "Meditate",
+        "Weaving", "Distill", "Crafting", "Tracing", "Sketch",
+        "Shaping", "Listening", "Catching", "Gathering", "Sifting",
+        "Brewing", "Composing", "Unfolding", "Focusing", "Tuning",
+        "Drafting", "Molding", "Parsing", "Framing",
+    ]
     static let cleanupSubtitles = [
         "Certify", "Polishing", "Refining", "Editing", "Tidying", "Organizing",
         "Structuring", "Revising", "Proofreading", "Reviewing", "Finalizing",
@@ -139,7 +151,9 @@ struct RecordingBarModel {
     private(set) var phase: Phase = .hidden
     private(set) var isProcessingCapture = false
     private(set) var thinkingActivity: ThinkingActivity?
+    private(set) var retryState: RetryState?
     private var lastDictationTitle: String?
+    private var dictationTitleBag: [String] = []
     private var lastCleanupSubtitle: String?
     private var lastPromptSubtitle: String?
     private(set) var destination = ""
@@ -163,8 +177,12 @@ struct RecordingBarModel {
     var isVisible: Bool { phase != .hidden }
     var showsRecordingControls: Bool { phase == .recording && mode == .handsFree }
     var isDictationThinking: Bool { thinkingActivity == .transcription || thinkingActivity == .cleanup }
-    var thinkingTitle: String { isDictationThinking ? lastDictationTitle ?? "Thinking" : "Thinking" }
+    var thinkingTitle: String {
+        if let retryState { return retryState.offline ? "Offline" : "Retrying" }
+        return isDictationThinking ? lastDictationTitle ?? "Thinking" : "Thinking"
+    }
     var thinkingSubtitle: String? {
+        if let retryState { return "\(retryState.attempt) / \(retryState.total)" }
         switch thinkingActivity {
         case .cleanup: return lastCleanupSubtitle
         case .prompt: return lastPromptSubtitle ?? "Prompt"
@@ -187,6 +205,7 @@ struct RecordingBarModel {
         phase = .recording
         isProcessingCapture = false
         thinkingActivity = nil
+        retryState = nil
         requiresReview = false
         isEffortHint = false
     }
@@ -206,11 +225,23 @@ struct RecordingBarModel {
         self.badge = badge
     }
 
+    private mutating func nextDictationTitle() -> String {
+        if dictationTitleBag.isEmpty {
+            var fresh = Self.dictationTitles.shuffled()
+            if fresh.count > 1, fresh.last == lastDictationTitle {
+                fresh.swapAt(0, fresh.count - 1)
+            }
+            dictationTitleBag = fresh
+        }
+        return dictationTitleBag.removeLast()
+    }
+
     mutating func showThinking(detail: String, startingMicrophone: Bool = false, activity: ThinkingActivity? = nil) {
         self.detail = detail
         isStartingMicrophone = startingMicrophone
         if activity == .transcription && (phase != .thinking || thinkingActivity != .transcription) {
-            lastDictationTitle = Self.dictationTitles.filter { $0 != lastDictationTitle }.randomElement()
+            lastDictationTitle = nextDictationTitle()
+            retryState = nil
         }
         if activity == .prompt && (phase != .thinking || thinkingActivity != .prompt) {
             if let previous = lastPromptSubtitle {
@@ -229,10 +260,21 @@ struct RecordingBarModel {
         isProcessingCapture = true
     }
 
+    mutating func showRetry(attempt: Int, total: Int, offline: Bool) {
+        guard phase == .thinking, isProcessingCapture else { return }
+        detail = ""
+        retryState = RetryState(attempt: attempt, total: total, offline: offline)
+    }
+
+    mutating func clearRetry() {
+        retryState = nil
+    }
+
     mutating func beginCertification() -> Bool {
         guard phase == .thinking, thinkingActivity == .transcription, !isStartingMicrophone else { return false }
         lastCleanupSubtitle = Self.cleanupSubtitles.filter { $0 != lastCleanupSubtitle }.randomElement()
         detail = ""
+        retryState = nil
         thinkingActivity = .cleanup
         return true
     }
@@ -240,6 +282,7 @@ struct RecordingBarModel {
     mutating func showResult(_ text: String, warning: Bool, requiresReview: Bool = false) {
         isProcessingCapture = false
         thinkingActivity = nil
+        retryState = nil
         isStartingMicrophone = false
         resultText = RecordingBarFormat.summary(text)
         self.warning = warning
@@ -378,6 +421,15 @@ final class PillView: NSView {
                 pasteFinaleBeganAt = nil
                 onPasteFinaleFinished = nil
             }
+            if model.retryState != oldValue.retryState {
+                if model.retryState != nil {
+                    retryCycleBeganAt = phaseElapsed
+                    reconnectedAt = nil
+                } else if oldValue.retryState != nil {
+                    retryCycleBeganAt = nil
+                    reconnectedAt = phaseElapsed
+                }
+            }
             // The animation clock paints recording frames. Audio samples must
             // not schedule another independent series of redraws between them.
             if model.phase != .recording || reduceMotion { needsDisplay = true }
@@ -397,6 +449,8 @@ final class PillView: NSView {
     private var spinnerPhase: CGFloat = 0
     private var phaseElapsed: Double = 0
     private var certificationBeganAt: TimeInterval?
+    private var retryCycleBeganAt: TimeInterval?
+    private var reconnectedAt: TimeInterval?
     private var pasteFinaleBeganAt: TimeInterval?
     private var onPasteFinaleFinished: (() -> Void)?
     private static let pasteFinaleDuration: TimeInterval = 0.62
@@ -468,7 +522,7 @@ final class PillView: NSView {
     }()
     private static let dictationTitleWidths: [String: CGFloat] = {
         var widths: [String: CGFloat] = [:]
-        for title in RecordingBarModel.dictationTitles + ["Thinking"] {
+        for title in RecordingBarModel.dictationTitles + ["Thinking", "Retrying", "Offline"] {
             widths[title] = (title as NSString).size(withAttributes: [.font: dictationThinkingFont]).width
         }
         return widths
@@ -644,6 +698,8 @@ final class PillView: NSView {
         }
         spinnerPhase = 0
         phaseElapsed = 0
+        retryCycleBeganAt = nil
+        reconnectedAt = nil
         lastAdvancedAt = ProcessInfo.processInfo.systemUptime
         cancelHover = false
         stopHover = false
@@ -816,30 +872,39 @@ final class PillView: NSView {
         if model.detail.isEmpty {
             guard let context = NSGraphicsContext.current?.cgContext else { return }
             let cleanup = model.thinkingActivity == .cleanup
+            let isRetrying = model.retryState != nil
             let motion = certificationMotion
             let textWidth = Self.thinkingTextWidth(for: model)
             let x = box.midX - (textWidth + Self.thinkingWaveGap + Self.thinkingWaveWidth) / 2
             let subtitle = model.thinkingSubtitle
-            let titleLift = model.isDictationThinking ? motion.lift : (subtitle == nil ? 0 : 7)
+            let titleLift = isRetrying ? 7 : (model.isDictationThinking ? motion.lift : (subtitle == nil ? 0 : 7))
             let titleFont = model.isDictationThinking ? Self.dictationThinkingFont : Self.thinkingFont
+            let titleScale = isRetrying ? Self.stackedDictationTitleScale : motion.titleScale
             context.saveGState()
             context.translateBy(x: x, y: box.midY + titleLift)
-            context.scaleBy(x: motion.titleScale, y: motion.titleScale)
-            let titleWidth = model.isDictationThinking ? textWidth / motion.titleScale : textWidth
+            context.scaleBy(x: titleScale, y: titleScale)
+            let titleWidth = model.isDictationThinking ? textWidth / titleScale : textWidth
             drawText(model.thinkingTitle, x: 0, centerY: 0, width: titleWidth, font: titleFont,
                      color: Self.ink.withAlphaComponent(alpha))
             context.restoreGState()
 
-            let reveal = cleanup ? motion.reveal : 1
+            let reveal = isRetrying ? 1 : (cleanup ? motion.reveal : 1)
             if let subtitle, reveal > 0 {
                 let subtitleY = box.midY - 8.5 - (1 - reveal) * 3
                 let inset = cleanup ? Self.cleanupSubtitleInset : 0
                 drawText(subtitle, x: x + inset, centerY: subtitleY, width: textWidth - inset,
                          font: cleanup ? Self.cleanupSubtitleFont : Self.thinkingSubtitleFont,
-                         color: Self.ink.withAlphaComponent(0.78 * reveal * alpha))
+                         color: Self.ink.withAlphaComponent((isRetrying ? 0.62 : 0.78) * reveal * alpha))
             }
             let waveStart = x + textWidth + Self.thinkingWaveGap + Self.thinkingWaveRadius
-            if model.isDictationThinking {
+            let reconnectAge = reconnectedAt.map { phaseElapsed - $0 }
+            let inReconnectSnap = !reduceMotion && reconnectAge != nil && (reconnectAge ?? 1) < 0.65
+            if isRetrying || inReconnectSnap {
+                drawRetryBridgeDots(start: waveStart, centerY: box.midY,
+                                    reconnectingAge: isRetrying ? nil : reconnectAge,
+                                    offline: model.retryState?.offline ?? false,
+                                    alpha: alpha)
+            } else if model.isDictationThinking {
                 drawDictationDots(start: waveStart, centerY: box.midY, cleanup: cleanup, alpha: alpha)
             } else {
                 drawThinkingDots(count: Self.thinkingWaveCount, start: waveStart, centerY: box.midY,
@@ -850,6 +915,118 @@ final class PillView: NSView {
         drawThinkingDots(count: 3, start: box.minX + 29, centerY: box.midY, spacing: 10, radius: 2.4, alpha: alpha)
         let x: CGFloat = box.minX + 65
         drawProcessingText(model.detail, x: x, width: max(0, box.maxX - x - 29), in: box, alpha: alpha)
+    }
+
+    /// Pure-white sculpted Broken Bridge animation during ASR retries, transitioning
+    /// via magnetic spring snap + concentric white ripple into the unified dictation wave.
+    private func drawRetryBridgeDots(start: CGFloat, centerY: CGFloat, reconnectingAge: Double?,
+                                     offline: Bool, alpha overallAlpha: CGFloat) {
+        guard let context = NSGraphicsContext.current?.cgContext else { return }
+        let count = 10
+        let totalSpan = Self.thinkingWaveWidth - 2 * Self.thinkingWaveRadius
+        let spacing = totalSpan / CGFloat(count - 1)
+        let centerX = start + totalSpan / 2
+
+        let cycleT = (phaseElapsed - (retryCycleBeganAt ?? 0)).truncatingRemainder(dividingBy: 1.35)
+        let isSnapping = reconnectingAge != nil
+        let snapT = reconnectingAge ?? 0
+
+        let leftCharge: CGFloat = (!isSnapping && !reduceMotion)
+            ? CGFloat(exp(-pow(cycleT - 0.18, 2) / 0.010))
+            : 0
+        let recoil: CGFloat = (!isSnapping && !reduceMotion && !offline)
+            ? CGFloat(exp(-pow(cycleT - 0.94, 2) / 0.016) * 0.9)
+            : 0
+
+        let halfGap: CGFloat
+        if reduceMotion {
+            halfGap = isSnapping ? 0 : 5.5
+        } else if isSnapping {
+            let spring = exp(-snapT * 9.0) * cos(snapT * 17.5)
+            halfGap = max(-0.8, CGFloat(6.5 * spring))
+        } else {
+            let breathe = CGFloat(sin(phaseElapsed * 2.4) * 0.6)
+            halfGap = 6.5 + breathe + recoil
+        }
+
+        // Crisp concentric white ripple on magnetic reconnect snap
+        if isSnapping && !reduceMotion && snapT >= 0 && snapT < 0.62 {
+            let u = CGFloat(snapT / 0.62)
+            let easeU = 1 - pow(1 - u, 3)
+            let ringR = 2.0 + easeU * 13.0
+            let ringA = pow(1 - u, 2.2) * 0.58 * overallAlpha
+            context.saveGState()
+            context.setStrokeColor(red: 1, green: 1, blue: 1, alpha: ringA)
+            context.setLineWidth(1.0 * (1 - u * 0.6))
+            context.strokeEllipse(in: CGRect(x: centerX - ringR, y: centerY - ringR, width: ringR * 2, height: ringR * 2))
+            context.restoreGState()
+        }
+
+        let rightLit: CGFloat = isSnapping ? CGFloat(min(1, max(0, snapT / 0.28))) : 0
+        let baseR = Self.dictationDotRadius
+
+        func fillWhiteDot(x: CGFloat, y: CGFloat, r: CGFloat, a: CGFloat, glow: CGFloat = 0) {
+            let clamped = max(0, min(1, a)) * overallAlpha
+            guard clamped > 0.01, r > 0.15 else { return }
+            if glow > 0.02 {
+                let gr = r * (2.2 + glow * 1.1)
+                context.setFillColor(red: 1, green: 1, blue: 1, alpha: clamped * glow * 0.24)
+                context.fillEllipse(in: CGRect(x: x - gr, y: y - gr, width: gr * 2, height: gr * 2))
+            }
+            context.setFillColor(red: 1, green: 1, blue: 1, alpha: clamped)
+            context.fillEllipse(in: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2))
+        }
+
+        for i in 0..<count {
+            let isRight = i >= 5
+            let relX = (CGFloat(i) - CGFloat(count - 1) / 2.0) * spacing
+            let shift: CGFloat = isRight ? halfGap : -halfGap
+            let x = centerX + relX + shift
+
+            let travel = reduceMotion ? 0 : sin(phaseElapsed * 3.9 - Double(i) * 0.69) * 1.8
+            let yWave = isRight ? travel * Double(rightLit) : travel * (offline ? 0.25 : 0.60)
+            let y = centerY + CGFloat(-yWave)
+
+            let distFromSeam = abs(Double(i) - 4.5)
+            let shockT = snapT - distFromSeam * 0.038
+            let shock: CGFloat = (isSnapping && !reduceMotion && shockT > 0)
+                ? CGFloat(exp(-pow(shockT - 0.06, 2) / 0.012))
+                : 0
+            let tipCharge: CGFloat = (i == 4 && !isSnapping) ? leftCharge : 0
+            let boost = max(shock, tipCharge)
+            let r = baseR * (1 + boost * 0.32)
+            let dotAlpha: CGFloat = (isRight ? (0.24 + 0.70 * rightLit) : (offline ? 0.55 : 0.88)) + boost * 0.25
+            fillWhiteDot(x: x, y: y, r: r, a: dotAlpha, glow: boost * 0.85)
+        }
+
+        // Pure-white signal spark with 6-dot comet trail leaping across the gap while retrying
+        if !isSnapping && !reduceMotion && !offline {
+            let leftTipX = centerX - 0.5 * spacing - halfGap
+            let rightTipX = centerX + 0.5 * spacing + halfGap
+            if cycleT >= 0.20 && cycleT <= 1.15 {
+                let u = (cycleT - 0.20) / 0.85
+                for trail in 0..<6 {
+                    let tu = u - Double(trail) * 0.042
+                    if tu < 0 || tu > 1.05 { continue }
+                    let r0 = min(tu, 0.76) / 0.76
+                    let reach = 1 - pow(1 - r0, 3)
+                    let sx = leftTipX + (rightTipX - leftTipX) * CGFloat(reach * 0.82)
+                    let drop = tu > 0.76 ? pow((tu - 0.76) / 0.24, 1.8) * 2.5 : 0
+                    let arcY = sin(reach * Double.pi) * 6.8 - drop
+                    let fizzle = tu > 0.76 ? max(0, 1 - (tu - 0.76) / 0.24) : 1.0
+                    let trailAlpha = CGFloat(pow(0.66, Double(trail)) * fizzle)
+                    let sr = baseR * CGFloat((1.15 - Double(trail) * 0.13) * (0.65 + 0.35 * fizzle))
+                    fillWhiteDot(x: sx, y: centerY + CGFloat(arcY), r: sr, a: trailAlpha, glow: trail == 0 ? CGFloat(0.9 * fizzle) : 0.2)
+                }
+                if cycleT >= 0.84 && cycleT <= 1.16 {
+                    let mu = (cycleT - 0.84) / 0.32
+                    let mx = leftTipX + (rightTipX - leftTipX) * 0.82
+                    let ma = CGFloat(pow(1 - mu, 2))
+                    fillWhiteDot(x: mx + CGFloat(mu * 3.5), y: centerY + CGFloat(2.0 + mu * 3.0), r: baseR * 0.52, a: ma * 0.75, glow: 0.35)
+                    fillWhiteDot(x: mx - CGFloat(mu * 2.5), y: centerY - CGFloat(1.0 + mu * 2.5), r: baseR * 0.42, a: ma * 0.60, glow: 0.25)
+                }
+            }
+        }
     }
 
     static func wovenDot(_ index: Int, time: Double, cleanupElapsed: Double?) -> (x: CGFloat, y: CGFloat, scale: CGFloat) {
@@ -1349,6 +1526,22 @@ final class RecordingBar {
             apply {
                 guard $0.model.phase == .thinking, $0.model.isProcessingCapture else { return }
                 $0.showThinking(detail: detail)
+            }
+        }
+
+        func retrying(attempt: Int, total: Int, offline: Bool) {
+            apply {
+                guard $0.model.phase == .thinking, $0.model.isProcessingCapture else { return }
+                $0.model.showRetry(attempt: attempt, total: total, offline: offline)
+                $0.pushModel()
+            }
+        }
+
+        func reconnected() {
+            apply {
+                guard $0.model.phase == .thinking, $0.model.isProcessingCapture, $0.model.retryState != nil else { return }
+                $0.model.clearRetry()
+                $0.pushModel()
             }
         }
 

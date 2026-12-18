@@ -805,10 +805,11 @@ final class DictationController {
                 } else {
                     recognized = try await OnlineASR.retryRecording(provider: asrProvider, initial: recognize,
                         replay: transcribeRecording, onRetry: { attempt, total, code in
-                            let label = code == "offline"
+                            let offline = code == "offline"
+                            let label = offline
                                 ? L10n.text("网络未连接，重试 ({0}/{1})", attempt, total)
                                 : L10n.text("网络波动，重试 ({0}/{1})", attempt, total)
-                            if let take { take.status(label) }
+                            if let take { take.retrying(attempt: attempt, total: total, offline: offline) }
                             else { self.recordingBar.showThinking(detail: label) }
                             DispatchQueue.main.async { [weak self] in
                                 self?.setHint(label + " (\(code))", warning: true)
@@ -817,7 +818,7 @@ final class DictationController {
                             let prefix = liveDoubao == nil ? "dictation.asr" : "doubao.live-asr"
                             DiagnosticsLog.write(prefix + (retrying ? "-retry" : "-failed"), ["code": code])
                         })
-                    if let take { take.status("") }
+                    if let take { take.reconnected() }
                 }
                 let recognizedLanguage = recognized.recognitionLanguage ?? effectiveLanguage
                 try Task.checkCancellation()
