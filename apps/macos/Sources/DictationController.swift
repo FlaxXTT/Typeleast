@@ -1719,6 +1719,7 @@ final class DictationController {
         let language = settings.language, variants = settings.variantsHeader
         let context = settings.readFieldContext ? field.context.encoded() : nil
         let generation = UUID(); progressID = generation
+        let ticket = client.generationTicket()
         recordingBar.showThinking(detail: "")
         applyState()
         let canFailOver = settings.hasConfiguredBackupProviders
@@ -1728,7 +1729,7 @@ final class DictationController {
                 try self.client.polishSync(text: text, language: language, strength: "prompt", llm: route,
                                            translateTo: nil, variants: variants, fieldContext: context,
                                            source: "selection", appHint: field.bundleId, task: "refine",
-                                           hasConfiguredBackups: canFailOver)
+                                           generationTicket: ticket, hasConfiguredBackups: canFailOver)
             }
             DispatchQueue.main.async {
                 guard self.progressID == generation else { return }
