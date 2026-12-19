@@ -3,15 +3,15 @@ TypeLeast：按一下，说话。再按一下，文字写到光标处。
 ## 本次更新 / What is new
 
 <!-- typeleast-update:zh -->
-- 内置原版 `reframe` Skill：开箱即用，在 Skill 列表与快捷轮盘中选取即可直接粘贴到当前输入框，无需额外下载或配置。
-- 全应用选中文本原地精修：选中任意一段话后直接按一次 `Fn`（不说话），开启思考模式对用词与表述做高忠实度精修并原地替换选区，无弹窗卡片；未选中文本时保持正常口述。
-- 细节修复：区分口述改口与「把 A 换成 B」替换请求，不再误删被替换词；恢复翻译模式与提示词模式的原生波浪思考胶囊。
+- Skill 选取多色区分：快捷轮盘的内环分类、外环相邻 Skill 以及 Skill 列表页勾选均按分类与槽位自适应配色，展开外环时内环父分组同步保留浅色高亮，告别清一色蓝色。
+- 浏览器选区精修修复：Chrome / Edge / Arc / Firefox 等浏览器在 🌐 设为「无操作」时选中文本按 `Fn` 稳定触发原地精修，不再抢先开麦。
+- 第三方模型兼容性增强：选区精修遇到不支持思考参数的第三方/非推理模型时自动降级重试，减少误失败。
 <!-- /typeleast-update -->
 
 <!-- typeleast-update:en -->
-- Built-in `reframe` Skill: ships ready to use in the Skill Library and radial wheel, pasting the original `reframe` prompt straight into the active input box with zero setup.
-- In-place selection refinement across all apps: select any passage and tap `Fn` (no speaking) to sharpen wording and clarity with thinking mode enabled and replace the selection directly in place; without a selection, `Fn` behaves as normal dictation.
-- Fixes: distinguishes spoken self-correction from content replacement requests ("replace A with B") so the replaced word is preserved; restores the native wave thinking capsule for Translation and Prompt modes.
+- Distinct Skill selection colors: the radial wheel's inner categories, outer Skill slots, and Skill Library rows now use an adaptive multi-color palette with parent-folder highlight preservation instead of uniform blue.
+- Browser selection refine fix: pressing `Fn` with selected text in Chrome, Edge, Arc, or Firefox (with macOS Globe key set to Do Nothing) now reliably triggers in-place refinement without prematurely opening the microphone.
+- Third-party model resilience: selection refinement gracefully retries without the thinking parameter if a non-DeepSeek provider rejects it with HTTP 400.
 <!-- /typeleast-update -->
 
 ## 安装 / Installation

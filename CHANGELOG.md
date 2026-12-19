@@ -2,6 +2,12 @@
 
 每个版本的安装包都在 [Releases](https://github.com/FlaxXTT/Typeleast/releases) 页面。
 
+## 2.1.64（2026-12-19）
+
+- macOS：Skill 快捷轮盘与 Skill 列表页的悬停/选中高亮按分类与槽位区分配色（浅色/深色自适应多色调色板），展开外环 Skill 时内环父分组同步保留浅色分类高亮，不再清一色系统蓝。
+- macOS：修复 Chrome / Edge / Arc / Firefox 等浏览器在 macOS 🌐 设为「无操作」时选中文本按 `Fn` 抢先开麦的问题，现可稳定触发选区原地精修。
+- macOS 与 Windows：选区精修（`refine`）在非 DeepSeek 的第三方/非推理模型拒绝思考参数返回 HTTP 400 时，自动去掉思考开关重试一次，避免误回退。
+
 ## 2.1.63（2026-12-19）
 
 - macOS 与 Windows：Skill 库内置原版 `reframe`（源自 `pstack`），开箱即用，在 Skill 列表或快捷轮盘中选取即可直接粘贴到当前输入框。
