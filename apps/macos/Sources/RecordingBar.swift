@@ -575,7 +575,7 @@ final class PillView: NSView {
             return model.mode.width + (limit - model.elapsed <= countdownSeconds ? 40 : 0)
         case .thinking:
             if model.isStartingMicrophone { return VoiceBarGeometry.starting.width }
-            if model.detail.isEmpty {
+            if model.isProcessingCapture || model.detail.isEmpty {
                 let textWidth = thinkingTextWidth(for: model)
                 return max(thinkingWidth, textWidth + thinkingWaveGap + thinkingWaveWidth + 26)
             }
@@ -869,7 +869,7 @@ final class PillView: NSView {
     }
 
     private func drawThinking(in box: NSRect, alpha: CGFloat = 1) {
-        if model.detail.isEmpty {
+        if model.isProcessingCapture || model.detail.isEmpty {
             guard let context = NSGraphicsContext.current?.cgContext else { return }
             let cleanup = model.thinkingActivity == .cleanup
             let isRetrying = model.retryState != nil
