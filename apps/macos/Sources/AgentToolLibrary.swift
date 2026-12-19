@@ -1002,7 +1002,8 @@ private struct SkillInvocationView: View {
                 } label: {
                     let accentKey = entry.skill.map { $0.kind == "mcp" ? "mcp" : $0.group } ?? entry.id
                     sector(title: entry.title, symbol: entry.symbol, shape: innerSectors[index], hitZone: rootZones[index],
-                           lifted: hover.hit == .root(entry.id), accent: SkillInvocationPalette.accent(for: accentKey))
+                           lifted: hover.hit == .root(entry.id), active: index == root,
+                           accent: SkillInvocationPalette.accent(for: accentKey))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Text(verbatim: entry.fullTitle ?? entry.title))
@@ -1203,18 +1204,20 @@ private struct SkillInvocationView: View {
     }
 
     private func sector(title: String, symbol: String?, shape: RoundedAnnularSector, hitZone: RoundedAnnularSector,
-                        lifted: Bool, accent: Color) -> some View {
+                        lifted: Bool, active: Bool = false, accent: Color) -> some View {
         let distance: CGFloat = lifted && !reduceMotion ? 5 : 0
         let angle = shape.centerAngle * .pi / 180
+        let fillOpacity: Double = lifted ? 0.24 : (active ? 0.12 : 0)
+        let strokeColor = lifted ? accent.opacity(0.68) : (active ? accent.opacity(0.45) : SkillInvocationPalette.paperHairline)
         return shape
-            .stroke(lifted ? accent.opacity(0.68) : SkillInvocationPalette.paperHairline, lineWidth: lifted ? 1.5 : 1)
+            .stroke(strokeColor, lineWidth: lifted ? 1.5 : 1)
             .overlay {
                 WheelSectorLabel(title: title, symbol: symbol, sector: shape)
                     .equatable()
                     .clipShape(shape)
                     .allowsHitTesting(false)
             }
-            .background(shape.fill(lifted ? accent.opacity(0.24) : .clear))
+            .background(shape.fill(fillOpacity > 0 ? accent.opacity(fillOpacity) : .clear))
             .shadow(color: .black.opacity(lifted ? 0.20 : 0), radius: 3, y: 2)
             .offset(x: distance * cos(angle), y: distance * sin(angle))
             .animation(reduceMotion ? nil : .spring(response: 0.25, dampingFraction: 0.65), value: lifted)

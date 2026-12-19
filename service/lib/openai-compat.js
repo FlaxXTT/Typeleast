@@ -289,7 +289,7 @@ export async function completeOpenAI(options) {
         await response.body?.cancel?.().catch?.(() => {});
         // Some compatible providers reject the switch. DeepSeek documents it,
         // so an unrelated 400 must never silently enable its thinking mode.
-        if (response.status === 400 && !route.thinkingMode && Object.keys(extra).length > 0 && !isDeepSeekHost(route.host)) {
+        if (response.status === 400 && (!route.thinkingMode || route.thinkingOptional === true) && Object.keys(extra).length > 0 && !isDeepSeekHost(route.host)) {
           if (retryBudget && !retryBudget.retry()) throw new ModelCallError("error", "provider rejected parameters", {code:"HTTP_400"});
           triedWithoutThinkingSwitch = true;
           extra = {};

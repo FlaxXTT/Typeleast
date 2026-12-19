@@ -66,3 +66,35 @@ test("refine task respects custom refinePrompt and preserves original text on fa
   assert.equal(failRes.fallback, true);
   assert.equal(failRes.text, "Original text stays intact.");
 });
+
+test("refine task gracefully retries without thinking switch when a non-DeepSeek provider rejects it with HTTP 400", async () => {
+  const bodies = [];
+  const service = new VoicePolishService({
+    config: { language: "auto", timeoutMs: 30000 },
+    fetchImpl: async (_url, init) => {
+      const body = JSON.parse(init.body);
+      bodies.push(body);
+      if ("reasoning_effort" in body) {
+        return { ok: false, status: 400, headers: new Headers(), text: async () => "unsupported parameter" };
+      }
+      return {
+        ok: true,
+        status: 200,
+        headers: new Headers({ "content-type": "application/json" }),
+        json: async () => ({ choices: [{ message: { content: JSON.stringify({ text: "更精准的表述。" }) } }] }),
+      };
+    },
+  });
+
+  const res = await service.polish({
+    task: "refine",
+    rawText: "不够精准的表述。",
+    llm: { baseURL: "https://api.custom-provider.example/v1", model: "custom-model", apiKey: "sk-test-key" },
+  });
+
+  assert.equal(res.fallback, false);
+  assert.equal(res.text, "更精准的表述。");
+  assert.equal(bodies.length, 2);
+  assert.equal(bodies[0].reasoning_effort, "low");
+  assert.equal("reasoning_effort" in bodies[1], false);
+});

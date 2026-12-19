@@ -794,6 +794,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, MenuActionTarget, AppA
                 pendingSelectionRefine = field
                 return true
             }
+            if let bundle = NSWorkspace.shared.frontmostApplication?.bundleIdentifier,
+               bundle != Bundle.main.bundleIdentifier, !FieldContextReader.isBlocked(bundleId: bundle),
+               Inserter.readsSelectionByCopy(bundle) {
+                // Defer to fnTapped() -> hotkeyPressed() so browsers that only expose selections via copy
+                // can detect selected text cleanly without opening the microphone first.
+                return false
+            }
             fnPressSpeculative = true
             pendingSelectionRefine = nil
             dictation.startSpeculativeFnRecording()

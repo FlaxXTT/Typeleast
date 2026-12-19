@@ -196,6 +196,7 @@ export class VoicePolishService {
     }
     if (taskKind === "refine") {
       custom.thinkingMode = "enabled";
+      custom.thinkingOptional = true;
     } else if (taskKind !== "dictation") {
       delete custom.reasoningEffort;
       if (custom.thinkingMode === "enabled") custom.thinkingMode = "disabled";
