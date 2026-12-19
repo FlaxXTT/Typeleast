@@ -194,7 +194,9 @@ export class VoicePolishService {
       const tidyOnly = fallbackText(rawText);
       return await this.recordAndReturn(request, { ...base, text: tidyOnly.text, fallback: true, reason: "no-api-key", postprocess: tidyOnly.applied });
     }
-    if (taskKind !== "dictation") {
+    if (taskKind === "refine") {
+      custom.thinkingMode = "enabled";
+    } else if (taskKind !== "dictation") {
       delete custom.reasoningEffort;
       if (custom.thinkingMode === "enabled") custom.thinkingMode = "disabled";
     }

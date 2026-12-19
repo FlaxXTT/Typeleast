@@ -6,10 +6,10 @@ const route = {
   baseURL: "https://api.example.com/v1",
   model: "deepseek-chat",
   apiKey: "sk-test-refine-key",
-  thinkingMode: "enabled",
+  thinkingMode: "disabled",
 };
 
-test("refine task sharpens selected text with editor_context in user JSON and thinking disabled", async (t) => {
+test("refine task sharpens selected text with editor_context in user JSON and thinking enabled", async (t) => {
   const service = new VoicePolishService({ config: { language: "auto", timeoutMs: 30000 } });
   let captured = null;
   t.mock.method(service, "complete", async (options) => {
@@ -30,7 +30,8 @@ test("refine task sharpens selected text with editor_context in user JSON and th
   assert.equal(result.text, "请把这段逻辑改为异步非阻塞执行，避免阻塞主线程。");
   assert.ok(captured, "model should be called");
   assert.equal(captured.temperature, 0.15);
-  assert.equal(captured.route.thinkingMode, "disabled");
+  assert.equal(captured.route.thinkingMode, "enabled");
+  assert.ok(captured.maxTokens >= 4096, "thinking mode should have enough token headroom");
   assert.doesNotMatch(captured.system, /重构建议/u, "editor context must stay out of system prompt");
   const userPayload = JSON.parse(captured.user);
   assert.equal(userPayload.selected_text, "把这个东西改成不要卡住主线程的那种异步的写法");

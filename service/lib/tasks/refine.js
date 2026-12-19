@@ -38,6 +38,8 @@ export async function runRefine(ctx) {
       system,
       user,
       ...params,
+      maxTokens: Math.max(params.maxTokens ?? 0, 4096),
+      timeoutMs: Math.min(config.timeoutMs ?? 300000, 300000, Math.max(params.timeoutMs ?? 0, 90000)),
       temperature: 0.15,
       signal: task.signal,
       retryBudget: task,
