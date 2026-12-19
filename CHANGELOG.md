@@ -2,6 +2,12 @@
 
 每个版本的安装包都在 [Releases](https://github.com/FlaxXTT/Typeleast/releases) 页面。
 
+## 2.1.63（2026-12-19）
+
+- macOS 与 Windows：Skill 库内置原版 `reframe`（源自 `pstack`），开箱即用，在 Skill 列表或快捷轮盘中选取即可直接粘贴到当前输入框。
+- macOS 与 Windows：新增全应用「选中文本按快捷键原地精修」功能（开启思考模式与高忠实度正向指令，直接原地替换选区、不弹对比卡片；无选区时保持正常口述）。
+- macOS 与 Windows：区分「口述自纠（不对，改成…）」与「内容替换指令（想把 A 换成 B）」，保留被替换的目标词；macOS 恢复翻译模式与提示词模式的原生波浪思考胶囊。
+
 ## 2.1.62（2026-12-18）
 
 - macOS 与 Windows：对齐各 Agent 思考强度推荐标签（Antigravity / Codex 统一为 `Low / Medium / High / Extra High`，Claude Code / OpenCode 为 `Low / Medium / High / Max`，移除 UI 中不存在的 `Minimal / Ultra Fast / Ultra / Default / Xhigh`）。

@@ -3,15 +3,15 @@ TypeLeast：按一下，说话。再按一下，文字写到光标处。
 ## 本次更新 / What is new
 
 <!-- typeleast-update:zh -->
-- 思考强度推荐词表对齐：Antigravity / Codex 统一输出 `Low / Medium / High / Extra High`，Claude Code / OpenCode 输出 `Low / Medium / High / Max`，与各 Agent 实际档位完全对应。
-- 听写纠错细节优化：自动去除口吃停顿导致的单字/短词无意重复（保留正常叠词），并支持英文词后紧跟逐字母拼写（含逗号/顿号分隔）直接输出正确英文单词。
-- macOS 体验修复：最小化、隐藏或关闭窗口后重新打开均稳定回到首页并播放遮罩入场动画；历史页任意带原话的听写记录随时可点「重新整理」，不再受 5 分钟录音过期限制。
+- 内置原版 `reframe` Skill：开箱即用，在 Skill 列表与快捷轮盘中选取即可直接粘贴到当前输入框，无需额外下载或配置。
+- 全应用选中文本原地精修：选中任意一段话后直接按一次 `Fn`（不说话），开启思考模式对用词与表述做高忠实度精修并原地替换选区，无弹窗卡片；未选中文本时保持正常口述。
+- 细节修复：区分口述改口与「把 A 换成 B」替换请求，不再误删被替换词；恢复翻译模式与提示词模式的原生波浪思考胶囊。
 <!-- /typeleast-update -->
 
 <!-- typeleast-update:en -->
-- Aligned agent effort labels: Antigravity and Codex now map strictly to `Low / Medium / High / Extra High`, and Claude Code / OpenCode to `Low / Medium / High / Max`, removing mismatched vendor labels.
-- Sharper dictation cleanup: strips unintended single-word stutters (preserving normal reduplications) and replaces misheard English words followed by letter-by-letter spelling (including comma-separated letters) with the intended word.
-- macOS polish: reopening from minimized, hidden, or closed states reliably returns to Home with the entry reveal animation; any dictation history entry with saved raw text can now be re-polished at any time beyond the 5-minute audio window.
+- Built-in `reframe` Skill: ships ready to use in the Skill Library and radial wheel, pasting the original `reframe` prompt straight into the active input box with zero setup.
+- In-place selection refinement across all apps: select any passage and tap `Fn` (no speaking) to sharpen wording and clarity with thinking mode enabled and replace the selection directly in place; without a selection, `Fn` behaves as normal dictation.
+- Fixes: distinguishes spoken self-correction from content replacement requests ("replace A with B") so the replaced word is preserved; restores the native wave thinking capsule for Translation and Prompt modes.
 <!-- /typeleast-update -->
 
 ## 安装 / Installation
