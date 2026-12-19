@@ -423,8 +423,57 @@ private enum SkillInvocationPalette {
         })
     }
 
+    private static func srgb(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat) -> NSColor {
+        NSColor(srgbRed: r / 255, green: g / 255, blue: b / 255, alpha: 1)
+    }
+
     static let paperInk = adaptive(.black, .white)
     static let paperHairline = adaptive(.black.withAlphaComponent(0.32), .white.withAlphaComponent(0.38))
+
+    private static let amber = adaptive(srgb(217, 119, 6), srgb(245, 158, 11))
+    private static let teal = adaptive(srgb(13, 148, 136), srgb(45, 212, 191))
+    private static let indigo = adaptive(srgb(79, 70, 229), srgb(129, 140, 248))
+    private static let violet = adaptive(srgb(124, 58, 237), srgb(167, 139, 250))
+    private static let sky = adaptive(srgb(2, 132, 199), srgb(56, 189, 248))
+    private static let rose = adaptive(srgb(225, 29, 72), srgb(251, 113, 133))
+    private static let emerald = adaptive(srgb(5, 150, 105), srgb(52, 211, 153))
+    private static let orange = adaptive(srgb(234, 88, 12), srgb(251, 146, 60))
+    private static let cyan = adaptive(srgb(8, 145, 178), srgb(34, 211, 238))
+    private static let slate = adaptive(srgb(100, 116, 139), srgb(148, 163, 184))
+
+    private static let slotCycle: [Color] = [violet, teal, amber, rose, emerald, orange, indigo, sky]
+
+    static func accent(for key: String) -> Color {
+        switch key {
+        case "writing", "folder:writing": return amber
+        case "research", "folder:research": return teal
+        case "coding", "folder:coding": return indigo
+        case "planning", "folder:planning": return violet
+        case "analysis", "folder:analysis": return sky
+        case "design", "folder:design": return rose
+        case "education", "folder:education": return emerald
+        case "operations", "folder:operations": return orange
+        case "mcp", "folder:mcp": return cyan
+        case "pending", "organize": return slate
+        default: return slotCycle[abs(key.hashValue) % slotCycle.count]
+        }
+    }
+
+    static func outerAccent(slot: Int, group: String) -> Color {
+        let baseOffset: Int
+        switch group {
+        case "writing": baseOffset = 2
+        case "research": baseOffset = 1
+        case "coding": baseOffset = 6
+        case "planning": baseOffset = 0
+        case "analysis": baseOffset = 7
+        case "design": baseOffset = 3
+        case "education": baseOffset = 4
+        case "operations": baseOffset = 5
+        default: baseOffset = 1
+        }
+        return slotCycle[(baseOffset + slot) % slotCycle.count]
+    }
 }
 
 private final class SkillHoverPreview: ObservableObject {
@@ -951,7 +1000,9 @@ private struct SkillInvocationView: View {
                     else if let skill = entry.skill, canInvoke { onInvoke(skill) }
                     else { selectRoot(entry.id) }
                 } label: {
-                    sector(title: entry.title, symbol: entry.symbol, shape: innerSectors[index], hitZone: rootZones[index], lifted: hover.hit == .root(entry.id))
+                    let accentKey = entry.skill.map { $0.kind == "mcp" ? "mcp" : $0.group } ?? entry.id
+                    sector(title: entry.title, symbol: entry.symbol, shape: innerSectors[index], hitZone: rootZones[index],
+                           lifted: hover.hit == .root(entry.id), accent: SkillInvocationPalette.accent(for: accentKey))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Text(verbatim: entry.fullTitle ?? entry.title))
@@ -963,8 +1014,10 @@ private struct SkillInvocationView: View {
                 Button {
                     if canInvoke { onInvoke(skill) }
                 } label: {
+                    let accent = SkillInvocationPalette.outerAccent(slot: slot, group: skill.kind == "mcp" ? "mcp" : skill.group)
                     sector(title: skill.name, symbol: skill.kind == "mcp" ? "powerplug" : nil,
-                           shape: outerSectors[slot], hitZone: childZones[slot], lifted: hover.hit == .child(skill.id))
+                           shape: outerSectors[slot], hitZone: childZones[slot], lifted: hover.hit == .child(skill.id),
+                           accent: accent)
                 }
                 .buttonStyle(.plain)
                 .modifier(SkillWheelDrag(itemID: skill.id, invocationText: skill.invocationText, onDrag: disarm))
@@ -1149,18 +1202,19 @@ private struct SkillInvocationView: View {
         .overlay(Circle().strokeBorder(SkillInvocationPalette.paperHairline))
     }
 
-    private func sector(title: String, symbol: String?, shape: RoundedAnnularSector, hitZone: RoundedAnnularSector, lifted: Bool) -> some View {
+    private func sector(title: String, symbol: String?, shape: RoundedAnnularSector, hitZone: RoundedAnnularSector,
+                        lifted: Bool, accent: Color) -> some View {
         let distance: CGFloat = lifted && !reduceMotion ? 5 : 0
         let angle = shape.centerAngle * .pi / 180
         return shape
-            .stroke(SkillInvocationPalette.paperHairline, lineWidth: 1)
+            .stroke(lifted ? accent.opacity(0.68) : SkillInvocationPalette.paperHairline, lineWidth: lifted ? 1.5 : 1)
             .overlay {
                 WheelSectorLabel(title: title, symbol: symbol, sector: shape)
                     .equatable()
                     .clipShape(shape)
                     .allowsHitTesting(false)
             }
-            .background(shape.fill(lifted ? Color.accentColor.opacity(0.22) : .clear))
+            .background(shape.fill(lifted ? accent.opacity(0.24) : .clear))
             .shadow(color: .black.opacity(lifted ? 0.20 : 0), radius: 3, y: 2)
             .offset(x: distance * cos(angle), y: distance * sin(angle))
             .animation(reduceMotion ? nil : .spring(response: 0.25, dampingFraction: 0.65), value: lifted)
@@ -2665,6 +2719,7 @@ struct AgentToolLibraryView: View {
 
     private func resourceRow(_ item: LibraryItem) -> some View {
         let selected = model.selected.contains(item.id)
+        let rowAccent = SkillInvocationPalette.accent(for: item.kind == "mcp" ? "mcp" : item.group)
         return HStack(spacing: 6) {
             Button {
                 if selected { model.selected.remove(item.id) } else { model.selected.insert(item.id) }
@@ -2673,7 +2728,7 @@ struct AgentToolLibraryView: View {
                 HStack(spacing: 10) {
                     Image(systemName: selected ? "checkmark.circle.fill" : "circle")
                         .font(.system(size: 16))
-                        .foregroundStyle(selected ? Theme.accent : Theme.secondary)
+                        .foregroundStyle(selected ? rowAccent : Theme.secondary)
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(spacing: 8) {
@@ -2694,7 +2749,7 @@ struct AgentToolLibraryView: View {
                 }
                 .padding(.horizontal, 8).padding(.vertical, 7)
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                .background(selected ? Theme.selection : .clear, in: RoundedRectangle(cornerRadius: 8))
+                .background(selected ? rowAccent.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 8))
                 .contentShape(Rectangle())
             }
             .buttonStyle(FlatActionButtonStyle(feedback: .fixed))
