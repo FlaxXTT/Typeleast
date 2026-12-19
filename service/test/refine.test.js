@@ -1,0 +1,67 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { VoicePolishService } from "../lib/service.js";
+
+const route = {
+  baseURL: "https://api.example.com/v1",
+  model: "deepseek-chat",
+  apiKey: "sk-test-refine-key",
+  thinkingMode: "enabled",
+};
+
+test("refine task sharpens selected text with editor_context in user JSON and thinking disabled", async (t) => {
+  const service = new VoicePolishService({ config: { language: "auto", timeoutMs: 30000 } });
+  let captured = null;
+  t.mock.method(service, "complete", async (options) => {
+    captured = options;
+    return { text: JSON.stringify({ text: "请把这段逻辑改为异步非阻塞执行，避免阻塞主线程。" }), attempts: 1 };
+  });
+
+  const result = await service.polish({
+    task: "refine",
+    rawText: "把这个东西改成不要卡住主线程的那种异步的写法",
+    appHint: "com.google.antigravity",
+    fieldContext: { before: "重构建议：", after: "", windowTitle: "TypeLeast" },
+    llm: route,
+  });
+
+  assert.equal(result.task, "refine");
+  assert.equal(result.fallback, false);
+  assert.equal(result.text, "请把这段逻辑改为异步非阻塞执行，避免阻塞主线程。");
+  assert.ok(captured, "model should be called");
+  assert.equal(captured.temperature, 0.15);
+  assert.equal(captured.route.thinkingMode, "disabled");
+  assert.doesNotMatch(captured.system, /重构建议/u, "editor context must stay out of system prompt");
+  const userPayload = JSON.parse(captured.user);
+  assert.equal(userPayload.selected_text, "把这个东西改成不要卡住主线程的那种异步的写法");
+  assert.equal(userPayload.editor_context.app, "com.google.antigravity");
+  assert.equal(userPayload.editor_context.text_before_cursor, "重构建议：");
+});
+
+test("refine task respects custom refinePrompt and preserves original text on failure", async (t) => {
+  const okService = new VoicePolishService({ config: { language: "auto", timeoutMs: 30000 } });
+  let systemUsed = "";
+  t.mock.method(okService, "complete", async (options) => {
+    systemUsed = options.system;
+    return { text: JSON.stringify({ text: "Refined sentence." }), attempts: 1 };
+  });
+  const okRes = await okService.polish({
+    task: "refine",
+    rawText: "Rough sentence.",
+    refinePrompt: "Keep it crisp and technical.",
+    llm: route,
+  });
+  assert.equal(okRes.fallback, false);
+  assert.equal(okRes.text, "Refined sentence.");
+  assert.match(systemUsed, /Keep it crisp and technical\./u);
+
+  const failService = new VoicePolishService({ config: { language: "auto", timeoutMs: 30000 } });
+  t.mock.method(failService, "complete", async () => ({ text: "", attempts: 1 }));
+  const failRes = await failService.polish({
+    task: "refine",
+    rawText: "Original text stays intact.",
+    llm: route,
+  });
+  assert.equal(failRes.fallback, true);
+  assert.equal(failRes.text, "Original text stays intact.");
+});

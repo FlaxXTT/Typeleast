@@ -12,6 +12,7 @@ import { discoverLocalSkills } from "./skill-discovery.js";
 import { readArchivedSkill, stageArchivedSkill, stageSkillFiles } from "./skill-archive.js";
 import { isSkillPackage, readSkillPackage, stageSkillPackage } from "./skill-package.js";
 import { speakDescription, speakExcerpt, speakNameSuggestion, speakWheelPreview, SPEAK_BATCH_SIZE, SPEAK_CATEGORIES } from "./tasks/speak.js";
+import { ensureBuiltinSkills } from "./builtin-skills.js";
 
 const object = (value) => value && typeof value === "object" && !Array.isArray(value) ? value : {};
 const list = (value) => Array.isArray(value) ? value : [];
@@ -103,7 +104,7 @@ function mcpEntries(agent, doc) {
 
 const emptyLibrary = () => ({ skills: [], servers: [], managed: [] });
 
-async function readLibrary(path) {
+async function readLibrary(path, { includeBuiltins = false } = {}) {
   const previous = await readLocal(path, maxLibraryBytes);
   const library = previous ? JSON.parse(previous.text) : emptyLibrary();
   if (!["skills", "servers", "managed"].every(key => Array.isArray(library[key]))) throw new Error("invalid-library");
@@ -112,6 +113,7 @@ async function readLibrary(path) {
     return item;
   });
   delete library.mcpChecks;
+  if (includeBuiltins) ensureBuiltinSkills(library);
   return { previous, library };
 }
 
@@ -515,7 +517,7 @@ function skillDisplayName(item) {
 }
 
 function publicItem(item, showSuggestions = false) {
-  const { body, configurationID, catalog, markdownDigest, catalogDescription, nameReview, ...visible } = item;
+  const { body, configurationID, catalog, markdownDigest, catalogDescription, nameReview, builtinKey, ...visible } = item;
   if (item.kind === "mcp") return { ...visible, description: catalogDescription ?? item.wheelPreview?.summary ?? item.description };
   return {
     ...visible, name: skillDisplayName(item),
@@ -570,6 +572,10 @@ async function deleteLibraryItems(storage, previous, library, items) {
   if (removed.size) {
     const root = join(await realpath(dirname(storage)), "skill-sources");
     const copies = await ownedSkillFolders(root, items.filter(item => item.kind === "skill"));
+    const dismissedBuiltins = items.map(item => item.builtinKey).filter(Boolean);
+    if (dismissedBuiltins.length) {
+      library.dismissedBuiltins = [...new Set([...list(library.dismissedBuiltins), ...dismissedBuiltins])];
+    }
     library.skills = library.skills.filter(item => !removed.has(item.id));
     library.servers = library.servers.filter(item => !removed.has(item.id));
     library.managed = library.managed.map(record => removed.has(record.item) && record.kind === "mcp"
@@ -758,7 +764,7 @@ async function mutations(request, items, home, env, project, ledger) {
 
 export async function libraryRequest(request, {
   home = homedir(), env = process.env, storage, applications = ["/Applications", join(home, "Applications")],
-  githubFetch = fetch,
+  githubFetch = fetch, includeBuiltins = false,
 }) {
   if (request.action === "preview-github-import" || request.action === "confirm-github-import") {
     const kind = request.kind;
@@ -774,7 +780,7 @@ export async function libraryRequest(request, {
     if (!selected.length) throw new Error("invalid-request");
     const imports = kind === "skill" ? await githubSkillItems(repo, selected, storage) : selected;
     const modes = Object.fromEntries(imports.map(({ row }) => [row.selectionID, row.kind === "skill" && row.dependencies ? "reference" : "full"]));
-    const { previous, library } = await readLibrary(storage);
+    const { previous, library } = await readLibrary(storage, { includeBuiltins });
     let markdownChanged = false;
     for (const { items, markdown } of imports) {
       if (markdown !== undefined) markdownChanged = storeMarkdown(library, items[0], markdown) || markdownChanged;
@@ -783,7 +789,7 @@ export async function libraryRequest(request, {
     if (changed || markdownChanged) await writeLibrary(storage, previous, library);
     return { importedFiles: summary, speakIds };
   }
-  const { previous, library } = await readLibrary(storage);
+  const { previous, library } = await readLibrary(storage, { includeBuiltins });
   if (request.action === "centralize-saved-markdown") return centralizeSavedMarkdown(storage, previous, library);
   if (request.action === "verify-markdown-trash") {
     const copies = list(request.copies).filter(copy => copy && typeof copy.source === "string"

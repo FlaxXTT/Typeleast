@@ -882,7 +882,7 @@ final class DictationController {
                                     formulaFormat: String? = nil,
                                     context: Data?, baseline: String?, appBundleId: String,
                                     translatePrompt: String?, currentRoute: LLMRoute?, betaSession: String? = nil,
-                                    source: String? = nil, originalText: String? = nil, betaSkip: Bool = false,
+                                    source: String? = nil, originalText: String? = nil, task: String? = nil, betaSkip: Bool = false,
                                     showsCapsule: Bool = true, preserveTranscriptOnFailure: Bool = false,
                                     spellingTerms: [String] = [],
                                     completion: @escaping (Result<DictateResponse, Error>, LLMRoute?) -> Void) {
@@ -904,6 +904,7 @@ final class DictationController {
                 var answer = try self.client.polishSync(text: text, language: language, strength: strength, llm: first,
                     translateTo: translateTo, variants: variants, formulaFormat: resolvedFormulaFormat, fieldContext: context,
                     betaSession: retrySession, source: source, translatePrompt: translatePrompt, baseline: baseline, appHint: appBundleId,
+                    task: task,
                     generationTicket: ticket, llmBackups: Array(routes.dropFirst()), retryInitial: isAssistant && betaSession == nil, betaSkip: betaSkip,
                     protectedTerms: DictationSpelling.anchors(spellingTerms, in: text), onCleanupStart: onCleanupStart)
                 if !answer.fallback && answer.beta?.notice == nil { answer.switchedProvider = true }
@@ -1692,6 +1693,53 @@ final class DictationController {
                     self.finishRequest(resolved, appBundleId: field.bundleId, language: language, strength: "prompt", audioPath: nil,
                                        seconds: nil, field: nil, insert: false, llm: usedRoute ?? route, variants: variants,
                                        translateTo: target, preview: preview)
+                }
+            }
+        }
+    }
+
+    // MARK: In-place refinement of selected text
+
+    /// Pressing the dictation shortcut with selected text refines wording in place without recording.
+    func refineSelection(_ field: FocusedField) {
+        guard phase == .idle else { NSSound.beep(); return }
+        let text = field.selection
+        guard Self.hasText(text) else { return }
+        idleBar.hide()
+        guard let route = settings.activeLLMRoute else {
+            recordingBar.showResult(L10n.text("请先配置可用的整理模型。"), warning: true)
+            setHint(L10n.text("请先配置可用的整理模型。"), warning: true)
+            applyState()
+            return
+        }
+        cancelToast.finish()
+        Delivery.cancelWaiting()
+        phase = .thinking
+        registerEscape()
+        let language = settings.language, variants = settings.variantsHeader
+        let context = settings.readFieldContext ? field.context.encoded() : nil
+        let generation = UUID(); progressID = generation
+        recordingBar.showThinking(detail: "")
+        applyState()
+        let canFailOver = settings.hasConfiguredBackupProviders
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            guard let self else { return }
+            let outcome = Result {
+                try self.client.polishSync(text: text, language: language, strength: "prompt", llm: route,
+                                           translateTo: nil, variants: variants, fieldContext: context,
+                                           source: "selection", appHint: field.bundleId, task: "refine",
+                                           hasConfiguredBackups: canFailOver)
+            }
+            DispatchQueue.main.async {
+                guard self.progressID == generation else { return }
+                self.withBackupIfNeeded(outcome, generation: generation, language: language, strength: "prompt",
+                    translateTo: nil, variants: variants, context: context, baseline: nil,
+                    appBundleId: field.bundleId, translatePrompt: nil, currentRoute: route,
+                    source: "selection", originalText: text, task: "refine", showsCapsule: true) { resolved, usedRoute in
+                    let shouldInsert = (try? resolved.get().fallback) != true
+                    self.finishRequest(resolved, appBundleId: field.bundleId, language: language, strength: "prompt",
+                                       audioPath: nil, seconds: nil, field: field, insert: shouldInsert,
+                                       llm: usedRoute ?? route, variants: variants)
                 }
             }
         }

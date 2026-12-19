@@ -33,6 +33,7 @@ import { dictationFallback, runDictation } from "./tasks/dictation.js";
 import { resolveSelfCorrections } from "./self-correction.js";
 import { renderSpokenSymbols } from "./spoken-symbols.js";
 import { runTranslation } from "./tasks/translation.js";
+import { runRefine } from "./tasks/refine.js";
 import { AssistantSessions } from "./tasks/assistant.js";
 import { ModelRecommender } from "./tasks/model-recommend.js";
 import { MeetingJobs } from "./tasks/meeting.js";
@@ -207,6 +208,7 @@ export class VoicePolishService {
     // 翻译模式 has its own hotkey and prompt: one call cleans up and translates.
     const translateTo = Object.hasOwn(TRANSLATE_LANGUAGES, request.translateTo ?? "") ? request.translateTo : null;
     if (translateTo) return await runTranslation(ctx, translateTo);
+    if (taskKind === "refine") return await runRefine(ctx);
     if (strength === "promptbeta") return await this.assistant.run(ctx, betaSkip);
     const cleanupOverride = this.stateDir ? await readSavedPrompt(this.stateDir, "asr-engineering.md", this.logger) : "";
     return await runDictation(ctx, { cleanupOverride, pendingCorrection: correction?.pending });

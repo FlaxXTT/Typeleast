@@ -328,6 +328,7 @@ export function createHandler(options) {
           source: body.source === 'selection' ? 'selection' : null,
           baseline: typeof body.baseline === "string" ? body.baseline : null,
           translatePrompt: typeof body.translatePrompt === "string" ? body.translatePrompt : "",
+          refinePrompt: typeof body.refinePrompt === "string" ? body.refinePrompt : "",
           requestId: body.requestId,
           language: typeof body.language === "string" ? body.language : "auto",
           appHint: body.appHint ?? null,
@@ -376,7 +377,7 @@ export function createHandler(options) {
           return;
         }
         try {
-          reply(res, 200, await libraryRequest(body, { storage: join(service.stateDir, "agent-tool-library.json") }));
+          reply(res, 200, await libraryRequest(body, { storage: join(service.stateDir, "agent-tool-library.json"), includeBuiltins: true }));
         } catch (error) {
           const code = ["changed", "invalid-request", "library-full", "github-link", "github-unavailable",
             "github-rate-limit", "github-too-large", "github-no-skill"].includes(error?.message) ? error.message : "unavailable";

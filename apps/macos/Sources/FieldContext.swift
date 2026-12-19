@@ -110,10 +110,10 @@ enum FieldContextReader {
 
     /// Read the focused field of the frontmost app. Returns nil when not trusted, when
     /// nothing editable is focused, for secure fields and for blocked apps.
-    static func capture(bundleId: String, requiringSelection: Bool = false) -> FocusedField? {
+    static func capture(bundleId: String, requiringSelection: Bool = false, waitForExpose: Bool = true) -> FocusedField? {
         guard AXIsProcessTrusted(), !isBlocked(bundleId: bundleId) else { return nil }
         var focused = focusedElement(ofApp: bundleId)
-        if exposeContent(bundleId: bundleId) {
+        if exposeContent(bundleId: bundleId), waitForExpose {
             // The first time, the app builds its tree now: wait up to a second for the field.
             for _ in 0..<10 where !isTextField(focused) {
                 usleep(100_000)

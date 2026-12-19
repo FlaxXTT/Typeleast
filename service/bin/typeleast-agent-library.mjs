@@ -12,7 +12,7 @@ try {
     chunks.push(chunk);
   }
   const request = JSON.parse(Buffer.concat(chunks).toString("utf8"));
-  const result = await libraryRequest(request, { storage: process.argv[2] });
+  const result = await libraryRequest(request, { storage: process.argv[2], includeBuiltins: true });
   process.stdout.write(JSON.stringify(result));
 } catch (error) {
   process.stdout.write(JSON.stringify({ error: publicErrors.has(error.message) ? error.message : "unavailable" }));

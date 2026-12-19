@@ -90,6 +90,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, MenuActionTarget, AppA
     private var pendingShortcut: (slot: String, work: DispatchWorkItem)?
     private var heldShortcutSlot: String?
     private var fnPressSpeculative = false
+    private var pendingSelectionRefine: FocusedField?
     private let healthRefresh = CoalescingRefresh<(HealthResponse, SpeechModelCatalog?, Bool)>()
 
     // MARK: lifecycle
@@ -593,8 +594,55 @@ final class AppDelegate: NSObject, NSApplicationDelegate, MenuActionTarget, AppA
             })
     }
 
-    /// Fn or a shortcut: toggle (press to start, press to stop).
+    private func currentSelectedField(waitForExpose: Bool) -> FocusedField? {
+        guard let app = NSWorkspace.shared.frontmostApplication, let bundle = app.bundleIdentifier,
+              bundle != Bundle.main.bundleIdentifier, !FieldContextReader.isBlocked(bundleId: bundle) else {
+            return nil
+        }
+        guard let field = FieldContextReader.capture(bundleId: bundle, requiringSelection: true, waitForExpose: waitForExpose),
+              NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier else {
+            return nil
+        }
+        return field
+    }
+
+    private func triggerSelectionRefine(_ field: FocusedField) {
+        afterCredentialUnlockIfNeeded(cloudCleanupNeedsCredentials) { [weak self] in
+            self?.dictation.refineSelection(field)
+        }
+    }
+
+    /// Fn or a shortcut: refine selected text in place, or toggle dictation (press to start, press to stop).
     func hotkeyPressed() {
+        if onboarding.handleShortcut(.dictation) { return }
+        guard phase == .idle, !settings.needsPractice else {
+            toggleDictation()
+            return
+        }
+        guard !readingShortcutSelection else { return }
+        if let field = currentSelectedField(waitForExpose: true) {
+            triggerSelectionRefine(field)
+            return
+        }
+        if let app = NSWorkspace.shared.frontmostApplication, let bundle = app.bundleIdentifier,
+           bundle != Bundle.main.bundleIdentifier, !FieldContextReader.isBlocked(bundleId: bundle),
+           Inserter.readsSelectionByCopy(bundle) {
+            let pid = app.processIdentifier
+            readingShortcutSelection = true
+            Inserter.shared.copySelection(whileFrontmost: pid) { [weak self] text in
+                guard let self else { return }
+                self.readingShortcutSelection = false
+                guard self.phase == .idle, !self.onboarding.isKeyWindow, !self.settings.needsPractice,
+                      NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { return }
+                if let text, DictationController.hasText(text),
+                   let field = FieldContextReader.frontmostApp(bundleId: bundle, selection: text) {
+                    self.triggerSelectionRefine(field)
+                } else {
+                    self.toggleDictation()
+                }
+            }
+            return
+        }
         toggleDictation()
     }
 
@@ -741,7 +789,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, MenuActionTarget, AppA
         switch phase {
         case .idle:
             guard !(dictationNeedsCredentials && model.credentialsLocked) else { return false }
+            if let field = currentSelectedField(waitForExpose: false) {
+                fnPressSpeculative = true
+                pendingSelectionRefine = field
+                return true
+            }
             fnPressSpeculative = true
+            pendingSelectionRefine = nil
             dictation.startSpeculativeFnRecording()
             return true
         case .starting, .recording:
@@ -757,12 +811,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, MenuActionTarget, AppA
     func fnPressSpoiled() {
         guard fnPressSpeculative else { return }
         fnPressSpeculative = false
+        pendingSelectionRefine = nil
         dictation.cancelSpeculativeFnStart()
     }
 
     func fnPressEnded() {
         guard fnPressSpeculative else { return }
         fnPressSpeculative = false
+        if let field = pendingSelectionRefine {
+            pendingSelectionRefine = nil
+            triggerSelectionRefine(field)
+            return
+        }
         dictation.commitSpeculativeFnRecording()
     }
 
