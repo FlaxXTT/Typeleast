@@ -455,7 +455,7 @@ private enum SkillInvocationPalette {
         case "operations", "folder:operations": return orange
         case "mcp", "folder:mcp": return cyan
         case "pending", "organize": return slate
-        default: return slotCycle[abs(key.hashValue) % slotCycle.count]
+        default: return slotCycle[Int(key.hashValue.magnitude % UInt(slotCycle.count))]
         }
     }
 

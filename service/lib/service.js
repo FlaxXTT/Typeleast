@@ -206,6 +206,12 @@ export class VoicePolishService {
     this.lastRoute = { provider: base.provider, model: base.model };
 
     const routes = modelRoutes(custom, isAppleIntelligence(custom) ? [] : request.llmBackups);
+    if (taskKind === "refine") {
+      for (const item of routes) {
+        item.thinkingMode = "enabled";
+        item.thinkingOptional = true;
+      }
+    }
     const deferred = !isAppleIntelligence(custom) && request.hasConfiguredBackups === true;
     const ctx = this.taskContext({ request, base, route: custom, routes, deferred, started, rawText });
     // 翻译模式 has its own hotkey and prompt: one call cleans up and translates.

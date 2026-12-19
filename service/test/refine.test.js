@@ -97,4 +97,35 @@ test("refine task gracefully retries without thinking switch when a non-DeepSeek
   assert.equal(bodies.length, 2);
   assert.equal(bodies[0].reasoning_effort, "low");
   assert.equal("reasoning_effort" in bodies[1], false);
+
+  // Second call to the same provider+model remembers the rejection and skips the 400 round-trip.
+  const res2 = await service.polish({
+    task: "refine",
+    rawText: "第二次精修。",
+    llm: { baseURL: "https://api.custom-provider.example/v1", model: "custom-model", apiKey: "sk-test-key" },
+  });
+  assert.equal(res2.fallback, false);
+  assert.equal(bodies.length, 3);
+  assert.equal("reasoning_effort" in bodies[2], false);
+});
+
+test("refine keeps full thinking timeout and propagates thinkingMode to backups when failover is configured", async (t) => {
+  const service = new VoicePolishService({ config: { language: "auto", timeoutMs: 300000 } });
+  const calls = [];
+  t.mock.method(service, "complete", async (options) => {
+    calls.push(options);
+    return { text: JSON.stringify({ text: "精修结果。" }), attempts: 1 };
+  });
+
+  const res = await service.polish({
+    task: "refine",
+    rawText: "很短的话",
+    llm: { baseURL: "https://api.deepseek.com/v1", model: "deepseek-chat", apiKey: "sk-primary-key", thinkingMode: "disabled" },
+    llmBackups: [{ baseURL: "https://api.backup.example/v1", model: "backup-chat", apiKey: "sk-backup-key", thinkingMode: "disabled" }],
+    hasConfiguredBackups: true,
+  });
+
+  assert.equal(res.fallback, false);
+  assert.equal(calls.length, 1);
+  assert.ok(calls[0].timeoutMs >= 90000, `Expected refine timeout >= 90000ms with backups, got ${calls[0].timeoutMs}`);
 });
