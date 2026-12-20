@@ -189,6 +189,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, MenuActionTarget, AppA
                 self.model.refreshLLMKeyPresence()
                 self.model.refreshOnlineASRKeyPresence()
             }
+            AgentDiagnostics.publishStatusSnapshot()
             completion(unlocked)
         }
     }
@@ -286,6 +287,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, MenuActionTarget, AppA
         let audioTimer = Timer(timeInterval: 60, repeats: true) { _ in HistoryStore.shared.pruneAudio() }
         RunLoop.main.add(audioTimer, forMode: .common)
         HistoryStore.shared.applyRetention(settings.historyRetention)
+        if !skipGlobalHotkeys {
+            AgentDiagnostics.install(host: .init(settings: settings, client: client, model: model,
+                                                 phase: { [weak self] in self?.phase ?? .idle }))
+        }
         applyState()
         startService()
         let pendingAction = pendingCredentialAction

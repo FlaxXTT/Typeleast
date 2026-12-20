@@ -10,6 +10,9 @@ if CommandLine.arguments.dropFirst().first == "--apple-intelligence-worker" {
 
 // Older updaters invoke this compatibility receiver; it does not pre-read credentials.
 if CommandLine.arguments.dropFirst().first == KeychainHandoff.receiveFlag { exit(KeychainHandoff.receive()) }
+if CommandLine.arguments.dropFirst().first == "--agent-check" {
+    exit(AgentDiagnostics.runCLI(arguments: Array(CommandLine.arguments.dropFirst(2))))
+}
 if CommandLine.arguments.dropFirst().first == "--check-touch-id-migration" {
     do { try KeychainStore.reportTouchIDMigrationReadiness(); exit(0) }
     catch { print("Could not check credential migration."); exit(1) }

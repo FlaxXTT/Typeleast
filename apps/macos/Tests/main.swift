@@ -1398,6 +1398,24 @@ do {
             checks.append(("Doubao treats URLError(-1000) as temporary retryable connection error",
                            f.kind == .temporary && f.code == "connection"))
         }
+        // Stress + field check: 60-minute synthetic WAV (115.2 MB) slices cleanly with zero crash and zero byte loss.
+        do {
+            let sixtyMinPCM = Data(count: 3600 * Recorder.bytesPerSecond)
+            let sixtyMinWav = Wav.wrap(pcm: sixtyMinPCM)
+            let sliced = sixtyMinWav.dropFirst(44)
+            let segments = OnlineASR.splitDoubaoPCM(sliced)
+            let totalOut = segments.reduce(0) { $0 + $1.pcm.count }
+            let monotonic = zip(segments, segments.dropFirst()).allSatisfy { $0.offsetBytes + $0.pcm.count == $1.offsetBytes }
+            checks.append(("splitDoubaoPCM handles 60-min (115 MB) wav.dropFirst(44) slice cleanly",
+                           segments.count >= 20 && segments.count <= 24 && totalOut == sixtyMinPCM.count && monotonic))
+        }
+        // Verify AgentDiagnostics synthetic WAV is canonical and splits at quiet pauses.
+        do {
+            let synth = AgentDiagnostics.syntheticWav(seconds: 210)
+            let segments = OnlineASR.splitDoubaoPCM(synth.dropFirst(44))
+            checks.append(("AgentDiagnostics.syntheticWav(210s) is canonical and produces 2 multi-segment chunks",
+                           Wav.isCanonical(synth) && segments.count == 2))
+        }
         lock.withLock { recoveryChecks = checks }
     }
     check("the Doubao recovery tests complete", pumpLive { lock.withLock { recoveryChecks != nil } })
