@@ -7,7 +7,7 @@
 - macOS：修复 3~5 分钟及以上长录音在豆包 ASR 分段重传时的致命越界闪退（`OnlineASR.splitDoubaoPCM` 对 `wav.dropFirst(44)` 切片使用 0 基偏移触发 `SIGTRAP`），并修复 `DoubaoLiveAudio` 单消费者 `AsyncStream` 导致第 2 段 30 秒必超时、跨段复用同一 `X-Api-Request-Id` 与 `URLError(-1000)` 不重试的问题。
 - macOS 与 Windows：放宽本地 ASR 服务音频上限至 **60 分钟 / 128 MB**，并在 `wav.js`、`mlx-recognizer.js`、`local-recognizer.js` 中对超过 10 分钟的长录音自动按静音边界切分为 ≤10 分钟子段识别再拼接，支持长达 30~60 分钟的连续本地识别。
 - macOS：在 `DictationController.startRecording()` 最底层新增 Touch ID 锁态硬拦截，未解锁绝不开麦、绝不播录音动效，立即弹胶囊提醒并唤起 Touch ID。
-- macOS：新增零密钥泄露的 Agent 诊断与实地自检通道（`TypeLeast --agent-check <status|test-asr-online|test-asr-local|test-polish|test-refine|test-skills>`），在不暴露任何 API Key、Token 或用户历史的前提下，支持外部 Agent 对运行态执行端到端自检。
+- macOS：新增零密钥泄露的 Agent 诊断与实地自检通道（`TypeLeast --agent-check <status|test-asr-online|test-asr-live|test-asr-local|test-e2e-voice|test-polish|test-refine|test-skills>`，支持 `--wav` / `--seconds` / `--text`），在不暴露任何 API Key、Token 或用户历史的前提下，支持外部 Agent 真实跑通豆包跨段直播续连、本地 ASR、人声端到端听写整理与选区精修。
 
 ## 2.1.64（2026-12-19）
 

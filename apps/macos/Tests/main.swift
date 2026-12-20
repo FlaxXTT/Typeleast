@@ -1409,12 +1409,17 @@ do {
             checks.append(("splitDoubaoPCM handles 60-min (115 MB) wav.dropFirst(44) slice cleanly",
                            segments.count >= 20 && segments.count <= 24 && totalOut == sixtyMinPCM.count && monotonic))
         }
-        // Verify AgentDiagnostics synthetic WAV is canonical and splits at quiet pauses.
+        // Verify AgentDiagnostics synthetic WAV, secret scrubbing, and simulated PCM recorder feed.
         do {
             let synth = AgentDiagnostics.syntheticWav(seconds: 210)
             let segments = OnlineASR.splitDoubaoPCM(synth.dropFirst(44))
-            checks.append(("AgentDiagnostics.syntheticWav(210s) is canonical and produces 2 multi-segment chunks",
-                           Wav.isCanonical(synth) && segments.count == 2))
+            let scrubbed = AgentDiagnostics.scrubSecrets("key is sk-secret-999999 done", secrets: ["sk-secret-999999"])
+            let simRec = Recorder()
+            simRec.appendSimulatedPCM(Data(repeating: 1, count: 6400))
+            checks.append(("AgentDiagnostics synthetic WAV, secret scrub, and simulated PCM feed work cleanly",
+                           Wav.isCanonical(synth) && segments.count == 2
+                           && !scrubbed.contains("sk-secret-999999") && scrubbed.contains("[redacted]")
+                           && simRec.byteCount == 6400))
         }
         lock.withLock { recoveryChecks = checks }
     }

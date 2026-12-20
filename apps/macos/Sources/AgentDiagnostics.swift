@@ -6,18 +6,23 @@ import Foundation
 ///
 /// Security contract:
 /// - Never reads, logs, prints, or writes API keys, Keychain secrets, Bearer tokens, or user History.
-/// - Only executes a fixed allowlist of read-only status snapshots and synthetic self-test probes
+/// - Only executes a fixed allowlist of read-only status snapshots and isolated self-test probes
 ///   inside the already-running, already-unlocked app process.
+/// - Scrubs any active API keys from returned test output strings.
 /// - Never interrupts an active user recording or thinking pass.
 enum AgentDiagnostics {
     static let notification = Notification.Name("com.dsh.voice.agentDiagnostics")
-    static let maxRequestBytes = 4096
+    static let maxRequestBytes = 16_384
+    static let maxTestWavBytes = 128 * 1024 * 1024
+    static let maxCustomTextChars = 4_000
     static let probeText = "今天测试一下语音输入和自动整理是否正常工作。"
 
     enum Probe: String, Codable, CaseIterable {
         case status
         case testASROnline = "test-asr-online"
+        case testASRLive = "test-asr-live"
         case testASRLocal = "test-asr-local"
+        case testE2EVoice = "test-e2e-voice"
         case testPolish = "test-polish"
         case testRefine = "test-refine"
         case testSkills = "test-skills"
@@ -27,6 +32,9 @@ enum AgentDiagnostics {
         let id: String
         let probe: Probe
         var seconds: Int? = nil
+        var wavPath: String? = nil
+        var asrMode: String? = nil   // "auto" | "live" | "online" | "local"
+        var text: String? = nil
     }
 
     struct Response: Codable {
@@ -91,7 +99,6 @@ enum AgentDiagnostics {
             let ptr = raw.bindMemory(to: Int16.self)
             for i in 0..<totalSamples {
                 let sec = i / 16_000
-                // Insert a 1-second quiet pause every 150 seconds (at 150s, 300s, ...).
                 let inPause = sec > 0 && (sec % 150) == 0
                 if inPause {
                     ptr[i] = 0
@@ -102,6 +109,25 @@ enum AgentDiagnostics {
             }
         }
         return Wav.wrap(pcm: pcm)
+    }
+
+    /// Safely load a caller-supplied canonical 16 kHz mono PCM16 WAV owned by the current user.
+    static func loadValidatedWav(at path: String) -> Data? {
+        guard path.hasPrefix("/") else { return nil }
+        var st = stat()
+        guard lstat(path, &st) == 0 else { return nil }
+        let isRegular = (st.st_mode & S_IFMT) == S_IFREG
+        guard isRegular, st.st_uid == getuid(), st.st_size >= 46, st.st_size <= maxTestWavBytes else { return nil }
+        guard let data = try? Data(contentsOf: URL(fileURLWithPath: path)), Wav.isCanonical(data) else { return nil }
+        return data
+    }
+
+    static func scrubSecrets(_ text: String, secrets: [String]) -> String {
+        var out = text
+        for secret in secrets where secret.count >= 6 {
+            out = out.replacingOccurrences(of: secret, with: "[redacted]")
+        }
+        return out
     }
 
     static func currentRSSMegabytes() -> Double {
@@ -216,6 +242,39 @@ enum AgentDiagnostics {
         }
     }
 
+    /// Streams PCM through `DoubaoLiveAudio` + `OnlineASR.transcribeLive` in two phases when
+    /// longer than the rolling window so Segment 1 genuinely rolls while `finished == false`,
+    /// exercising the exact live rolling + multi-waiter + fresh-request-ID path end-to-end.
+    private static func runLiveDoubao(wav: Data, language: String,
+                                      configuration: OnlineASRConfiguration) async throws -> OnlineASRTranscript {
+        let pcm = Data(wav.dropFirst(44))
+        let simRecorder = Recorder()
+        let live = DoubaoLiveAudio(recorder: simRecorder)
+        let firstPhaseBytes = min(pcm.count, OnlineASR.doubaoSegmentHardBytes + Recorder.bytesPerSecond)
+        let feeder = Task.detached(priority: .userInitiated) {
+            // Feed enough audio for Segment 1 to roll while recording is still "live" (not finished yet).
+            simRecorder.appendSimulatedPCM(pcm.subdata(in: 0..<firstPhaseBytes))
+            if firstPhaseBytes < pcm.count {
+                try? await Task.sleep(for: .milliseconds(1500))
+                simRecorder.appendSimulatedPCM(pcm.subdata(in: firstPhaseBytes..<pcm.count))
+            }
+            live.finish(byteCount: pcm.count, pcm: pcm)
+        }
+        defer { feeder.cancel() }
+        let maxSeconds = max(60, pcm.count / Recorder.bytesPerSecond + 30)
+        return try await OnlineASR.transcribeLive(audio: live, maxSeconds: maxSeconds,
+                                                  language: language, configuration: configuration)
+    }
+
+    private static func resolveWav(from req: Request, defaultSeconds: Int, maxSeconds: Int) -> (wav: Data, source: String)? {
+        if let path = req.wavPath, !path.isEmpty {
+            guard let wav = loadValidatedWav(at: path) else { return nil }
+            return (wav, "file")
+        }
+        let seconds = max(1, min(maxSeconds, req.seconds ?? defaultSeconds))
+        return (syntheticWav(seconds: seconds), "synthetic")
+    }
+
     private static func executeProbe(_ req: Request, host: Host, started: TimeInterval) async -> Response {
         func elapsed() -> Int { Int(((ProcessInfo.processInfo.systemUptime - started) * 1000).rounded()) }
         let locked = await MainActor.run { host.model.credentialsLocked }
@@ -225,11 +284,15 @@ enum AgentDiagnostics {
         case .status:
             return await MainActor.run { buildStatusResponse(id: req.id, host: host) }
 
-        case .testASROnline:
+        case .testASROnline, .testASRLive:
             let provider = await MainActor.run { settings.onlineASRProvider }
             guard provider != .local else {
                 return Response(id: req.id, ok: false, probe: req.probe.rawValue, version: appVersion,
                                 build: appBuild, pid: getpid(), elapsedMs: elapsed(), code: "provider-is-local")
+            }
+            if req.probe == .testASRLive && provider != .doubao {
+                return Response(id: req.id, ok: false, probe: req.probe.rawValue, version: appVersion,
+                                build: appBuild, pid: getpid(), elapsedMs: elapsed(), code: "live-requires-doubao")
             }
             if locked {
                 return Response(id: req.id, ok: false, probe: req.probe.rawValue, version: appVersion,
@@ -240,21 +303,33 @@ enum AgentDiagnostics {
                 return Response(id: req.id, ok: false, probe: req.probe.rawValue, version: appVersion,
                                 build: appBuild, pid: getpid(), elapsedMs: elapsed(), code: "missing-key")
             }
-            let seconds = max(1, min(360, req.seconds ?? 210))
-            let wav = syntheticWav(seconds: seconds)
+            guard let resolved = resolveWav(from: req, defaultSeconds: 210, maxSeconds: 600) else {
+                return Response(id: req.id, ok: false, probe: req.probe.rawValue, version: appVersion,
+                                build: appBuild, pid: getpid(), elapsedMs: elapsed(), code: "invalid-wav")
+            }
+            let wav = resolved.wav
+            let seconds = max(1, (wav.count - 44) / Recorder.bytesPerSecond)
             let segments = OnlineASR.splitDoubaoPCM(wav.dropFirst(44)).count
             let config = OnlineASRConfiguration(provider: provider, apiKey: key,
                                                 workspaceID: await MainActor.run { settings.funASRWorkspaceID })
             do {
-                let text = try await OnlineASR.transcribe(wav: wav, language: "zh", configuration: config)
+                let rawText: String
+                if req.probe == .testASRLive {
+                    rawText = try await runLiveDoubao(wav: wav, language: "zh", configuration: config).text
+                } else {
+                    rawText = try await OnlineASR.transcribe(wav: wav, language: "zh", configuration: config)
+                }
+                let safeText = scrubSecrets(rawText, secrets: [key])
                 return Response(id: req.id, ok: true, probe: req.probe.rawValue, version: appVersion,
                                 build: appBuild, pid: getpid(), elapsedMs: elapsed(), code: nil,
                                 details: [
                                     "provider": provider.rawValue,
+                                    "audioSource": resolved.source,
                                     "durationSeconds": String(seconds),
                                     "wavBytes": String(wav.count),
                                     "segments": String(segments),
-                                    "textChars": String(text.count),
+                                    "textChars": String(safeText.count),
+                                    "rawText": String(safeText.prefix(2000)),
                                     "rssMB": String(currentRSSMegabytes()),
                                 ])
             } catch {
@@ -263,6 +338,7 @@ enum AgentDiagnostics {
                                 build: appBuild, pid: getpid(), elapsedMs: elapsed(), code: failure.code,
                                 details: [
                                     "provider": provider.rawValue,
+                                    "audioSource": resolved.source,
                                     "durationSeconds": String(seconds),
                                     "segments": String(segments),
                                     "kind": failure.kind.rawValue,
@@ -270,8 +346,12 @@ enum AgentDiagnostics {
             }
 
         case .testASRLocal:
-            let seconds = max(1, min(1800, req.seconds ?? 210))
-            let wav = syntheticWav(seconds: seconds)
+            guard let resolved = resolveWav(from: req, defaultSeconds: 210, maxSeconds: 1800) else {
+                return Response(id: req.id, ok: false, probe: req.probe.rawValue, version: appVersion,
+                                build: appBuild, pid: getpid(), elapsedMs: elapsed(), code: "invalid-wav")
+            }
+            let wav = resolved.wav
+            let seconds = max(1, (wav.count - 44) / Recorder.bytesPerSecond)
             let modelId = await MainActor.run { host.model.speech?.modelId ?? "" }
             do {
                 let resp = try host.client.dictateSync(wav: wav, language: "zh", appBundleId: "com.dsh.voice.selftest",
@@ -281,9 +361,11 @@ enum AgentDiagnostics {
                                 build: appBuild, pid: getpid(), elapsedMs: elapsed(), code: nil,
                                 details: [
                                     "modelId": modelId,
+                                    "audioSource": resolved.source,
                                     "durationSeconds": String(seconds),
                                     "wavBytes": String(wav.count),
                                     "textChars": String(resp.raw.count),
+                                    "rawText": String(resp.raw.prefix(2000)),
                                     "rssMB": String(currentRSSMegabytes()),
                                 ])
             } catch let err as ServiceError {
@@ -296,6 +378,100 @@ enum AgentDiagnostics {
                                 build: appBuild, pid: getpid(), elapsedMs: elapsed(), code: "local-asr-error")
             }
 
+        case .testE2EVoice:
+            guard let resolved = resolveWav(from: req, defaultSeconds: 210, maxSeconds: 600) else {
+                return Response(id: req.id, ok: false, probe: req.probe.rawValue, version: appVersion,
+                                build: appBuild, pid: getpid(), elapsedMs: elapsed(), code: "invalid-wav")
+            }
+            if locked {
+                return Response(id: req.id, ok: false, probe: req.probe.rawValue, version: appVersion,
+                                build: appBuild, pid: getpid(), elapsedMs: elapsed(), code: "credentials-locked")
+            }
+            let wav = resolved.wav
+            let seconds = max(1, (wav.count - 44) / Recorder.bytesPerSecond)
+            let segments = OnlineASR.splitDoubaoPCM(wav.dropFirst(44)).count
+            let configuredProvider = await MainActor.run { settings.onlineASRProvider }
+            let mode = req.asrMode ?? "auto"
+            let useLocal = mode == "local" || (mode == "auto" && configuredProvider == .local)
+            let asrStart = ProcessInfo.processInfo.systemUptime
+            var secrets: [String] = []
+            let rawText: String
+            let asrLabel: String
+            do {
+                if useLocal {
+                    asrLabel = "local"
+                    let modelId = await MainActor.run { host.model.speech?.modelId ?? "" }
+                    let resp = try host.client.dictateSync(wav: wav, language: "zh", appBundleId: "com.dsh.voice.selftest",
+                                                           strength: "prompt", recognitionOnly: true,
+                                                           speechModelID: modelId.isEmpty ? nil : modelId)
+                    rawText = resp.raw
+                } else {
+                    let key = KeychainStore.read(account: configuredProvider.keychainAccount) ?? ""
+                    guard !key.isEmpty else {
+                        return Response(id: req.id, ok: false, probe: req.probe.rawValue, version: appVersion,
+                                        build: appBuild, pid: getpid(), elapsedMs: elapsed(), code: "missing-asr-key")
+                    }
+                    secrets.append(key)
+                    let config = OnlineASRConfiguration(provider: configuredProvider, apiKey: key,
+                                                        workspaceID: await MainActor.run { settings.funASRWorkspaceID })
+                    if configuredProvider == .doubao && mode != "online" {
+                        asrLabel = "doubao-live"
+                        rawText = try await runLiveDoubao(wav: wav, language: "zh", configuration: config).text
+                    } else {
+                        asrLabel = configuredProvider.rawValue
+                        rawText = try await OnlineASR.transcribe(wav: wav, language: "zh", configuration: config)
+                    }
+                }
+            } catch {
+                let failure = OnlineASR.recognitionFailure(error, provider: useLocal ? .local : configuredProvider)
+                return Response(id: req.id, ok: false, probe: req.probe.rawValue, version: appVersion,
+                                build: appBuild, pid: getpid(), elapsedMs: elapsed(), code: "asr:" + failure.code,
+                                details: ["durationSeconds": String(seconds), "segments": String(segments)])
+            }
+            let asrMs = Int(((ProcessInfo.processInfo.systemUptime - asrStart) * 1000).rounded())
+            let route = await MainActor.run { settings.activeLLMRoute }
+            if let k = route?.apiKey, !k.isEmpty { secrets.append(k) }
+            let polishStart = ProcessInfo.processInfo.systemUptime
+            var polishedText = ""
+            var modelName = route?.model ?? ""
+            var fallback = false
+            var fallbackReason = ""
+            if let route, !rawText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                do {
+                    let resp = try host.client.polishSync(text: rawText, language: "zh", strength: "prompt", llm: route,
+                                                          translateTo: nil, variants: nil,
+                                                          appHint: "com.dsh.voice.selftest", task: "dictation")
+                    polishedText = resp.insertableText
+                    modelName = resp.model ?? route.model
+                    fallback = resp.fallback
+                    fallbackReason = resp.fallbackReason ?? ""
+                } catch {
+                    fallback = true
+                    fallbackReason = "polish-transport-error"
+                }
+            }
+            let polishMs = Int(((ProcessInfo.processInfo.systemUptime - polishStart) * 1000).rounded())
+            let safeRaw = scrubSecrets(rawText, secrets: secrets)
+            let safePolished = scrubSecrets(polishedText, secrets: secrets)
+            return Response(id: req.id, ok: !fallback, probe: req.probe.rawValue, version: appVersion,
+                            build: appBuild, pid: getpid(), elapsedMs: elapsed(),
+                            code: fallbackReason.isEmpty ? nil : fallbackReason,
+                            details: [
+                                "asrMode": asrLabel,
+                                "audioSource": resolved.source,
+                                "durationSeconds": String(seconds),
+                                "segments": String(segments),
+                                "asrMs": String(asrMs),
+                                "polishMs": String(polishMs),
+                                "model": modelName,
+                                "fallback": String(fallback),
+                                "rawChars": String(safeRaw.count),
+                                "polishedChars": String(safePolished.count),
+                                "rawText": String(safeRaw.prefix(2000)),
+                                "polishedText": String(safePolished.prefix(2000)),
+                                "rssMB": String(currentRSSMegabytes()),
+                            ])
+
         case .testPolish, .testRefine:
             if locked {
                 return Response(id: req.id, ok: false, probe: req.probe.rawValue, version: appVersion,
@@ -307,19 +483,27 @@ enum AgentDiagnostics {
                                 build: appBuild, pid: getpid(), elapsedMs: elapsed(), code: "no-llm-route")
             }
             let task = req.probe == .testRefine ? "refine" : "dictation"
+            let inputText: String
+            if let custom = req.text?.trimmingCharacters(in: .whitespacesAndNewlines), !custom.isEmpty {
+                inputText = String(custom.prefix(maxCustomTextChars))
+            } else {
+                inputText = probeText
+            }
             do {
-                let resp = try host.client.polishSync(text: probeText, language: "zh", strength: "prompt", llm: route,
+                let resp = try host.client.polishSync(text: inputText, language: "zh", strength: "prompt", llm: route,
                                                       translateTo: nil, variants: nil,
                                                       source: req.probe == .testRefine ? "selection" : nil,
                                                       appHint: "com.dsh.voice.selftest", task: task)
-                return Response(id: req.id, ok: !resp.fallback && !resp.insertableText.isEmpty,
+                let safeOut = scrubSecrets(resp.insertableText, secrets: [route.apiKey])
+                return Response(id: req.id, ok: !resp.fallback && !safeOut.isEmpty,
                                 probe: req.probe.rawValue, version: appVersion, build: appBuild, pid: getpid(),
                                 elapsedMs: elapsed(), code: resp.fallbackReason,
                                 details: [
                                     "task": resp.task ?? task,
                                     "model": resp.model ?? route.model,
                                     "fallback": String(resp.fallback),
-                                    "outputChars": String(resp.insertableText.count),
+                                    "outputChars": String(safeOut.count),
+                                    "outputText": String(safeOut.prefix(2000)),
                                 ])
             } catch {
                 return Response(id: req.id, ok: false, probe: req.probe.rawValue, version: appVersion,
@@ -371,7 +555,7 @@ enum AgentDiagnostics {
         }
     }
 
-    /// CLI entry point: `TypeLeast --agent-check <probe> [--seconds N]`
+    /// CLI entry point: `TypeLeast --agent-check <probe> [--seconds N] [--wav /path/to/file.wav] [--asr live|online|local] [--text "..."]`
     static func runCLI(arguments: [String]) -> Int32 {
         let probeName = arguments.first ?? Probe.status.rawValue
         guard let probe = Probe(rawValue: probeName) else {
@@ -379,16 +563,20 @@ enum AgentDiagnostics {
             print(#"{"ok":false,"code":"invalid-probe","allowed":"# + "\"\(names)\"}")
             return 2
         }
-        var seconds: Int?
-        if let idx = arguments.firstIndex(of: "--seconds"), idx + 1 < arguments.count, let parsed = Int(arguments[idx + 1]) {
-            seconds = parsed
+        func flagValue(_ name: String) -> String? {
+            guard let idx = arguments.firstIndex(of: name), idx + 1 < arguments.count else { return nil }
+            return arguments[idx + 1]
         }
+        let seconds = flagValue("--seconds").flatMap(Int.init)
+        let wavPath = flagValue("--wav")
+        let asrMode = flagValue("--asr")
+        let text = flagValue("--text")
         let id = UUID().uuidString
-        let req = Request(id: id, probe: probe, seconds: seconds)
+        let req = Request(id: id, probe: probe, seconds: seconds, wavPath: wavPath, asrMode: asrMode, text: text)
         writeAtomicJSON(req, to: requestURL)
         DistributedNotificationCenter.default().postNotificationName(notification, object: nil, userInfo: nil,
                                                                      deliverImmediately: true)
-        let timeout: TimeInterval = (probe == .status || probe == .testSkills) ? 5 : 150
+        let timeout: TimeInterval = (probe == .status || probe == .testSkills) ? 5 : 240
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
             if let data = try? Data(contentsOf: resultURL),

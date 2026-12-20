@@ -79,6 +79,13 @@ final class Recorder {
         return pcm.count
     }
 
+    /// Appends 16 kHz mono PCM16 bytes for isolated in-process self-test playback without opening the microphone.
+    func appendSimulatedPCM(_ data: Data) {
+        lock.lock()
+        pcm.append(data)
+        lock.unlock()
+    }
+
     /// Copies a bounded slice of audio without stopping the engine. Offsets are bytes into
     /// 16-bit PCM and are rounded down to a sample boundary. Offsets beyond the captured end
     /// are clamped so the caller cannot skip audio that has not been captured yet.

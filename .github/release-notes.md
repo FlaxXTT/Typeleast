@@ -6,7 +6,7 @@ TypeLeast：按一下，说话。再按一下，文字写到光标处。
 - 彻底修复 3~5 分钟及以上长录音闪退与断流：修复豆包分段重传 `Data.subdata` 切片越界闪退（`SIGTRAP`）、多段续连 `AsyncStream` 单消费者 30 秒超时、跨段复用请求 ID 及 `url-1000` 未重试问题，稳定支持长达 30~60 分钟连续口述。
 - 本地 ASR 长录音全面支持 60 分钟：将服务端音频上限提升至 60 分钟 / 128 MB，并对 >10 分钟录音自动按静音边界分块识别与拼接，MLX 与本地 ONNX 模型均不再受 24 MB 上限拦截。
 - Touch ID 录音前硬闸门：消除长录音闪退导致的意外重启重新锁定；同时在开麦前增加底层硬拦截，锁态下绝不先录音后报错，立即提示并唤起 Touch ID 解锁。
-- 零泄露 Agent 自检通道：新增 `TypeLeast --agent-check` 白名单诊断探针，不泄露任何 API Key 与历史内容即可完成全链路实地检测。
+- 零泄露 Agent 自检通道：新增 `TypeLeast --agent-check` 白名单诊断探针（含 `test-asr-live` 真实跨段直播续连与 `test-e2e-voice` 人声端到端闭环），不泄露任何 API Key 与历史内容即可代替用户完成全链路实地检测。
 <!-- /typeleast-update -->
 
 <!-- typeleast-update:en -->
