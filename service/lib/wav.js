@@ -94,3 +94,83 @@ export function pcm16ToFloat32(audio) {
   for (let index = 0; index < count; index += 1) out[index] = audio.readInt16LE(WAV_HEADER_BYTES + index * 2) / 32768;
   return out;
 }
+
+/**
+ * Wrap a 16 kHz mono PCM16 buffer in a canonical 44-byte RIFF/WAVE header.
+ * @param {Buffer} pcm
+ * @returns {Buffer}
+ */
+export function wrapPcm16Wav(pcm) {
+  const dataBytes = pcm.length - (pcm.length % 2);
+  const out = Buffer.allocUnsafe(WAV_HEADER_BYTES + dataBytes);
+  out.write("RIFF", 0, "ascii");
+  out.writeUInt32LE(36 + dataBytes, 4);
+  out.write("WAVEfmt ", 8, "ascii");
+  out.writeUInt32LE(16, 16);
+  out.writeUInt16LE(1, 20);
+  out.writeUInt16LE(1, 22);
+  out.writeUInt32LE(SAMPLE_RATE, 24);
+  out.writeUInt32LE(BYTES_PER_SECOND, 28);
+  out.writeUInt16LE(2, 32);
+  out.writeUInt16LE(16, 34);
+  out.write("data", 36, "ascii");
+  out.writeUInt32LE(dataBytes, 40);
+  pcm.copy(out, WAV_HEADER_BYTES, 0, dataBytes);
+  return out;
+}
+
+function frameEnergy(audio, byteStart, frameBytes) {
+  let sum = 0;
+  for (let i = 0; i < frameBytes; i += 2) {
+    sum += Math.abs(audio.readInt16LE(byteStart + i));
+  }
+  return sum;
+}
+
+/**
+ * Split a long canonical 16 kHz mono PCM16 WAV into bounded sub-WAV chunks at quiet
+ * 100 ms boundaries so local ASR workers stay well under per-request size/memory caps
+ * even for 30–60 minute recordings. Short recordings return a single zero-copy entry.
+ *
+ * @param {Buffer} audio - canonical WAV buffer.
+ * @param {{ softMaxSeconds?: number, hardMaxSeconds?: number }} [options]
+ * @returns {Array<{ offsetSamples: number, wav: Buffer }>}
+ */
+export function splitWavChunks(audio, { softMaxSeconds = 540, hardMaxSeconds = 600 } = {}) {
+  if (!Buffer.isBuffer(audio) || audio.length < WAV_HEADER_BYTES) return [{ offsetSamples: 0, wav: audio }];
+  const dataBytes = Math.min(audio.readUInt32LE(40), audio.length - WAV_HEADER_BYTES);
+  const totalBytes = dataBytes - (dataBytes % 2);
+  const frameBytes = Math.floor(BYTES_PER_SECOND / 10); // 100 ms = 3200 bytes
+  const hardBytes = Math.max(frameBytes, Math.floor(hardMaxSeconds * BYTES_PER_SECOND) & ~1);
+  if (totalBytes <= hardBytes) return [{ offsetSamples: 0, wav: audio }];
+  const softBytes = Math.min(hardBytes, Math.max(frameBytes, Math.floor(softMaxSeconds * BYTES_PER_SECOND) & ~1));
+  const chunks = [];
+  let start = 0;
+  while (start < totalBytes) {
+    const remaining = totalBytes - start;
+    if (remaining <= hardBytes) {
+      chunks.push({
+        offsetSamples: start / 2,
+        wav: wrapPcm16Wav(audio.subarray(WAV_HEADER_BYTES + start, WAV_HEADER_BYTES + totalBytes)),
+      });
+      break;
+    }
+    const searchStart = start + softBytes;
+    const searchEnd = Math.min(totalBytes, start + hardBytes);
+    let bestSplit = searchEnd;
+    let bestEnergy = Infinity;
+    for (let cursor = searchStart; cursor + frameBytes <= searchEnd; cursor += frameBytes) {
+      const energy = frameEnergy(audio, WAV_HEADER_BYTES + cursor, frameBytes);
+      if (energy < bestEnergy) {
+        bestEnergy = energy;
+        bestSplit = cursor + frameBytes;
+      }
+    }
+    chunks.push({
+      offsetSamples: start / 2,
+      wav: wrapPcm16Wav(audio.subarray(WAV_HEADER_BYTES + start, WAV_HEADER_BYTES + bestSplit)),
+    });
+    start = bestSplit;
+  }
+  return chunks;
+}

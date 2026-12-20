@@ -43,6 +43,7 @@ final class DictationController {
         let showSettings: () -> Void
         let scheduleHealthRetry: () -> Void
         var copyRetryResult: (String) -> Void = { Inserter.shared.setString($0) }
+        var requestCredentialUnlock: () -> Void = {}
     }
     private let host: Host
     private let historyOverride: HistoryStore?
@@ -258,10 +259,28 @@ final class DictationController {
         }
     }
 
+    private var requiresUnlockedCredentialsForDictation: Bool {
+        let cloudCleanup = LLMPreset.find(settings.llmPresetID).needsKey
+            && !settings.llmModel.isEmpty && LLMPreset.isAllowedBaseURL(settings.llmBaseURL)
+        return settings.onlineASRProvider != .local || settings.historyRetention != .never || cloudCleanup
+    }
+
     func startRecording() {
         guard phase == .idle else { return }
         if recorder.demoPCM != nil {
             beginCapture()   // demo input: no microphone involved
+            return
+        }
+        // Hard pre-record gate: never open the microphone or play recording animations while
+        // the Touch ID vault is locked and credentials are required for this dictation.
+        if model.credentialsLocked && requiresUnlockedCredentialsForDictation {
+            heldShortcut = false
+            speculativeFnPress = false
+            let notice = L10n.text("请先用 Touch ID 解锁钥匙串")
+            recordingBar.showResult(notice, warning: true)
+            setHint(notice, warning: true)
+            applyState()
+            host.requestCredentialUnlock()
             return
         }
         switch Recorder.authorizationStatus() {

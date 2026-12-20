@@ -1354,6 +1354,50 @@ do {
             }
             checks.append(("OnlineASR.race returns normal operation result", value == "ok"))
         }
+        // Regression: splitDoubaoPCM on a non-zero-based Data slice (wav.dropFirst(44)) for > 3 min recordings
+        // must never crash with Data.subdata out-of-bounds and must preserve 100% of PCM bytes.
+        do {
+            let pcmBytes = 240 * Recorder.bytesPerSecond // 4 minutes > 3 min hardMaxBytes
+            let rawPCM = Data((0..<pcmBytes).map { UInt8($0 & 0xff) })
+            let fullWav = Wav.wrap(pcm: rawPCM)
+            let slicedPCM = fullWav.dropFirst(44)
+            let segments = OnlineASR.splitDoubaoPCM(slicedPCM)
+            let rejoined = segments.reduce(into: Data()) { $0.append($1.pcm) }
+            let offsetsOK = segments.first?.offsetBytes == 0 && segments.count == 2
+                && segments[1].offsetBytes == segments[0].pcm.count
+            checks.append(("splitDoubaoPCM handles 4-min wav.dropFirst(44) slice without crashing",
+                           slicedPCM.startIndex == 44 && offsetsOK && rejoined == rawPCM))
+        }
+        // Regression: DoubaoLiveAudio.waitForEndOfRecording must stay pending across rolled segments
+        // even after Segment 1 cancels its waiter, and wake cleanly when finish() is called.
+        do {
+            let dummyRecorder = Recorder()
+            let live = DoubaoLiveAudio(recorder: dummyRecorder)
+            let seg1Waiter = Task { try await live.waitForEndOfRecording() }
+            try? await Task.sleep(for: .milliseconds(25))
+            seg1Waiter.cancel()
+            _ = try? await seg1Waiter.value
+            // Segment 2 starts waiting while recording is still active.
+            let seg2DoneLock = NSLock()
+            var seg2WokeEarly = false
+            let seg2Waiter = Task {
+                try await live.waitForEndOfRecording()
+                seg2DoneLock.withLock { seg2WokeEarly = true }
+            }
+            try? await Task.sleep(for: .milliseconds(60))
+            let stayedWaiting = !seg2DoneLock.withLock { seg2WokeEarly }
+            live.finish(byteCount: 0, pcm: Data())
+            try? await seg2Waiter.value
+            let wokeOnFinish = seg2DoneLock.withLock { seg2WokeEarly }
+            checks.append(("DoubaoLiveAudio.waitForEndOfRecording survives Segment 1 cancel and wakes Segment 2 on finish",
+                           stayedWaiting && wokeOnFinish))
+        }
+        // Regression: URLError.badURL (-1000) from long-lived WebSocket teardown must be retryable.
+        do {
+            let f = OnlineASR.recognitionFailure(URLError(.badURL), provider: .doubao)
+            checks.append(("Doubao treats URLError(-1000) as temporary retryable connection error",
+                           f.kind == .temporary && f.code == "connection"))
+        }
         lock.withLock { recoveryChecks = checks }
     }
     check("the Doubao recovery tests complete", pumpLive { lock.withLock { recoveryChecks != nil } })

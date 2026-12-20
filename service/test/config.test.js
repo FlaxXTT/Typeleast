@@ -47,7 +47,7 @@ test("bad values are reported and keep their defaults, never fatal", () => {
     [{ dictionary: [1, 2] }, /array of strings/, ["dictionary", []]],
     [{ timeoutMs: "4500" }, /non-negative integer/, ["timeoutMs", 300000]],
     [{ timeoutMs: 100 }, /at least 1000/, ["timeoutMs", 300000]],
-    [{ maxAudioBytes: 10 }, /WAV header size/, ["maxAudioBytes", 25165824]],
+    [{ maxAudioBytes: 10 }, /WAV header size/, ["maxAudioBytes", 134217728]],
     [{ maxOutputTokens: 0 }, /at least 1/, ["maxOutputTokens", 8192]],
     [{ numThreads: 64 }, /between 1 and 16/, ["numThreads", 2]],
   ];

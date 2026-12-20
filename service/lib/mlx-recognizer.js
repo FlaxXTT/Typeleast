@@ -4,10 +4,13 @@ import { access, constants } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { modelFor, filesForModel, modelStatus } from './models.js';
+import { joinSegments } from './asr.js';
+import { splitWavChunks } from './wav.js';
 
 export const MLX_ENGINE = fileURLToPath(new URL('../native/mlx-asr', import.meta.url));
 const MAX_RESPONSE_BYTES = 16 * 1024 * 1024;
-const MAX_AUDIO_BYTES = 24 * 1024 * 1024;
+const MAX_WORKER_AUDIO_BYTES = 24 * 1024 * 1024;
+const MAX_TOTAL_AUDIO_BYTES = 128 * 1024 * 1024;
 const START_TIMEOUT_MS = 180000;
 const REQUEST_TIMEOUT_MS = 300000;
 const failure = (code, message) => Object.assign(new Error(message), { code });
@@ -115,27 +118,52 @@ export class MlxRecognizer {
 
   async transcribe(audio, language = 'auto', signal) {
     signal?.throwIfAborted();
-    if (!Buffer.isBuffer(audio) || audio.length > MAX_AUDIO_BYTES) throw failure('invalid-audio', 'invalid audio size');
+    if (!Buffer.isBuffer(audio) || audio.length > MAX_TOTAL_AUDIO_BYTES) throw failure('invalid-audio', 'invalid audio size');
     if (!this.definition.languages.includes(language)) language = 'auto';
+    const chunks = audio.length > MAX_WORKER_AUDIO_BYTES ? splitWavChunks(audio) : [{ offsetSamples: 0, wav: audio }];
+    if (chunks.some(chunk => chunk.wav.length > MAX_WORKER_AUDIO_BYTES)) throw failure('invalid-audio', 'invalid audio size');
     const abortPreparing = () => this.stop();
     signal?.addEventListener('abort', abortPreparing, { once: true });
     let phase;
     try { phase = await this.prepare(signal); } finally { signal?.removeEventListener('abort', abortPreparing); }
     signal?.throwIfAborted();
     if (phase !== 'ready') throw failure('speech-not-ready', 'MLX model is not ready');
-    const child = this.child;
-    const result = this.waitForMessage(REQUEST_TIMEOUT_MS, signal);
-    try {
-      child.stdin.write(JSON.stringify({ language, bytes: audio.length }) + '\n');
-      child.stdin.write(audio);
-    } catch { this.stop(); }
-    const reply = await result;
-    if (typeof reply.text !== 'string' || (reply.segments !== undefined && !Array.isArray(reply.segments)) ||
-        (reply.noiseSuspected !== undefined && typeof reply.noiseSuspected !== 'boolean')) {
-      this.stop(); throw failure('model-failed', 'invalid MLX response');
+    const texts = [];
+    const segments = [];
+    const detected = [];
+    let allNoise = true;
+    for (const chunk of chunks) {
+      signal?.throwIfAborted();
+      const child = this.child;
+      const result = this.waitForMessage(REQUEST_TIMEOUT_MS, signal);
+      try {
+        child.stdin.write(JSON.stringify({ language, bytes: chunk.wav.length }) + '\n');
+        child.stdin.write(chunk.wav);
+      } catch { this.stop(); }
+      const reply = await result;
+      if (typeof reply.text !== 'string' || (reply.segments !== undefined && !Array.isArray(reply.segments)) ||
+          (reply.noiseSuspected !== undefined && typeof reply.noiseSuspected !== 'boolean')) {
+        this.stop(); throw failure('model-failed', 'invalid MLX response');
+      }
+      if (reply.text.trim()) texts.push(reply.text);
+      if (reply.noiseSuspected !== true) allNoise = false;
+      if (reply.detectedLanguage) detected.push(reply.detectedLanguage);
+      for (const seg of reply.segments ?? []) {
+        segments.push({
+          ...seg,
+          index: segments.length,
+          startSample: (seg.startSample ?? 0) + chunk.offsetSamples,
+        });
+      }
     }
-    return { text: reply.text, language, detectedLanguage: reply.detectedLanguage ?? null,
-      segments: reply.segments ?? [], noiseSuspected: reply.noiseSuspected === true };
+    const detectedLanguage = detected.length > 0 && detected.every(code => code === detected[0]) ? detected[0] : null;
+    return {
+      text: chunks.length === 1 ? (texts[0] ?? '') : joinSegments(texts),
+      language,
+      detectedLanguage,
+      segments,
+      noiseSuspected: chunks.length > 0 && allNoise,
+    };
   }
 
   async release() { this.stop(); this.phase = 'missing-model'; }

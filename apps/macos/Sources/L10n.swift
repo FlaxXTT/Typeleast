@@ -524,6 +524,7 @@ enum L10n {
         "恢复 TypeLeast 的 Touch ID": "Restore Touch ID for TypeLeast",
         "正在检查 API Key…": "Checking API key…",
         "解锁 TypeLeast 的钥匙串": "Unlock the TypeLeast Keychain",
+        "请先用 Touch ID 解锁钥匙串": "Unlock the Keychain with Touch ID first",
         "可以开始听写了": "You're ready to dictate",
         "按下 {0} 即可听写": "Press {0} to dictate",
         "明白了": "Got it",

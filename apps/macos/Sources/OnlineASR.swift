@@ -86,18 +86,43 @@ final class DoubaoLiveAudio: @unchecked Sendable {
     private let lock = NSLock()
     private var finalByteCount: Int?
     private var finalPCM: Data?
-    private let completion = AsyncStream<Void>.makeStream()
+    private var finished = false
+    private var waiters: [UUID: CheckedContinuation<Void, Error>] = [:]
 
     init(recorder: Recorder) { self.recorder = recorder }
 
-    var endOfRecording: AsyncStream<Void> { completion.stream }
+    /// Suspends until `finish(byteCount:pcm:)` is called. Safe to call across multiple
+    /// sequential rolling segments: cancelling one segment's timer never marks the take finished.
+    func waitForEndOfRecording() async throws {
+        try Task.checkCancellation()
+        let id = UUID()
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                let alreadyFinished: Bool = lock.withLock {
+                    if finished { return true }
+                    waiters[id] = continuation
+                    return false
+                }
+                if alreadyFinished { continuation.resume() }
+            }
+        } onCancel: {
+            let continuation: CheckedContinuation<Void, Error>? = lock.withLock {
+                waiters.removeValue(forKey: id)
+            }
+            continuation?.resume(throwing: CancellationError())
+        }
+    }
 
     func finish(byteCount: Int, pcm: Data? = nil) {
-        lock.withLock {
+        let pending: [CheckedContinuation<Void, Error>] = lock.withLock {
             finalByteCount = byteCount
             if let pcm { finalPCM = pcm }
+            finished = true
+            let list = Array(waiters.values)
+            waiters.removeAll()
+            return list
         }
-        completion.continuation.finish()
+        for continuation in pending { continuation.resume() }
     }
 
     func send(_ chunk: (Data, Bool) async throws -> Void) async throws {
@@ -121,12 +146,13 @@ final class DoubaoLiveAudio: @unchecked Sendable {
             let limit = min(offset + packetBytes, end ?? Int.max, hardLimit)
             let snapshot: (pcm: Data, nextByteOffset: Int)
             if let finalData {
+                let base = finalData.startIndex
                 let availableEnd = finalData.count - finalData.count % 2
                 let boundedOffset = min(max(0, offset), availableEnd)
                 let start = boundedOffset - boundedOffset % 2
                 let boundedEnd = min(max(0, limit), availableEnd)
                 let clampedEnd = max(start, boundedEnd - boundedEnd % 2)
-                snapshot = (finalData.subdata(in: start..<clampedEnd), clampedEnd)
+                snapshot = (finalData.subdata(in: (base + start)..<(base + clampedEnd)), clampedEnd)
             } else {
                 snapshot = recorder.pcmSnapshot(fromByteOffset: offset, endByteOffset: limit)
             }
@@ -236,18 +262,20 @@ enum OnlineASR {
 
     /// Split a long offline PCM buffer into 2.5–3 minute segments, choosing the quietest
     /// 100 ms frame inside each `[softMaxBytes, hardMaxBytes]` window.
+    /// Safely handles non-zero-based `Data` slices (such as `wav.dropFirst(44)`).
     static func splitDoubaoPCM(_ pcm: Data,
                                softMaxBytes: Int = doubaoSegmentSoftBytes,
                                hardMaxBytes: Int = doubaoSegmentHardBytes) -> [(offsetBytes: Int, pcm: Data)] {
+        let base = pcm.startIndex
         let total = pcm.count - pcm.count % 2
-        guard total > hardMaxBytes else { return [(0, pcm.prefix(total))] }
+        guard total > hardMaxBytes else { return [(0, Data(pcm[base..<(base + total)]))] }
         let frameBytes = Recorder.bytesPerSecond / 10
         var segments: [(Int, Data)] = []
         var start = 0
         while start < total {
             let remaining = total - start
             if remaining <= hardMaxBytes {
-                segments.append((start, pcm.subdata(in: start..<total)))
+                segments.append((start, pcm.subdata(in: (base + start)..<(base + total))))
                 break
             }
             let searchStart = start + max(frameBytes, softMaxBytes - softMaxBytes % 2)
@@ -256,14 +284,14 @@ enum OnlineASR {
             var bestRMS = Double.infinity
             var cursor = searchStart
             while cursor + frameBytes <= searchEnd {
-                let rms = pcmRMS(pcm.subdata(in: cursor..<(cursor + frameBytes)))
+                let rms = pcmRMS(pcm.subdata(in: (base + cursor)..<(base + cursor + frameBytes)))
                 if rms < bestRMS {
                     bestRMS = rms
                     bestSplit = cursor + frameBytes
                 }
                 cursor += frameBytes
             }
-            segments.append((start, pcm.subdata(in: start..<bestSplit)))
+            segments.append((start, pcm.subdata(in: (base + start)..<(base + bestSplit))))
             start = bestSplit
         }
         return segments
@@ -287,17 +315,19 @@ enum OnlineASR {
 
     static func transcribeLive(audio: DoubaoLiveAudio, maxSeconds: Int,
                                language: String, configuration: OnlineASRConfiguration) async throws -> OnlineASRTranscript {
-        let request = try doubaoConnection(configuration)
         var offset = 0
         var texts: [String] = []
         var utterances: [OnlineASRUtterance] = []
         while true {
             try Task.checkCancellation()
+            // Each rolled WebSocket session must carry a fresh X-Api-Request-Id / X-Api-Connect-Id.
+            let request = try doubaoConnection(configuration)
             let segmentStart = offset
             var segmentEnd = segmentStart
             var moreAudio = false
             let segmentBudget = Double(min(maxSeconds, doubaoSegmentHardBytes / Recorder.bytesPerSecond + 10))
-            let segment = try await connect(request, duration: segmentBudget, endOfRecording: audio.endOfRecording) { socket in
+            let segment = try await connect(request, duration: segmentBudget,
+                                            waitForEnd: { try await audio.waitForEndOfRecording() }) { socket in
                 try await recognizeDoubao(socket, language: language, meeting: false,
                                           configuration: configuration) { send in
                     let progress = try await audio.sendSegment(from: segmentStart,
@@ -435,7 +465,8 @@ enum OnlineASR {
             case .timedOut: return (.temporary, "timeout")
             case .notConnectedToInternet:
                 return (.temporary, "offline")
-            case .cannotFindHost, .cannotConnectToHost, .networkConnectionLost, .dnsLookupFailed:
+            case .cannotFindHost, .cannotConnectToHost, .networkConnectionLost, .dnsLookupFailed,
+                 .badServerResponse, .zeroByteResource, .badURL:
                 return (.temporary, "connection")
             case .userAuthenticationRequired: return (.configuration, "authorization")
             case .cancelled: return (.cancelled, "cancelled")
@@ -464,9 +495,9 @@ enum OnlineASR {
         case .local:
             throw Failure.missingKey
         case .doubao:
-            let request = try doubaoConnection(configuration)
             let segments = splitDoubaoPCM(pcm)
             if segments.count == 1 {
+                let request = try doubaoConnection(configuration)
                 result = try await connect(request, duration: duration(pcm)) { socket in
                     try await recognizeDoubao(socket, language: language, meeting: meeting,
                                               configuration: configuration) { send in
@@ -475,6 +506,7 @@ enum OnlineASR {
                 }
             } else {
                 // Bounded 3-way parallel segmented replay for long (> 3 min) offline WAVs.
+                // Each segment gets its own fresh X-Api-Request-Id / X-Api-Connect-Id.
                 let concurrency = min(3, segments.count)
                 var ordered = Array<OnlineASRTranscript?>(repeating: nil, count: segments.count)
                 try await withThrowingTaskGroup(of: (Int, OnlineASRTranscript).self) { group in
@@ -483,8 +515,9 @@ enum OnlineASR {
                         let idx = nextIndex
                         nextIndex += 1
                         let seg = segments[idx]
+                        let segRequest = try doubaoConnection(configuration)
                         group.addTask {
-                            let part = try await connect(request, duration: duration(seg.pcm)) { socket in
+                            let part = try await connect(segRequest, duration: duration(seg.pcm)) { socket in
                                 try await recognizeDoubao(socket, language: language, meeting: meeting,
                                                           configuration: configuration) { send in
                                     try await sendPCM(seg.pcm, chunkBytes: 6_400, paceMilliseconds: 10, send: send)
@@ -499,8 +532,9 @@ enum OnlineASR {
                             let next = nextIndex
                             nextIndex += 1
                             let seg = segments[next]
+                            let segRequest = try doubaoConnection(configuration)
                             group.addTask {
-                                let p = try await connect(request, duration: duration(seg.pcm)) { socket in
+                                let p = try await connect(segRequest, duration: duration(seg.pcm)) { socket in
                                     try await recognizeDoubao(socket, language: language, meeting: meeting,
                                                               configuration: configuration) { send in
                                         try await sendPCM(seg.pcm, chunkBytes: 6_400, paceMilliseconds: 10, send: send)
@@ -618,7 +652,7 @@ enum OnlineASR {
     }
 
     private static func connect<Value: Sendable>(_ request: URLRequest, duration: Double,
-                                                 endOfRecording: AsyncStream<Void>? = nil,
+                                                 waitForEnd: (@Sendable () async throws -> Void)? = nil,
                                                  responseTimeout: TimeInterval = 30,
                                                  run: @escaping @Sendable (Socket) async throws -> Value) async throws -> Value {
         let configuration = URLSessionConfiguration.ephemeral
@@ -635,11 +669,11 @@ enum OnlineASR {
         try Task.checkCancellation()
         socket.resume()
         return try await race(timeout: {
-            if let endOfRecording {
-                for await _ in endOfRecording {}
+            if let waitForEnd {
+                try await waitForEnd()
                 try Task.checkCancellation()
             }
-            try await Task.sleep(for: .seconds(endOfRecording == nil ? duration + responseTimeout : responseTimeout))
+            try await Task.sleep(for: .seconds(waitForEnd == nil ? duration + responseTimeout : responseTimeout))
         }, cancel: abort) {
             do { return try await run(socket) }
             catch {
@@ -810,7 +844,8 @@ enum OnlineASR {
         guard size == frame.count - start else { throw Failure.invalidResponse }
         let last = flags & 2 != 0
         if size == 0 { return (nil, last) }
-        let response = try JSONDecoder().decode(DoubaoEnvelope.self, from: frame.subdata(in: start..<frame.count))
+        let response = try JSONDecoder().decode(DoubaoEnvelope.self,
+                                                from: frame.subdata(in: (frame.startIndex + start)..<frame.endIndex))
         return (response.result, last)
     }
 

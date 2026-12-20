@@ -51,7 +51,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, MenuActionTarget, AppA
         registerEscape: { [weak self] in self?.registerEscape() },
         unregisterEscape: { [weak self] in self?.unregisterEscape() },
         showSettings: { [weak self] in self?.hub.show(page: .settings) },
-        scheduleHealthRetry: { [weak self] in self?.scheduleHealthRetry() }))
+        scheduleHealthRetry: { [weak self] in self?.scheduleHealthRetry() },
+        requestCredentialUnlock: { [weak self] in self?.unlockCredentials() }))
     var phase: AppPhase { dictation.phase }
     var betaPending: BetaPending? { beta.pending }
     /// A test run beside the real app leaves the global hotkeys and Fn to it.
@@ -223,9 +224,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, MenuActionTarget, AppA
                                        perform action: @escaping () -> Void) {
         if !needsCredentials || !model.credentialsLocked { action(); return }
         let target = NSWorkspace.shared.frontmostApplication?.processIdentifier
-        requestCredentialUnlock(allowBiometryRecovery: false) { [weak self] unlocked in
+        requestCredentialUnlock(allowBiometryRecovery: true) { [weak self] unlocked in
+            guard let self else { unavailable?(); return }
+            guard unlocked else {
+                let notice = L10n.text("请先用 Touch ID 解锁钥匙串")
+                self.recordingBar.showResult(notice, warning: true)
+                self.setHint(notice, warning: true)
+                self.applyState()
+                unavailable?()
+                return
+            }
             // An authentication sheet may outlive the document originally selected.
-            guard unlocked, self?.phase == .idle,
+            guard self.phase == .idle,
                   NSWorkspace.shared.frontmostApplication?.processIdentifier == target else {
                 unavailable?()
                 return

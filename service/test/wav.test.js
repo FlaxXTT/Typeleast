@@ -74,3 +74,35 @@ test("a lead-in of silence is added in front, and the result is still canonical"
   assert.equal(padded.readInt16LE(44), 0, "starts with silence");
   assert.equal(padded.readInt16LE(44 + pad), 1000, "then the original samples");
 });
+
+test("splitWavChunks returns one zero-copy chunk for short WAVs and splits long (>10 min) WAVs cleanly at quiet boundaries", async () => {
+  const { splitWavChunks, wrapPcm16Wav, BYTES_PER_SECOND, WAV_HEADER_BYTES } = await import("../lib/wav.js");
+
+  // 4-minute WAV stays as 1 zero-copy chunk (< 10 min)
+  const fourMin = wav({ seconds: 240 });
+  const shortChunks = splitWavChunks(fourMin);
+  assert.equal(shortChunks.length, 1);
+  assert.equal(shortChunks[0].offsetSamples, 0);
+  assert.equal(shortChunks[0].wav, fourMin);
+
+  // 22-minute WAV (> 24 MB single-call cap) splits into 3 valid canonical sub-WAVs preserving 100% of samples
+  const totalSeconds = 22 * 60;
+  const pcm = Buffer.alloc(totalSeconds * BYTES_PER_SECOND);
+  // Fill non-silent tone except a quiet pause at 9m30s and 19m00s
+  for (let i = 0; i < pcm.length; i += 2) pcm.writeInt16LE(1200, i);
+  pcm.fill(0, 570 * BYTES_PER_SECOND, 571 * BYTES_PER_SECOND);
+  pcm.fill(0, 1140 * BYTES_PER_SECOND, 1141 * BYTES_PER_SECOND);
+  const longWav = wrapPcm16Wav(pcm);
+  assert.ok(longWav.length > 24 * 1024 * 1024, "22-min WAV must exceed legacy 24 MB limit");
+
+  const chunks = splitWavChunks(longWav);
+  assert.equal(chunks.length, 3);
+  let totalChunkSamples = 0;
+  for (const chunk of chunks) {
+    assert.ok(chunk.wav.length < 24 * 1024 * 1024, "each chunk must fit under 24 MB worker cap");
+    const info = validateWav(chunk.wav, 600);
+    assert.equal(chunk.offsetSamples, totalChunkSamples);
+    totalChunkSamples += info.samples;
+  }
+  assert.equal(totalChunkSamples, totalSeconds * 16000, "zero samples dropped across chunks");
+});

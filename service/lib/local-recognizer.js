@@ -6,7 +6,8 @@ import { createRequire } from 'node:module';
 import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { inspectLocalModel, localConfig } from './local-models.js';
-import { LocalRecognizer } from './asr.js';
+import { joinSegments, LocalRecognizer } from './asr.js';
+import { splitWavChunks } from './wav.js';
 
 export const modelEnvironment = (env = process.env) => Object.fromEntries(['PATH', 'SystemRoot', 'WINDIR', 'TMP', 'TEMP', 'TMPDIR'].filter(k => typeof env[k] === 'string').map(k => [k, env[k]]));
 const fail = code => Object.assign(new Error('local speech model could not be used'), { code });
@@ -88,13 +89,35 @@ export class LocalModelProcess {
     });
   }
   async transcribe(audio, language, signal) {
-    if (!Buffer.isBuffer(audio) || audio.length > 25165824) return Promise.reject(fail('invalid-audio'));
+    if (!Buffer.isBuffer(audio) || audio.length > 128 * 1024 * 1024) return Promise.reject(fail('invalid-audio'));
+    const chunks = audio.length > 25165824 ? splitWavChunks(audio) : [{ offsetSamples: 0, wav: audio }];
+    if (chunks.some(chunk => chunk.wav.length > 25165824)) return Promise.reject(fail('invalid-audio'));
     signal?.throwIfAborted();
     if (!this.child) await this.prepare(signal);
     if (this.providerRejected) throw fail('asr-provider-unavailable');
-    const result = await this.call('transcribe', { audio: audio.toString('base64'), language }, 300000, signal);
-    if (this.providerRejected) throw fail('asr-provider-unavailable');
-    return result;
+    if (chunks.length === 1) {
+      const result = await this.call('transcribe', { audio: audio.toString('base64'), language }, 300000, signal);
+      if (this.providerRejected) throw fail('asr-provider-unavailable');
+      return result;
+    }
+    const texts = [];
+    const segments = [];
+    let detectedLanguage = null;
+    for (const chunk of chunks) {
+      signal?.throwIfAborted();
+      const part = await this.call('transcribe', { audio: chunk.wav.toString('base64'), language }, 300000, signal);
+      if (this.providerRejected) throw fail('asr-provider-unavailable');
+      if (part?.text?.trim()) texts.push(part.text);
+      if (!detectedLanguage && part?.detectedLanguage) detectedLanguage = part.detectedLanguage;
+      for (const seg of part?.segments ?? []) {
+        segments.push({
+          ...seg,
+          index: segments.length,
+          startSample: (seg.startSample ?? 0) + chunk.offsetSamples,
+        });
+      }
+    }
+    return { text: joinSegments(texts), language, detectedLanguage, segments };
   }
   metrics() { return this.call('metrics', null); }
   async release() {
