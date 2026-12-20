@@ -3,15 +3,17 @@ TypeLeast：按一下，说话。再按一下，文字写到光标处。
 ## 本次更新 / What is new
 
 <!-- typeleast-update:zh -->
-- Skill 选取多色区分：快捷轮盘的内环分类、外环相邻 Skill 以及 Skill 列表页勾选均按分类与槽位自适应配色，展开外环时内环父分组同步保留浅色高亮，告别清一色蓝色。
-- 浏览器选区精修修复：Chrome / Edge / Arc / Firefox 等浏览器在 🌐 设为「无操作」时选中文本按 `Fn` 稳定触发原地精修，不再抢先开麦。
-- 第三方模型兼容性增强：选区精修遇到不支持思考参数的第三方/非推理模型时自动降级重试，减少误失败。
+- 彻底修复 3~5 分钟及以上长录音闪退与断流：修复豆包分段重传 `Data.subdata` 切片越界闪退（`SIGTRAP`）、多段续连 `AsyncStream` 单消费者 30 秒超时、跨段复用请求 ID 及 `url-1000` 未重试问题，稳定支持长达 30~60 分钟连续口述。
+- 本地 ASR 长录音全面支持 60 分钟：将服务端音频上限提升至 60 分钟 / 128 MB，并对 >10 分钟录音自动按静音边界分块识别与拼接，MLX 与本地 ONNX 模型均不再受 24 MB 上限拦截。
+- Touch ID 录音前硬闸门：消除长录音闪退导致的意外重启重新锁定；同时在开麦前增加底层硬拦截，锁态下绝不先录音后报错，立即提示并唤起 Touch ID 解锁。
+- 零泄露 Agent 自检通道：新增 `TypeLeast --agent-check` 白名单诊断探针，不泄露任何 API Key 与历史内容即可完成全链路实地检测。
 <!-- /typeleast-update -->
 
 <!-- typeleast-update:en -->
-- Distinct Skill selection colors: the radial wheel's inner categories, outer Skill slots, and Skill Library rows now use an adaptive multi-color palette with parent-folder highlight preservation instead of uniform blue.
-- Browser selection refine fix: pressing `Fn` with selected text in Chrome, Edge, Arc, or Firefox (with macOS Globe key set to Do Nothing) now reliably triggers in-place refinement without prematurely opening the microphone.
-- Third-party model resilience: selection refinement gracefully retries without the thinking parameter if a non-DeepSeek provider rejects it with HTTP 400.
+- Fixed 3–5+ min long-recording crash and timeout: resolved the `Data.subdata` slice out-of-bounds `SIGTRAP` crash in `OnlineASR.splitDoubaoPCM`, replaced single-consumer `AsyncStream` with a multi-segment barrier so rolled segments never prematurely time out, assigned fresh `X-Api-Request-Id` per segment, and made transient `URLError(-1000)` retryable.
+- 60-minute Local ASR support: raised service audio limits to 60 min / 128 MB and added automatic quiet-boundary ≤10-min WAV chunking for both MLX and local ONNX recognizers.
+- Touch ID pre-record gate: prevents opening the microphone or showing recording animations while credentials are locked, immediately warning and triggering Touch ID instead.
+- Zero-key-leak Agent Diagnostics: added allowlisted `TypeLeast --agent-check` probes so external agents can verify live ASR, polish, refine, and skills end-to-end without ever accessing API keys or user history.
 <!-- /typeleast-update -->
 
 ## 安装 / Installation
