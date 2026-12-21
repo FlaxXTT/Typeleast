@@ -135,7 +135,8 @@ final class DoubaoLiveAudio: @unchecked Sendable {
     /// Short takes that finish before `softMaxBytes` complete in one segment with `moreAudio = false`.
     func sendSegment(from startOffset: Int, softMaxBytes: Int, hardMaxBytes: Int,
                      _ chunk: (Data, Bool) async throws -> Void) async throws -> (nextOffset: Int, moreAudio: Bool) {
-        let packetBytes = Recorder.bytesPerSecond / 10
+        let packetBytes = Recorder.bytesPerSecond / 10          // 100 ms (3,200 B) for live real-time & quiet-cut detection
+        let catchUpBytes = packetBytes * 2                       // 200 ms (6,400 B) for paced 20x catch-up
         let alignedStart = max(0, startOffset - startOffset % 2)
         var offset = alignedStart
         let softLimit = softMaxBytes == Int.max ? Int.max : alignedStart + max(packetBytes, softMaxBytes - softMaxBytes % 2)
@@ -143,7 +144,11 @@ final class DoubaoLiveAudio: @unchecked Sendable {
         while true {
             try Task.checkCancellation()
             let (end, finalData) = lock.withLock { (finalByteCount, finalPCM) }
-            let limit = min(offset + packetBytes, end ?? Int.max, hardLimit)
+            let availableTotal = finalData?.count ?? recorder.byteCount
+            let backlog = max(0, availableTotal - offset)
+            let catchingUp = backlog > catchUpBytes && offset + catchUpBytes <= softLimit
+            let stepBytes = catchingUp ? catchUpBytes : packetBytes
+            let limit = min(offset + stepBytes, end ?? Int.max, hardLimit)
             let snapshot: (pcm: Data, nextByteOffset: Int)
             if let finalData {
                 let base = finalData.startIndex
@@ -163,11 +168,16 @@ final class DoubaoLiveAudio: @unchecked Sendable {
             let segmentDone = recordingEnded || reachedHard || reachedQuietSoft
             // Keep one sample in reserve while live so the final packet carries audio,
             // even when the take ends exactly on a packet boundary.
-            if segmentDone || (snapshot.pcm.count == packetBytes && (finalData?.count ?? recorder.byteCount) > limit) {
+            if segmentDone || (snapshot.pcm.count == stepBytes && availableTotal > limit) {
                 try Task.checkCancellation()
                 try await chunk(snapshot.pcm, segmentDone)
                 offset = snapshot.nextByteOffset
                 if segmentDone { return (offset, !recordingEnded) }
+                // Pace catch-up bursts (10 ms per 200 ms frame = 20x real-time) so Doubao's
+                // WebSocket never throttles/stalls on unpaced frame floods.
+                if backlog > catchUpBytes {
+                    try await Task.sleep(for: .milliseconds(10))
+                }
             } else {
                 try await Task.sleep(for: .milliseconds(20))
             }
@@ -327,7 +337,8 @@ enum OnlineASR {
             var moreAudio = false
             let segmentBudget = Double(min(maxSeconds, doubaoSegmentHardBytes / Recorder.bytesPerSecond + 10))
             let segment = try await connect(request, duration: segmentBudget,
-                                            waitForEnd: { try await audio.waitForEndOfRecording() }) { socket in
+                                            waitForEnd: { try await audio.waitForEndOfRecording() },
+                                            responseTimeout: 45) { socket in
                 try await recognizeDoubao(socket, language: language, meeting: false,
                                           configuration: configuration) { send in
                     let progress = try await audio.sendSegment(from: segmentStart,

@@ -1421,6 +1421,30 @@ do {
                            && !scrubbed.contains("sk-secret-999999") && scrubbed.contains("[redacted]")
                            && simRec.byteCount == 6400))
         }
+        // Regression: DoubaoLiveAudio.sendSegment catch-up uses 6400-byte frames and preserves 100% of bytes across segments.
+        do {
+            let totalBytes = 40_000 // > 6400 catch-up threshold, splits across 2 segments with 16000 soft/20000 hard
+            let pcm = Data((0..<totalBytes).map { UInt8($0 & 0xff) })
+            let simRec = Recorder()
+            simRec.appendSimulatedPCM(pcm)
+            let live = DoubaoLiveAudio(recorder: simRec)
+            live.finish(byteCount: pcm.count, pcm: pcm)
+            var collected = Data()
+            var sawCatchUp6400 = false
+            var offset = 0
+            var segCount = 0
+            while true {
+                let res = try await live.sendSegment(from: offset, softMaxBytes: 16_000, hardMaxBytes: 20_000) { chunk, _ in
+                    if chunk.count == 6_400 { sawCatchUp6400 = true }
+                    collected.append(chunk)
+                }
+                segCount += 1
+                offset = res.nextOffset
+                if !res.moreAudio { break }
+            }
+            checks.append(("DoubaoLiveAudio.sendSegment paces catch-up in 6400B frames with zero byte loss across segments",
+                           sawCatchUp6400 && segCount == 2 && collected == pcm))
+        }
         lock.withLock { recoveryChecks = checks }
     }
     check("the Doubao recovery tests complete", pumpLive { lock.withLock { recoveryChecks != nil } })

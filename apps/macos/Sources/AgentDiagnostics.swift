@@ -252,10 +252,10 @@ enum AgentDiagnostics {
         let live = DoubaoLiveAudio(recorder: simRecorder)
         let firstPhaseBytes = min(pcm.count, OnlineASR.doubaoSegmentHardBytes + Recorder.bytesPerSecond)
         let feeder = Task.detached(priority: .userInitiated) {
-            // Feed enough audio for Segment 1 to roll while recording is still "live" (not finished yet).
+            // Feed enough audio for Segment 1 to roll at 20x (~7.5s for 150s) while still "live".
             simRecorder.appendSimulatedPCM(pcm.subdata(in: 0..<firstPhaseBytes))
             if firstPhaseBytes < pcm.count {
-                try? await Task.sleep(for: .milliseconds(1500))
+                try? await Task.sleep(for: .seconds(9))
                 simRecorder.appendSimulatedPCM(pcm.subdata(in: firstPhaseBytes..<pcm.count))
             }
             live.finish(byteCount: pcm.count, pcm: pcm)
