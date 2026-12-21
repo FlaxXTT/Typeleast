@@ -2,6 +2,10 @@
 
 每个版本的安装包都在 [Releases](https://github.com/FlaxXTT/Typeleast/releases) 页面。
 
+## 2.1.66（2026-12-20）
+
+- macOS：修复豆包实时流 `DoubaoLiveAudio.sendSegment` 在追赶积压缓冲音频时以 `0 ms` 间隔突发推送 `3,200 B` 小包触发服务端流控超时的问题，改为在静音切分窗口前按 `6,400 B / 10 ms`（20 倍速）平滑节流，并将 `transcribeLive` 结束等待窗口放宽至 `45s`。
+
 ## 2.1.65（2026-12-20）
 
 - macOS：修复 3~5 分钟及以上长录音在豆包 ASR 分段重传时的致命越界闪退（`OnlineASR.splitDoubaoPCM` 对 `wav.dropFirst(44)` 切片使用 0 基偏移触发 `SIGTRAP`），并修复 `DoubaoLiveAudio` 单消费者 `AsyncStream` 导致第 2 段 30 秒必超时、跨段复用同一 `X-Api-Request-Id` 与 `URLError(-1000)` 不重试的问题。

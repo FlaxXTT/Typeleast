@@ -3,17 +3,11 @@ TypeLeast：按一下，说话。再按一下，文字写到光标处。
 ## 本次更新 / What is new
 
 <!-- typeleast-update:zh -->
-- 彻底修复 3~5 分钟及以上长录音闪退与断流：修复豆包分段重传 `Data.subdata` 切片越界闪退（`SIGTRAP`）、多段续连 `AsyncStream` 单消费者 30 秒超时、跨段复用请求 ID 及 `url-1000` 未重试问题，稳定支持长达 30~60 分钟连续口述。
-- 本地 ASR 长录音全面支持 60 分钟：将服务端音频上限提升至 60 分钟 / 128 MB，并对 >10 分钟录音自动按静音边界分块识别与拼接，MLX 与本地 ONNX 模型均不再受 24 MB 上限拦截。
-- Touch ID 录音前硬闸门：消除长录音闪退导致的意外重启重新锁定；同时在开麦前增加底层硬拦截，锁态下绝不先录音后报错，立即提示并唤起 Touch ID 解锁。
-- 零泄露 Agent 自检通道：新增 `TypeLeast --agent-check` 白名单诊断探针（含 `test-asr-live` 真实跨段直播续连与 `test-e2e-voice` 人声端到端闭环），不泄露任何 API Key 与历史内容即可代替用户完成全链路实地检测。
+- 豆包实时长录音追赶节流修复：`DoubaoLiveAudio.sendSegment` 在跨段续连或短暂网络卡顿后追赶积压音频时，自动按 `6,400 B / 10 ms`（20 倍速）平滑发送（同时保持 100 ms 静音帧精准切段），避免突发小包触发服务端流控超时，并将结束缓冲窗口放宽至 `45s`。
 <!-- /typeleast-update -->
 
 <!-- typeleast-update:en -->
-- Fixed 3–5+ min long-recording crash and timeout: resolved the `Data.subdata` slice out-of-bounds `SIGTRAP` crash in `OnlineASR.splitDoubaoPCM`, replaced single-consumer `AsyncStream` with a multi-segment barrier so rolled segments never prematurely time out, assigned fresh `X-Api-Request-Id` per segment, and made transient `URLError(-1000)` retryable.
-- 60-minute Local ASR support: raised service audio limits to 60 min / 128 MB and added automatic quiet-boundary ≤10-min WAV chunking for both MLX and local ONNX recognizers.
-- Touch ID pre-record gate: prevents opening the microphone or showing recording animations while credentials are locked, immediately warning and triggering Touch ID instead.
-- Zero-key-leak Agent Diagnostics: added allowlisted `TypeLeast --agent-check` probes so external agents can verify live ASR, polish, refine, and skills end-to-end without ever accessing API keys or user history.
+- Doubao live long-recording catch-up pacing: `DoubaoLiveAudio.sendSegment` now paces buffered catch-up audio at `6,400 B / 10 ms` (20x real-time) before the quiet-cut window to avoid server flow-control stalls on unpaced bursts, and raises `transcribeLive`'s post-finish response timeout to `45s`.
 <!-- /typeleast-update -->
 
 ## 安装 / Installation
