@@ -24,6 +24,60 @@ struct MicrophoneHintPolicy {
     }
 }
 
+/// Stops an unattended recording after prolonged continuous silence.
+/// Requires a brief sustained voice burst (>= 200 ms) above threshold to reset the timer
+/// so isolated keyboard clicks or mic pops do not keep an abandoned recording alive.
+struct SilenceAutoStopPolicy {
+    static let defaultTimeoutSeconds: TimeInterval = 120
+    static let defaultVoiceThreshold: Float = 0.08
+    static let defaultMinVoiceBurst: TimeInterval = 0.20
+
+    let timeoutSeconds: TimeInterval
+    let voiceThreshold: Float
+    let minVoiceBurst: TimeInterval
+
+    private var startedAt: TimeInterval?
+    private var lastVoiceAt: TimeInterval?
+    private var voiceBurstStartedAt: TimeInterval?
+    private(set) var triggered = false
+
+    init(timeoutSeconds: TimeInterval = defaultTimeoutSeconds,
+         voiceThreshold: Float = defaultVoiceThreshold,
+         minVoiceBurst: TimeInterval = defaultMinVoiceBurst) {
+        self.timeoutSeconds = max(1, timeoutSeconds)
+        self.voiceThreshold = voiceThreshold
+        self.minVoiceBurst = max(0, minVoiceBurst)
+    }
+
+    mutating func reset(at now: TimeInterval) {
+        startedAt = now
+        lastVoiceAt = now
+        voiceBurstStartedAt = nil
+        triggered = false
+    }
+
+    /// Returns true once when continuous silence reaches `timeoutSeconds`.
+    mutating func update(voiceLevel: Float, at now: TimeInterval) -> Bool {
+        guard !triggered else { return false }
+        if startedAt == nil { reset(at: now) }
+        let active = voiceLevel.isFinite && voiceLevel >= voiceThreshold
+        if active {
+            if voiceBurstStartedAt == nil { voiceBurstStartedAt = now }
+            if now - (voiceBurstStartedAt ?? now) >= minVoiceBurst - 1e-6 {
+                lastVoiceAt = now
+            }
+        } else {
+            voiceBurstStartedAt = nil
+        }
+        let anchor = lastVoiceAt ?? startedAt ?? now
+        if now - anchor >= timeoutSeconds - 1e-6 {
+            triggered = true
+            return true
+        }
+        return false
+    }
+}
+
 /// Recording, service requests, and insertion. Lifecycle and windows call the narrow entry points.
 final class DictationController {
     struct Host {
@@ -145,6 +199,7 @@ final class DictationController {
     private var tickTimer: Timer?
     private var lastTickedSecond = -1
     private var microphoneHints = MicrophoneHintPolicy()
+    private var silenceAutoStop = SilenceAutoStopPolicy()
 
     func toggleDictation() { toggleDictation(translateTo: nil) }
 
@@ -408,6 +463,7 @@ final class DictationController {
             triggerStartFeedback()
         }
         registerEscape()
+        silenceAutoStop.reset(at: ProcessInfo.processInfo.systemUptime)
         startTick()
         applyState()
 
@@ -452,7 +508,7 @@ final class DictationController {
         }
     }
 
-    func stopRecording(auto: Bool = false) {
+    func stopRecording(auto: Bool = false, silenceTimeout: Bool = false) {
         guard phase == .recording else { return }
         speculativeCommitWork?.cancel()
         speculativeCommitWork = nil
@@ -469,37 +525,46 @@ final class DictationController {
         let app = pendingAppBundleId
         let field = pendingField
         let language = doubao?.language ?? settings.recognitionLanguage(for: model.speech?.modelId)
-        let strength = pendingAssistant ? "promptbeta" : "prompt"
+        let strength = (!silenceTimeout && pendingAssistant) ? "promptbeta" : "prompt"
         // A new 提示词模式 conversation starts from the selected text, revised by what was said.
-        let baseline = !pendingAssistant || betaPending != nil ? nil : Self.hasText(field?.selection) ? field?.selection : copiedSelection
+        let baseline = silenceTimeout || !pendingAssistant || betaPending != nil ? nil : Self.hasText(field?.selection) ? field?.selection : copiedSelection
         copiedSelection = nil
         pendingAssistant = false
-        let translateTo = pendingTranslate
+        let translateTo = silenceTimeout ? nil : pendingTranslate
         let keep = keepsRecording(forTranslationTo: translateTo)
         pendingTranslate = nil
         // A recording made while Prompt Beta's questions are open is the answer to them;
-        // a translation is not, and leaves the questions waiting.
-        let betaSession = translateTo == nil && strength == VoiceStrength.promptbeta.rawValue ? betaPending?.sessionId : nil
+        // a translation or silence auto-stop is not, and leaves the questions waiting.
+        let betaSession = !silenceTimeout && translateTo == nil && strength == VoiceStrength.promptbeta.rawValue ? betaPending?.sessionId : nil
         if betaSession != nil { beta.setBusy(L10n.text("正在更新…")) }
         do {
             let r = try recorder.finishDetached()
             doubao?.audio.finish(byteCount: r.bytes, pcm: r.pcm)
             playSound(start: false)
             phase = .thinking
-            setHint(auto ? L10n.text("已到 {0} 秒上限 · thinking", recorder.maxSeconds) : nil)
+            setHint(silenceTimeout ? L10n.text("长时间无声音，正在保存原文…") : (auto ? Self.limitReachedNotice(seconds: recorder.maxSeconds) : nil))
             applyState()
             sendToServer(audioURL: nil, pcmData: r.pcm, appBundleId: app, language: language, strength: strength,
                          keepAudioPath: nil, keepRetainedAudio: keep, seconds: r.seconds, field: field,
-                         insert: true, deleteWhenDone: !keep, betaSession: betaSession, translateTo: translateTo,
-                         baseline: baseline, take: take, liveDoubao: doubao?.result, doubaoScene: doubao?.scene, stoppedAt: stoppedAt)
+                         insert: !silenceTimeout, deleteWhenDone: !keep, betaSession: betaSession, translateTo: translateTo,
+                         baseline: baseline, take: take, liveDoubao: doubao?.result, doubaoScene: doubao?.scene, stoppedAt: stoppedAt,
+                         keepRawOnlyInHistory: silenceTimeout)
         } catch {
             doubao?.result.cancel()
             playSound(start: false)
             phase = .idle
             recordingStartedAt = nil
             captureTake = nil
-            take?.cancel()
-            let msg = (error as? RecorderError)?.description ?? error.localizedDescription
+            let isEmptySilence: Bool
+            if silenceTimeout, case RecorderError.tooShort = error { isEmptySilence = true } else { isEmptySilence = false }
+            let msg = isEmptySilence
+                ? L10n.text("长时间无声音，已自动结束")
+                : ((error as? RecorderError)?.description ?? error.localizedDescription)
+            if isEmptySilence {
+                recordingBar.showResult(msg, warning: true)
+            } else {
+                take?.cancel()
+            }
             if betaPending != nil { showBetaQuestions() }
             setHint(msg, warning: true)
             applyState()
@@ -639,6 +704,30 @@ final class DictationController {
         }
     }
 
+    static func limitReachedNotice(seconds: Int) -> String {
+        if seconds >= 60 && seconds % 60 == 0 {
+            return L10n.text("已到 {0} 分钟上限，正在整理…", seconds / 60)
+        }
+        return L10n.text("已到 {0} 秒上限，正在整理…", seconds)
+    }
+
+    static func cleanupFailureNotice(code: String, offline: Bool) -> String {
+        if code == "model-timeout" { return L10n.text("整理超时，请重试") }
+        if code == "no-api-key" { return L10n.text("请先配置整理模型的 API Key") }
+        if code == "model-error:HTTP_401" || code == "model-error:HTTP_403" {
+            return L10n.text("整理模型授权失败，请检查 Key")
+        }
+        if code == "model-error:HTTP_429" {
+            return L10n.text("整理模型请求过于频繁，请稍后重试")
+        }
+        let networkCodes = ["model-error:ENOTFOUND", "model-error:EAI_AGAIN", "model-error:NETWORK",
+                            "model-error:ECONNREFUSED", "model-error:ECONNRESET", "model-error:ETIMEDOUT"]
+        if networkCodes.contains(code) {
+            return offline ? L10n.text("网络未连接，整理未完成") : L10n.text("无法连接整理模型，整理未完成")
+        }
+        return L10n.text("整理未完成（{0}）", code)
+    }
+
     static func keepsHistory(translateTo target: String?, response: DictateResponse) -> Bool {
         target == nil && response.translated == nil && response.task != "translation"
     }
@@ -648,7 +737,8 @@ final class DictationController {
                       insert: Bool, deleteWhenDone: Bool = false, betaSession: String? = nil,
                       translateTo: String? = nil, baseline: String? = nil, take: RecordingBar.Take? = nil,
                       liveDoubao: Task<OnlineASRTranscript, Error>? = nil, doubaoScene: String? = nil, stoppedAt: TimeInterval? = nil,
-                      retryEntryID: String? = nil, recoveringFailure: Bool = false, recognizedText: String? = nil) {
+                      retryEntryID: String? = nil, recoveringFailure: Bool = false, recognizedText: String? = nil,
+                      keepRawOnlyInHistory: Bool = false) {
         phase = .thinking
         registerEscape()
         let ordinaryDictation = translateTo == nil && strength != VoiceStrength.promptbeta.rawValue
@@ -716,7 +806,7 @@ final class DictationController {
                                         spellingTerms: spellingTerms) { resolved, usedRoute in
                 let formatted = resolved.map { result in
                     var response = result
-                    if !spellingTerms.isEmpty, !response.fallback, !response.text.isEmpty {
+                    if !keepRawOnlyInHistory, !spellingTerms.isEmpty, !response.fallback, !response.text.isEmpty {
                         response.text = DictationSpelling.preserving(spellingTerms, in: response.text, recognized: response.raw)
                     }
                     return response
@@ -727,7 +817,8 @@ final class DictationController {
                                    reviewContext: context, reviewTranslatePrompt: ownPrompt,
                                    usesOnlineASR: usesOnlineASR, take: take, failedRecognition: ordinaryDictation ? asrProvider : nil,
                                    speechModelID: speechModelID, retryEntryID: retryEntryID, recoveringFailure: recoveringFailure,
-                                   stoppedAt: ordinaryDictation ? stoppedAt : nil)
+                                   stoppedAt: ordinaryDictation ? stoppedAt : nil,
+                                   keepRawOnlyInHistory: keepRawOnlyInHistory)
                 }
             }
         }
@@ -740,7 +831,7 @@ final class DictationController {
             } else {
                 throw CocoaError(.fileNoSuchFile)
             }
-            guard data.count <= Wav.maxBytes else { throw ServiceError.transport(L10n.text("录音超过 24 MiB")) }
+            guard data.count <= Wav.maxBytes else { throw ServiceError.transport(L10n.text("录音超过 128 MiB")) }
             return data
         }
         let sealOffMain: (Data?) -> String? = { cachedWav in
@@ -843,6 +934,15 @@ final class DictationController {
                 try Task.checkCancellation()
                 if recognized.noiseSuspected || (ordinaryDictation && recognized.raw.isEmpty) {
                     complete(.success(recognized), recognizedLanguage, sealOffMain(cachedWav))
+                    return
+                }
+                if keepRawOnlyInHistory {
+                    var rawOnly = recognized
+                    rawOnly.text = recognized.raw
+                    rawOnly.fallback = true
+                    rawOnly.fallbackReason = "silence-timeout"
+                    rawOnly.task = "dictation"
+                    complete(.success(rawOnly), recognizedLanguage, sealOffMain(cachedWav))
                     return
                 }
                 if let liveRecognition, let review = DictationSpelling.review(liveRecognition, candidates: spellingTerms),
@@ -1155,7 +1255,8 @@ final class DictationController {
                        reviewContext: Data? = nil, reviewTranslatePrompt: String? = nil,
                        usesOnlineASR: Bool = false, take: RecordingBar.Take? = nil, preview: TranslationPreview? = nil,
                        failedRecognition: OnlineASRProvider? = nil, speechModelID: String? = nil,
-                       retryEntryID: String? = nil, recoveringFailure: Bool = false, stoppedAt: TimeInterval? = nil) {
+                       retryEntryID: String? = nil, recoveringFailure: Bool = false, stoppedAt: TimeInterval? = nil,
+                       keepRawOnlyInHistory: Bool = false) {
         let insert = insert && preview == nil
         unregisterEscape()
         captureTake = nil
@@ -1209,14 +1310,42 @@ final class DictationController {
                 history.add(entry)
                 return entry.id
             }
-            if resp.insertableText.isEmpty && resp.beta == nil && resp.qualityReview == nil && !resp.noiseSuspected {
-                take?.cancel()
-            } else if resp.qualityReview == nil && !animatePaste && !quietNoise {
-                take?.done()
+            if !keepRawOnlyInHistory {
+                if resp.insertableText.isEmpty && resp.beta == nil && resp.qualityReview == nil && !resp.noiseSuspected {
+                    take?.cancel()
+                } else if resp.qualityReview == nil && !animatePaste && !quietNoise {
+                    take?.done()
+                }
             }
             if !usesOnlineASR {
                 serviceUp = true
                 model.serviceProblem = ""
+            }
+            if keepRawOnlyInHistory {
+                let rawText = resp.noiseSuspected ? "" : resp.raw.trimmingCharacters(in: .whitespacesAndNewlines)
+                if rawText.isEmpty {
+                    let notice = L10n.text("长时间无声音，已自动结束")
+                    if let take { take.failed(notice) }
+                    else { showRequestResult(notice, true) }
+                    setHint(notice, warning: true)
+                    applyState()
+                    return
+                }
+                var entry = LocalHistoryEntry(id: HistoryStore.newID(), ts: Date(), app: appBundleId,
+                                              language: language, strength: strength,
+                                              raw: rawText, text: rawText, fallback: true,
+                                              fallbackReason: "silence-timeout", model: resp.model ?? resp.provider,
+                                              msTotal: resp.ms?.total, audioPath: nil, inserted: false,
+                                              seconds: seconds)
+                entry.task = "dictation"
+                entry.variants = variants
+                _ = saveToHistory(entry)
+                let notice = L10n.text("静音已结束，原文已存历史")
+                if let take { take.failed(notice) }
+                else { showRequestResult(notice, true) }
+                setHint(L10n.text("长时间无声音，已自动结束，原文已保留在历史"), warning: true)
+                applyState()
+                return
             }
             if let review = resp.qualityReview {
                 if preview != nil { translationPanel.hide() }
@@ -1313,12 +1442,29 @@ final class DictationController {
                 entry.task = "dictation"
                 entry.fallbackReason = resp.fallbackReason ?? "cleanup-unavailable"
             }
+            let previousEntry = recoveringFailure ? retryEntryID.flatMap { id in history.entries.first(where: { $0.id == id }) } : nil
+            let preservePreviousText = heldCleanup && previousEntry?.text.isEmpty == false
+            if preservePreviousText {
+                let code = resp.fallbackReason ?? "cleanup-unavailable"
+                let notice = Self.cleanupFailureNotice(code: code, offline: NetworkReachability.shared.isOffline)
+                if let take { take.failed(notice) }
+                else {
+                    showRequestResult(notice, true)
+                    HubFeedback.shared.show(notice)
+                }
+                setHint(notice, warning: true)
+                applyState()
+                return
+            }
             let historyID = saveToHistory(entry)
             if heldCleanup {
                 let code = entry.fallbackReason ?? "cleanup-unavailable"
-                let notice = L10n.text("整理未完成（{0}）", code)
+                let notice = Self.cleanupFailureNotice(code: code, offline: NetworkReachability.shared.isOffline)
                 if let take { take.failed(notice) }
-                else { showRequestResult(notice, true) }
+                else {
+                    showRequestResult(notice, true)
+                    HubFeedback.shared.show(notice)
+                }
                 setHint(notice, warning: true)
                 applyState()
                 return
@@ -1395,7 +1541,17 @@ final class DictationController {
             }
             DiagnosticsLog.write("dictate.fail", ["error": d?.description ?? error.localizedDescription,
                                                   "ownKey": settings.activeLLMRoute == nil ? "no" : "yes"])
-            let classification = failedRecognition.map { OnlineASR.recognitionFailure(error, provider: $0) }
+            let classification: (kind: RecognitionFailure, code: String)?
+            if let provider = failedRecognition {
+                let raw = OnlineASR.recognitionFailure(error, provider: provider)
+                if provider != .local && NetworkReachability.shared.isOffline && raw.kind == .temporary {
+                    classification = (.temporary, "offline")
+                } else {
+                    classification = raw
+                }
+            } else {
+                classification = nil
+            }
             let kind = classification?.kind
             if d?.serviceUnavailable == true, kind != .configuration {
                 serviceUp = false
@@ -1409,7 +1565,9 @@ final class DictationController {
                 if retained && preSealedAudio { adoptedPreSealedAudio = true }
                 let notice: String
                 if classification.code == "offline" {
-                    notice = L10n.text("网络未连接，已停止（offline）")
+                    notice = retained
+                        ? L10n.text("网络未连接，录音已存历史")
+                        : L10n.text("网络未连接，已停止（offline）")
                 } else if retained {
                     notice = L10n.text("听写失败，可在历史中重试（{0}）", classification.code)
                 } else {
@@ -1552,7 +1710,17 @@ final class DictationController {
         let take = captureTake
         let timer = Timer(timeInterval: VoiceCaptureMeter.interval, repeats: true) { [weak self] _ in
             guard let self, self.phase == .recording, self.captureTake === take else { return }
-            take?.level(self.recorder.voiceLevel(), elapsed: self.recorder.elapsed)
+            let voice = self.recorder.voiceLevel()
+            take?.level(voice, elapsed: self.recorder.elapsed)
+            if self.recorder.demoPCM == nil,
+               self.silenceAutoStop.update(voiceLevel: voice, at: ProcessInfo.processInfo.systemUptime) {
+                DiagnosticsLog.write("recording.silence-auto-stop", [
+                    "elapsed": String(Int(self.recorder.elapsed.rounded())),
+                    "timeout": String(Int(self.silenceAutoStop.timeoutSeconds)),
+                ])
+                self.stopRecording(auto: true, silenceTimeout: true)
+                return
+            }
             let second = Int(self.recorder.elapsed)
             if second != self.lastTickedSecond {
                 self.lastTickedSecond = second

@@ -303,7 +303,7 @@ enum AgentDiagnostics {
                 return Response(id: req.id, ok: false, probe: req.probe.rawValue, version: appVersion,
                                 build: appBuild, pid: getpid(), elapsedMs: elapsed(), code: "missing-key")
             }
-            guard let resolved = resolveWav(from: req, defaultSeconds: 210, maxSeconds: 600) else {
+            guard let resolved = resolveWav(from: req, defaultSeconds: 210, maxSeconds: 1800) else {
                 return Response(id: req.id, ok: false, probe: req.probe.rawValue, version: appVersion,
                                 build: appBuild, pid: getpid(), elapsedMs: elapsed(), code: "invalid-wav")
             }
@@ -379,7 +379,7 @@ enum AgentDiagnostics {
             }
 
         case .testE2EVoice:
-            guard let resolved = resolveWav(from: req, defaultSeconds: 210, maxSeconds: 600) else {
+            guard let resolved = resolveWav(from: req, defaultSeconds: 210, maxSeconds: 1800) else {
                 return Response(id: req.id, ok: false, probe: req.probe.rawValue, version: appVersion,
                                 build: appBuild, pid: getpid(), elapsedMs: elapsed(), code: "invalid-wav")
             }

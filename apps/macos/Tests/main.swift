@@ -3396,7 +3396,8 @@ do {
     _ = try client.dictateSync(wav:Wav.wrap(pcm:Data(repeating:0,count:3200)),language:"zh",appBundleId:"fictional.editor",strength:"promptbeta")
     checkEq("assistant request has explicit task header",state.lastRequest?.header("x-voice-task"),"assistant")
     check("progress request id is bounded",(state.lastRequest?.header("x-request-id").count ?? 0) == 36)
-    checkEq("ten-minute WAV is within the client ceiling",Wav.maxBytes,24*1024*1024)
+    checkEq("thirty-minute WAV is within the client ceiling",Wav.maxBytes,128*1024*1024)
+    check("30-minute canonical WAV fits under Wav.maxBytes", 44 + 1800 * Recorder.bytesPerSecond <= Wav.maxBytes)
     checkEq("generation timeout covers recognition and cleanup",client.dictateTimeout,600)
     let progress=try JSONDecoder().decode(TaskProgress.self,from:Data(#"{"stage":"generating","completed":2,"total":5}"#.utf8))
     checkEq("progress uses actual chunk counts",progress.label,"thinking 2/5")
@@ -3756,6 +3757,173 @@ do {
     _ = try? client.betaSync(sessionId: "s", skip: true, appBundleId: "com.apple.TextEdit", llm: nil,
                              formulaFormat: FormulaFormat.latex.rawValue)
     checkEq("beta sends x-voice-formula-format header", state.lastRequest?.header("x-voice-formula-format"), "latex")
+}
+
+// MARK: 30-minute recording migration & prolonged silence auto-stop
+do {
+    // 1. Settings migration upgrades legacy 600 s cap to 1800 s (30 min) while preserving higher caps.
+    let suiteLegacy = "typeleast.test.maxSeconds.legacy.\(UUID().uuidString)"
+    let defaultsLegacy = UserDefaults(suiteName: suiteLegacy)!
+    defaultsLegacy.removePersistentDomain(forName: suiteLegacy)
+    defaultsLegacy.set(true, forKey: "voice.unifiedDictation.v1")
+    defaultsLegacy.set(600, forKey: "voice.maxSeconds")
+    let legacySettings = Settings(defaults: defaultsLegacy)
+    checkEq("legacy 10-minute maxSeconds migrates to 30 minutes", legacySettings.maxSeconds, 1800)
+    defaultsLegacy.removePersistentDomain(forName: suiteLegacy)
+
+    let suiteCustom = "typeleast.test.maxSeconds.custom.\(UUID().uuidString)"
+    let defaultsCustom = UserDefaults(suiteName: suiteCustom)!
+    defaultsCustom.removePersistentDomain(forName: suiteCustom)
+    defaultsCustom.set(true, forKey: "voice.unifiedDictation.v1")
+    defaultsCustom.set(3600, forKey: "voice.maxSeconds")
+    let customSettings = Settings(defaults: defaultsCustom)
+    checkEq("custom 60-minute maxSeconds is preserved", customSettings.maxSeconds, 3600)
+    defaultsCustom.removePersistentDomain(forName: suiteCustom)
+
+    // 2. SilenceAutoStopPolicy ignores transient clicks, resets on real speech, fires once at timeout.
+    var policy = SilenceAutoStopPolicy(timeoutSeconds: 120, voiceThreshold: 0.08, minVoiceBurst: 0.20)
+    policy.reset(at: 100.0)
+    check("silence at 50 s does not trigger", !policy.update(voiceLevel: 0.0, at: 150.0))
+    // Single 50 ms keyboard click must NOT reset the silence timer.
+    check("brief transient spike does not trigger", !policy.update(voiceLevel: 0.45, at: 180.00))
+    check("return to silence after brief spike does not trigger yet", !policy.update(voiceLevel: 0.0, at: 180.05))
+    check("silence at 119.9 s does not trigger yet", !policy.update(voiceLevel: 0.0, at: 219.9))
+    check("continuous silence reaches 120 s despite brief transient click", policy.update(voiceLevel: 0.0, at: 220.0))
+    check("policy fires only once per recording", !policy.update(voiceLevel: 0.0, at: 225.0))
+
+    // Sustained speech (>= 0.20 s) resets the silence timer.
+    policy.reset(at: 1000.0)
+    _ = policy.update(voiceLevel: 0.0, at: 1090.0)
+    for step in 0...5 {
+        _ = policy.update(voiceLevel: 0.35, at: 1095.0 + Double(step) * 0.05) // 0.25 s burst ending at 1095.25
+    }
+    check("silence 100 s after speech does not trigger", !policy.update(voiceLevel: 0.0, at: 1195.25))
+    check("silence 119.9 s after speech does not trigger", !policy.update(voiceLevel: 0.0, at: 1215.15))
+    check("silence 120 s after speech triggers", policy.update(voiceLevel: 0.0, at: 1215.25))
+
+    // 3. Silence auto-stop finishRequest saves raw-only in History, does not paste, does not touch clipboard.
+    let silenceSuite = "typeleast.test.silenceFinish.\(UUID().uuidString)"
+    let silenceDefaults = UserDefaults(suiteName: silenceSuite)!
+    silenceDefaults.removePersistentDomain(forName: silenceSuite)
+    let silenceSettings = Settings(defaults: silenceDefaults)
+    let silenceHistory = HistoryStore(defaults: silenceDefaults, databaseURL: testHistoryDB(silenceSuite))
+    var clipboardCopied = false
+    var lastHint: String? = nil
+    let silenceModel = AppModel(loadCacheImmediately: false)
+    let silenceBar = RecordingBar()
+    defer {
+        silenceBar.hide()
+        let deadline = Date().addingTimeInterval(2)
+        while silenceBar.isVisible, Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.02))
+        }
+    }
+    let silenceBeta = BetaController(host: .init(show: { _, _, _ in }, hide: {}, busy: { _ in }, cancel: { _ in }))
+    let silenceController = DictationController(host: DictationController.Host(
+        settings: silenceSettings, client: client, model: silenceModel, beta: silenceBeta,
+        recorder: Recorder(), recordingBar: silenceBar, idleBar: IdleBar(),
+        applyState: {}, updateIdleBar: {},
+        setHint: { text, _ in lastHint = text }, hint: { lastHint },
+        registerEscape: {}, unregisterEscape: {}, showSettings: {}, scheduleHealthRetry: {},
+        copyRetryResult: { _ in clipboardCopied = true }
+    ), history: silenceHistory)
+
+    var rawResp = DictateResponse(text: "刚刚说了一段话后来忘了关录音", raw: "刚刚说了一段话后来忘了关录音", fallback: true)
+    rawResp.fallbackReason = "silence-timeout"
+    rawResp.task = "dictation"
+    rawResp.model = "豆包 ASR 2.0"
+    silenceController.finishRequest(.success(rawResp), appBundleId: "com.apple.TextEdit", language: "zh",
+                                    strength: "prompt", audioPath: nil, seconds: 145, field: nil, insert: false,
+                                    keepRawOnlyInHistory: true)
+    check("silence auto-stop does not overwrite clipboard", !clipboardCopied)
+    checkEq("silence auto-stop saves one history entry", silenceHistory.entries.count, 1)
+    if let saved = silenceHistory.entries.first {
+        checkEq("saved raw transcript matches", saved.raw, "刚刚说了一段话后来忘了关录音")
+        checkEq("saved display text is raw transcript", saved.displayText, "刚刚说了一段话后来忘了关录音")
+        check("saved entry is marked not inserted", !saved.inserted)
+        check("saved entry is marked fallback raw-only", saved.fallback && saved.fallbackReason == "silence-timeout")
+        check("saved silence-timeout entry can be polished from raw", saved.canRetryCleanup && saved.canRepolishFromRaw)
+    }
+
+    // Empty / noise-only silence auto-stop does not add an empty history row.
+    let emptyResp = DictateResponse(text: "", raw: "", fallback: false)
+    silenceController.finishRequest(.success(emptyResp), appBundleId: "com.apple.TextEdit", language: "zh",
+                                    strength: "prompt", audioPath: nil, seconds: 120, field: nil, insert: false,
+                                    keepRawOnlyInHistory: true)
+    checkEq("empty silence auto-stop does not add a blank history entry", silenceHistory.entries.count, 1)
+    check("empty silence auto-stop still leaves clipboard untouched", !clipboardCopied)
+
+    // 4. Retrying a saved silence-timeout entry while offline preserves the visible raw text.
+    if let savedID = silenceHistory.entries.first?.id {
+        var offlineCleanup = DictateResponse(text: "", raw: "刚刚说了一段话后来忘了关录音", fallback: true)
+        offlineCleanup.fallbackReason = "model-error:ENOTFOUND"
+        offlineCleanup.task = "dictation"
+        silenceController.finishRequest(.success(offlineCleanup), appBundleId: "com.apple.TextEdit", language: "zh",
+                                        strength: "prompt", audioPath: nil, seconds: 145, field: nil, insert: false,
+                                        retryEntryID: savedID, recoveringFailure: true)
+        if let after = silenceHistory.entries.first(where: { $0.id == savedID }) {
+            checkEq("failed offline repolish keeps silence-timeout displayText intact", after.displayText, "刚刚说了一段话后来忘了关录音")
+            checkEq("failed offline repolish keeps silence-timeout reason intact", after.fallbackReason, "silence-timeout")
+        } else {
+            check("failed offline repolish kept the history entry", false)
+        }
+    }
+
+    // 5. Offline recognition failure gives clear offline message (with and without retained audio).
+    silenceController.finishRequest(.failure(URLError(.notConnectedToInternet)), appBundleId: "com.apple.TextEdit",
+                                    language: "zh", strength: "prompt", audioPath: nil, seconds: 15, field: nil,
+                                    insert: true, usesOnlineASR: true, failedRecognition: .doubao)
+    checkEq("offline ASR failure shows clear offline hint", lastHint, "网络未连接，已停止（offline）")
+    check("offline ASR failure leaves clipboard untouched", !clipboardCopied)
+
+    // 6. UX notices: warning capsule shows full text (never crushed to 70px '错误'), 30-min cap uses minutes, offline LLM errors are human-readable.
+    var warnModel = RecordingBarModel()
+    warnModel.showResult("静音已结束，原文已存历史", warning: true)
+    check("warning pill expands to show silence notice", PillView.width(for: warnModel, limit: 1800) > 120)
+    warnModel.showResult("网络未连接，已停止（offline）", warning: true)
+    check("warning pill expands to show offline notice", PillView.width(for: warnModel, limit: 1800) > 120)
+    warnModel.showResult(String(repeating: "误", count: 99), warning: true)
+    check("very long warning pill never exceeds 340px", PillView.width(for: warnModel, limit: 1800) <= 340)
+    checkEq("30-min cap notice formats cleanly in minutes", DictationController.limitReachedNotice(seconds: 1800), "已到 30 分钟上限，正在整理…")
+    checkEq("short cap notice formats in seconds", DictationController.limitReachedNotice(seconds: 45), "已到 45 秒上限，正在整理…")
+    checkEq("offline ENOTFOUND maps to offline cleanup notice", DictationController.cleanupFailureNotice(code: "model-error:ENOTFOUND", offline: true), "网络未连接，整理未完成")
+    checkEq("reachable ENOTFOUND maps to unreachable cleanup notice", DictationController.cleanupFailureNotice(code: "model-error:ENOTFOUND", offline: false), "无法连接整理模型，整理未完成")
+    checkEq("timeout maps to readable cleanup notice", DictationController.cleanupFailureNotice(code: "model-timeout", offline: false), "整理超时，请重试")
+    checkEq("401 maps to auth cleanup notice", DictationController.cleanupFailureNotice(code: "model-error:HTTP_401", offline: false), "整理模型授权失败，请检查 Key")
+    checkEq("429 maps to rate limit cleanup notice", DictationController.cleanupFailureNotice(code: "model-error:HTTP_429", offline: false), "整理模型请求过于频繁，请稍后重试")
+
+    // 7. 30-minute SilenceAutoStopPolicy stress test (36,000 ticks at 50 ms) with NaN / Inf / negative / clicks / 30s pauses.
+    var stressPolicy = SilenceAutoStopPolicy(timeoutSeconds: 120, voiceThreshold: 0.08, minVoiceBurst: 0.20)
+    stressPolicy.reset(at: 0)
+    var stressTriggeredCount = 0
+    var simTime: TimeInterval = 0
+    for tick in 0..<36_000 { // 30 minutes
+        simTime = Double(tick) * 0.05
+        let level: Float
+        if tick % 1200 == 10 { level = .nan }
+        else if tick % 1200 == 20 { level = .infinity }
+        else if tick % 1200 == 30 { level = -1.0 }
+        else if tick % 400 == 50 { level = 0.9 } // isolated 50 ms click every 20 s
+        else if (tick % 800) < 20 { level = 0.35 } // 1 s speech every 40 s (pauses = 39 s)
+        else { level = 0.01 }
+        if stressPolicy.update(voiceLevel: level, at: simTime) { stressTriggeredCount += 1 }
+    }
+    checkEq("30-min active dictation with 39s pauses, clicks, and NaN/Inf never falsely auto-stops", stressTriggeredCount, 0)
+
+    // 8. 30-minute WAV / splitDoubaoPCM slice safety & exact byte conservation.
+    let pcm30 = Data(count: 1800 * Recorder.bytesPerSecond)
+    let wav30 = Wav.wrap(pcm: pcm30)
+    check("30-min WAV is canonical and fits within Wav.maxBytes", Wav.isCanonical(wav30) && wav30.count <= Wav.maxBytes)
+    let segs30 = OnlineASR.splitDoubaoPCM(wav30.dropFirst(44))
+    let conserved = segs30.reduce(0) { $0 + $1.pcm.count }
+    check("30-min Doubao splitDoubaoPCM preserves every byte without crashing", segs30.count >= 10 && conserved == pcm30.count)
+
+    // 9. DictationSpelling clip allows timestamps > 10 minutes (e.g. 25 min in a 30-min recording).
+    let longReview = DictationSpelling.Review(original: "TypeList", spelling: "TypeLeast", startMilliseconds: 1_500_000, endMilliseconds: 1_500_600)
+    let clip = DictationSpelling.clip(longReview, from: wav30)
+    check("DictationSpelling clips timestamps past 10 min in a 30-min recording", clip != nil && Wav.isCanonical(clip!))
+
+    silenceDefaults.removePersistentDomain(forName: silenceSuite)
 }
 
 server.stop()

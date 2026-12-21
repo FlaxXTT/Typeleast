@@ -3,11 +3,15 @@ TypeLeast：按一下，说话。再按一下，文字写到光标处。
 ## 本次更新 / What is new
 
 <!-- typeleast-update:zh -->
-- 豆包实时长录音追赶节流修复：`DoubaoLiveAudio.sendSegment` 在跨段续连或短暂网络卡顿后追赶积压音频时，自动按 `6,400 B / 10 ms`（20 倍速）平滑发送（同时保持 100 ms 静音帧精准切段），避免突发小包触发服务端流控超时，并将结束缓冲窗口放宽至 `45s`。
+- 单次录音上限升级为 30 分钟（1800 秒），并新增旧版 `600s` 自动迁移；客户端 WAV / 拼写回查上限与服务端 `secureHandler` 加密信封上限同步放开，修复 16 分钟以上（含 30 分钟）本地 ASR 返回 HTTP `403` 的问题。
+- 新增长时间静音自动结束（连续 2 分钟无有效语音，抗瞬时杂音误触）：自动结束时跳过整理、不粘贴、不覆盖剪贴板，仅在历史保留原文并支持后续一键「重新整理」。
+- 优化悬浮胶囊与断网交互：警告/断网/静音结束提示按文案动态扩宽（最高 `340px`）、停留 `3.2s` 并显示真实原因；统一断网耗尽后的 `offline` 判定与整理失败中文提示，修复断网重整覆盖历史原文、30 分钟上限中英混杂及零字节静音提示问题。
 <!-- /typeleast-update -->
 
 <!-- typeleast-update:en -->
-- Doubao live long-recording catch-up pacing: `DoubaoLiveAudio.sendSegment` now paces buffered catch-up audio at `6,400 B / 10 ms` (20x real-time) before the quiet-cut window to avoid server flow-control stalls on unpaced bursts, and raises `transcribeLive`'s post-finish response timeout to `45s`.
+- Upgraded single-recording limit to 30 minutes (1800 s) with automatic migration from legacy `600s`; aligned client WAV/spelling limits and the local service `secureHandler` envelope ceiling to fix HTTP `403` failures on 16+ minute (including 30-minute) local ASR recordings.
+- Added prolonged-silence auto-stop (2 minutes of continuous silence with transient-click filtering): skips LLM cleanup, does not paste or touch the clipboard, saves raw transcript only in History (with one-click re-polish), and omits blank rows when nothing was spoken.
+- Improved capsule & offline UX: warning/offline/silence-stop pills expand up to `340px`, stay visible for `3.2s`, and display actual reasons instead of a generic `"Error"`; keeps `"offline"` classification consistent after retries, humanizes cleanup errors, preserves existing raw History text on failed offline re-polish, and fixes the 30-minute cap and zero-byte silence notices.
 <!-- /typeleast-update -->
 
 ## 安装 / Installation

@@ -151,7 +151,7 @@ enum DictationSpelling {
 
     static func clip(_ review: Review, from wav: Data) -> Data? {
         guard Wav.isCanonical(wav), review.startMilliseconds >= 0,
-              review.endMilliseconds > review.startMilliseconds, review.endMilliseconds <= 600_000 else { return nil }
+              review.endMilliseconds > review.startMilliseconds, review.endMilliseconds <= 3_600_000 else { return nil }
         let bytesPerMillisecond = Int(Wav.sampleRate) * Int(Wav.channels) * Int(Wav.bitsPerSample / 8) / 1000
         let start = 44 + max(0, review.startMilliseconds - 220) * bytesPerMillisecond
         let end = min(wav.count, 44 + (review.endMilliseconds + 220) * bytesPerMillisecond)

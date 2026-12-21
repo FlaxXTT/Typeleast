@@ -403,7 +403,10 @@ enum OnlineASR {
                 let effectiveLimit = failure.code == "offline" ? min(limit, 2) : limit
                 let willRetry = retryable && attempt < effectiveLimit
                 onFailure(failure.code, willRetry)
-                guard willRetry else { throw error }
+                guard willRetry else {
+                    if failure.code == "offline" { throw URLError(.notConnectedToInternet) }
+                    throw error
+                }
                 attempt += 1
                 onRetry?(attempt, effectiveLimit, failure.code)
                 if !delays.isEmpty {

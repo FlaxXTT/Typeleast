@@ -584,7 +584,11 @@ final class PillView: NSView {
             return ceil((model.resultText as NSString).size(withAttributes: [.font: resultFont]).width) + 36
         case .result:
             if model.requiresReview { return 106 }
-            if model.warning { return 70 }
+            if model.warning {
+                let text = (model.resultText.isEmpty ? L10n.text("错误") : model.resultText) as NSString
+                let width = text.size(withAttributes: [.font: resultFont]).width
+                return min(340, max(70, ceil(width) + 46))
+            }
             if model.isEffortHint {
                 let text = model.resultText as NSString
                 let width = text.size(withAttributes: [.font: effortFont]).width
@@ -1197,7 +1201,7 @@ final class PillView: NSView {
         }
         let text: String
         if model.requiresReview { text = L10n.text("待确认") }
-        else if model.warning { text = L10n.text("错误") }
+        else if model.warning { text = model.resultText.isEmpty ? L10n.text("错误") : model.resultText }
         else { text = model.resultText.isEmpty ? L10n.text("（无内容）") : model.resultText }
         drawText(text, x: box.minX + (model.warning ? 31 : 34), centerY: rowY, width: box.width - (model.warning ? 37 : 46),
                  font: PillView.resultFont,
@@ -1312,6 +1316,7 @@ final class RecordingBar {
     private static let tickInterval: TimeInterval = 1.0 / 60.0
     private static let enterFadeDuration: TimeInterval = 0.14
     private static let resultHold: TimeInterval = 1.0
+    private static let warningHold: TimeInterval = 3.2
     private static let effortHold: TimeInterval = 1.5
     static let selectionCountHold: TimeInterval = 0.75
     static let selectionCountFade: TimeInterval = 0.30
@@ -1964,7 +1969,7 @@ final class RecordingBar {
                                     height: mix(motion.from.height, motion.to.height)), to: panelBox)
             if elapsed >= 1 { resizing = nil }
         }
-        let hold = model.isEffortHint ? Self.effortHold : Self.resultHold
+        let hold = model.isEffortHint ? Self.effortHold : (model.warning ? Self.warningHold : Self.resultHold)
         if !isDismissing, model.phase == .result, let resultAt, now - resultAt >= hold {
             fadeOut()
             return

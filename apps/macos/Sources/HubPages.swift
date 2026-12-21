@@ -682,6 +682,7 @@ struct HistoryRow: View {
     }
 
     private var retryTitle: String? {
+        if entry.fallbackReason == "silence-timeout" { return L10n.text("重新整理") }
         if entry.canRetryCleanup { return L10n.text("重试整理") }
         if canRetry { return L10n.text("用这段录音重试") }
         return entry.canRepolishFromRaw ? L10n.text("重新整理") : nil
@@ -757,8 +758,12 @@ struct HistoryRow: View {
                     if let task = entry.task { Badge(text:L10n.text(task == "assistant" ? "提示词模式" : task == "translation" ? "翻译" : "听写"),tint:task == "assistant" ? Theme.style : Theme.accent).fixedSize() }
                     else if let mode { Badge(text: mode.label, tint: modeTint).fixedSize() }
                     if entry.fallback && entry.qualityReview == nil {
-                        let held = entry.canRetryCleanup && !entry.inserted || ["suspected-noise", "recognition-repetition", "quantity-conflict"].contains(entry.fallbackReason ?? "") && !entry.inserted
-                        Badge(text: held ? L10n.text("未自动输入") : L10n.text("已用原文"), tint: Theme.warning).fixedSize()
+                        if entry.fallbackReason == "silence-timeout" {
+                            Badge(text: L10n.text("静音结束 · 仅原文"), tint: Theme.warning).fixedSize()
+                        } else {
+                            let held = entry.canRetryCleanup && !entry.inserted || ["suspected-noise", "recognition-repetition", "quantity-conflict"].contains(entry.fallbackReason ?? "") && !entry.inserted
+                            Badge(text: held ? L10n.text("未自动输入") : L10n.text("已用原文"), tint: Theme.warning).fixedSize()
+                        }
                     }
                 }
                 }
@@ -887,7 +892,7 @@ private struct HistoryDetail: View {
                     }.buttonStyle(PrimaryButtonStyle())
                 }
                 if entry.canRetryCleanup || entry.canRepolishFromRaw || (entry.recognitionFailure != nil && entry.retryAudioURL() != nil) {
-                    Button(L10n.text(entry.canRetryCleanup ? "重试整理" : entry.recognitionFailure != nil ? "用这段录音重试" : "重新整理")) {
+                    Button(L10n.text(entry.fallbackReason == "silence-timeout" ? "重新整理" : entry.canRetryCleanup ? "重试整理" : entry.recognitionFailure != nil ? "用这段录音重试" : "重新整理")) {
                         model.actions?.retryEntry(id: entry.id)
                     }.buttonStyle(SecondaryButtonStyle()).disabled(model.phase != .idle)
                 }

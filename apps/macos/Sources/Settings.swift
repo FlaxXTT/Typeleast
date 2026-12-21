@@ -258,6 +258,12 @@ final class Settings {
             defaults.set(1800,forKey:"voice.maxSeconds")
             defaults.set(true,forKey:"voice.unifiedDictation.v1")
         }
+        if !defaults.bool(forKey: "voice.longRecording30m.v1") {
+            if defaults.object(forKey: "voice.maxSeconds") == nil || defaults.integer(forKey: "voice.maxSeconds") < 1800 {
+                defaults.set(1800, forKey: "voice.maxSeconds")
+            }
+            defaults.set(true, forKey: "voice.longRecording30m.v1")
+        }
         migratePromptKey()
         migrateFnChords()
         removeDuplicateDictationFn()

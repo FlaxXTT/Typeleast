@@ -16,7 +16,7 @@ import { format } from "node:util";
 import { SpeechModels } from "./speech-models.js";
 import { importModels, MODEL_FILES, modelStatus } from "./models.js";
 import { loadConfig } from "./config.js";
-import { createHandler } from "./http.js";
+import { createHandler, MAX_META_BYTES } from "./http.js";
 import { defaultModelsDir, defaultStateDir, windowsRuntimesDir } from "./paths.js";
 import { WindowsAsrRuntimes } from "./windows-asr-runtimes.js";
 import { publishRuntime, withdrawRuntime } from "./runtime.js";
@@ -79,7 +79,11 @@ export async function startService(options = {}) {
   const token = await ensureToken(join(stateDir, "api-token"));
 
   const plainHandler = createHandler({ service, logger, currentToken: async () => token, proofKey: options.proofKey ?? null });
-  const handler = options.secureTransport ? secureHandler(plainHandler, options.proofKey, 2 * MAX_MEETING_BYTES + 1024 * 1024) : plainHandler;
+  const maxSecureBytes = Math.max(
+    2 * MAX_MEETING_BYTES,
+    Math.ceil((config.maxAudioBytes + 46 + MAX_META_BYTES) * 4 / 3),
+  ) + 2 * 1024 * 1024;
+  const handler = options.secureTransport ? secureHandler(plainHandler, options.proofKey, maxSecureBytes) : plainHandler;
   const server = createServer((req, res) => {
     void handler(req, res);
   });
