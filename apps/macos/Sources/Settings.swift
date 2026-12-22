@@ -348,7 +348,7 @@ final class Settings {
         set { encodeBinding("hk.alt.v2", newValue); changed() }
     }
 
-    /// Harness eq invocation (formerly Prompt Beta): Fn + Space by default.
+    /// Skills & MCP invocation (formerly Prompt Beta): Fn + Space by default.
     var hotkeyAssistant: HotKeyBinding {
         get { decodeBinding("hk.assistant") ?? HotKeyBinding.assistantDefault }
         set { encodeBinding("hk.assistant", newValue); changed() }

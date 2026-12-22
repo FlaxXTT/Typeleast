@@ -565,6 +565,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, MenuActionTarget, AppA
             targetIcon: frontmost?.icon, waitsForShortcutRelease: whileHeld, onSettings: { [weak self] in
                 self?.hub.show(page: .settings)
                 self?.model.settingsCategory = .tools
+            }, onError: { [weak self] message in
+                self?.recordingBar.showResult(message, warning: true)
             }, onInvoke: { [weak self] invocation in
                 guard let self, self.phase == .idle else { return }
                 guard !app.isTerminated else {

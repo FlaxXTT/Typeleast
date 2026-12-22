@@ -93,7 +93,7 @@ internal sealed class OnboardingDemoPanel : StackPanel
             Demo.Dictation => "按一下开始，说完再按一下。整理好的文字会写到光标处。",
             Demo.VoiceTranslation => "按一下开始，说完再按一下。译文会写到光标处。",
             Demo.SelectionTranslation => "先选中文字，再按快捷键。译文会显示在单独的面板里。",
-            _ => "打开 Harness EQ，移到想用的 Skill，再调用到当前输入框。",
+            _ => "打开 技能与 MCP，移到想用的 Skill，再调用到当前输入框。",
         });
         shortcut.Content = Theme.Keycaps(CurrentShortcut switch
         {

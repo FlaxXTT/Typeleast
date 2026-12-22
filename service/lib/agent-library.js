@@ -1,5 +1,5 @@
 import { constants } from "node:fs";
-import { access, lstat, readdir, realpath, rm } from "node:fs/promises";
+import { access, lstat, readdir, realpath, rename, rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, extname, isAbsolute, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
@@ -105,16 +105,38 @@ function mcpEntries(agent, doc) {
 const emptyLibrary = () => ({ skills: [], servers: [], managed: [] });
 
 async function readLibrary(path, { includeBuiltins = false } = {}) {
-  const previous = await readLocal(path, maxLibraryBytes);
-  const library = previous ? JSON.parse(previous.text) : emptyLibrary();
-  if (!["skills", "servers", "managed"].every(key => Array.isArray(library[key]))) throw new Error("invalid-library");
+  let previous = await readLocal(path, maxLibraryBytes);
+  let library;
+  let recoveredLibrary = false;
+  if (previous) {
+    try {
+      const parsed = JSON.parse(previous.text);
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed) ||
+          !["skills", "servers", "managed"].every(key => Array.isArray(parsed[key]))) {
+        throw new Error("invalid-library");
+      }
+      library = parsed;
+    } catch {
+      const backupPath = `${path}.corrupt-${Date.now()}.bak`;
+      try {
+        await rename(path, backupPath);
+      } catch {
+        throw new Error("invalid-library");
+      }
+      previous = null;
+      library = emptyLibrary();
+      recoveredLibrary = true;
+    }
+  } else {
+    library = emptyLibrary();
+  }
   library.servers = library.servers.map(({ raw, portable, ...item }) => {
     if (raw && !item.configurationID && portable === true) item.configurationID = fingerprint(JSON.stringify(raw));
     return item;
   });
   delete library.mcpChecks;
   if (includeBuiltins) ensureBuiltinSkills(library);
-  return { previous, library };
+  return { previous, library, recoveredLibrary };
 }
 
 async function writeLibrary(path, previous, library) {
@@ -710,6 +732,45 @@ function skillInvocation(item) {
   ].join("\n");
 }
 
+async function mcpDraftHint(item, home, env) {
+  let description = label(item.catalogDescription ?? item.description);
+  if (!description) {
+    const sources = list(item.sources).filter(s => typeof s?.path === "string" && isAbsolute(s.path));
+    for (const source of sources) {
+      try {
+        const file = await readLocal(source.path, undefined, { follow: true });
+        if (!file) continue;
+        const ext = extname(source.path).toLowerCase();
+        const format = importFormats.get(ext) ?? (["mcp", ".mcp"].includes(basename(source.path).toLowerCase()) ? "jsonc" : undefined);
+        if (!format) continue;
+        const doc = configObject(format, file.text);
+        let entry;
+        if (source.agent && names[source.agent]) {
+          const agent = agentDefinition(source.agent, home, env);
+          if (agent) entry = mcpEntries(agent, doc).settings[item.name];
+        }
+        if (!entry) {
+          const hit = fileMcpEntries(doc, source.path).find(([n]) => n === item.name);
+          if (hit) entry = hit[1];
+        }
+        if (!entry) {
+          for (const container of [doc.mcpServers, doc.mcp_servers, doc.servers, doc.context_servers, doc.mcp?.servers, doc.mcp]) {
+            if (container && typeof container === "object" && Object.hasOwn(container, item.name)) {
+              entry = container[item.name];
+              break;
+            }
+          }
+        }
+        if (typeof entry?.description === "string" && entry.description.trim()) {
+          description = label(entry.description);
+          break;
+        }
+      } catch { /* unreadable source is fine */ }
+    }
+  }
+  return [item.name, description].filter(Boolean).join("\n");
+}
+
 async function canInvoke(item) {
   if (isIndependentSpeak(item)) return true;
   if (!isSkillReference(item)) return false;
@@ -780,7 +841,7 @@ export async function libraryRequest(request, {
     if (!selected.length) throw new Error("invalid-request");
     const imports = kind === "skill" ? await githubSkillItems(repo, selected, storage) : selected;
     const modes = Object.fromEntries(imports.map(({ row }) => [row.selectionID, row.kind === "skill" && row.dependencies ? "reference" : "full"]));
-    const { previous, library } = await readLibrary(storage, { includeBuiltins });
+    const { previous, library, recoveredLibrary } = await readLibrary(storage, { includeBuiltins });
     let markdownChanged = false;
     for (const { items, markdown } of imports) {
       if (markdown !== undefined) markdownChanged = storeMarkdown(library, items[0], markdown) || markdownChanged;
@@ -789,7 +850,7 @@ export async function libraryRequest(request, {
     if (changed || markdownChanged) await writeLibrary(storage, previous, library);
     return { importedFiles: summary, speakIds };
   }
-  const { previous, library } = await readLibrary(storage, { includeBuiltins });
+  const { previous, library, recoveredLibrary } = await readLibrary(storage, { includeBuiltins });
   if (request.action === "centralize-saved-markdown") return centralizeSavedMarkdown(storage, previous, library);
   if (request.action === "verify-markdown-trash") {
     const copies = list(request.copies).filter(copy => copy && typeof copy.source === "string"
@@ -948,8 +1009,8 @@ export async function libraryRequest(request, {
       const selected = items.filter(item => canOrganizeItem(item) && item.kind === (request.kind ?? "skill"));
       const drafts = await Promise.all(selected.slice(0, SPEAK_BATCH_SIZE).map(async item => {
         if (item.kind === "mcp") {
-          const description = label(item.catalogDescription ?? item.description);
-          return { id: item.id, body: [item.name, description].filter(Boolean).join("\n") };
+          const body = await mcpDraftHint(item, home, env);
+          return { id: item.id, body };
         }
         const body = isIndependentSpeak(item) ? item.body : (await skillMarkdownSnapshot(library, item))?.text;
         return body?.trim() ? { id: item.id, body: speakExcerpt(body),
@@ -1008,12 +1069,23 @@ export async function libraryRequest(request, {
     }
     case "list": {
       if (request.surface === "wheel") {
-        return { items: inventory.filter(item => item.ignored !== true).map(item =>
-          item.kind === "mcp" ? { ...publicItem(item), invocationText: mcpInvocation(item) } : publicItem(item)) };
+        const candidates = inventory.filter(item => item.ignored !== true);
+        const availability = await Promise.all(candidates.map(item =>
+          isSkillReference(item) ? canInvoke(item) : Promise.resolve(true)));
+        const wheelItems = candidates.filter((_, index) => availability[index]).map(item =>
+          item.kind === "mcp" ? { ...publicItem(item), invocationText: mcpInvocation(item) } : publicItem(item));
+        return { items: wheelItems, ...(recoveredLibrary ? { recoveredLibrary: true } : {}) };
       }
-      return { agents: Object.entries(names).map(([id, name]) => ({ id, name })), items: inventory.map(item => publicItem(item, true)),
+      const availability = await Promise.all(inventory.map(item =>
+        isSkillReference(item) ? canInvoke(item) : Promise.resolve(true)));
+      return {
+        agents: Object.entries(names).map(([id, name]) => ({ id, name })),
+        items: inventory.map((item, index) => ({ ...publicItem(item, true), ...(isSkillReference(item) ? { sourceAvailable: availability[index] } : {}) })),
         managed: library.managed.filter(item => item.kind === "mcp")
-          .map(({ item, agent, path }) => ({ item, agent, path })), pendingCleanup: list(library.retiredSkillFolders).length };
+          .map(({ item, agent, path }) => ({ item, agent, path })),
+        pendingCleanup: list(library.retiredSkillFolders).length,
+        ...(recoveredLibrary ? { recoveredLibrary: true } : {}),
+      };
     }
     case "paste": {
       const withSources = await Promise.all(items.map(async item => !isSkillReference(item) || await canInvoke(item)));
@@ -1021,10 +1093,27 @@ export async function libraryRequest(request, {
         omitted: items.filter((_, index) => !withSources[index]).map(item => item.name) };
     }
     case "invoke": {
-      const [item] = items;
-      if (item?.ignored === true) return { error: "item-ignored" };
-      if (item?.kind === "mcp") return { text: mcpInvocation(item) };
-      return item && await canInvoke(item) ? { text: skillInvocation(item) } : { error: "skill-source-unavailable" };
+      const byId = new Map(inventory.map(item => [item.id, item]));
+      const orderedIds = [...new Set(list(request.items).filter(id => typeof id === "string"))];
+      if (!orderedIds.length) return { error: "skill-source-unavailable" };
+      if (orderedIds.length === 1) {
+        const item = byId.get(orderedIds[0]);
+        if (item?.ignored === true) return { error: "item-ignored" };
+        if (item?.kind === "mcp") return { text: mcpInvocation(item) };
+        return item && await canInvoke(item) ? { text: skillInvocation(item) } : { error: "skill-source-unavailable" };
+      }
+      const texts = [];
+      const omitted = [];
+      for (const id of orderedIds) {
+        const item = byId.get(id);
+        if (!item) { omitted.push(id); continue; }
+        if (item.ignored === true) { omitted.push(item.name); continue; }
+        if (item.kind === "mcp") { texts.push(mcpInvocation(item)); continue; }
+        if (await canInvoke(item)) texts.push(skillInvocation(item));
+        else omitted.push(item.name);
+      }
+      if (!texts.length) return { error: "skill-source-unavailable", omitted };
+      return { text: texts.join("\n\n---\n\n"), ...(omitted.length ? { omitted } : {}) };
     }
     case "preview":
     case "apply": {

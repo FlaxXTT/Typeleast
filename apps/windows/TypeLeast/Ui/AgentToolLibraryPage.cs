@@ -35,7 +35,7 @@ internal sealed class AgentToolLibraryPage : IPage
             Theme.Secondary(L10n.T("扫描本机 MCP"), async () => await Run(() => Scan("mcp"))),
             Theme.Secondary(L10n.T("导入文件"), async () => await Run(ImportFiles)));
         var imports = Theme.Row(8, github, kind, Theme.Secondary(L10n.T("预览 GitHub 导入"), async () => await Run(ImportGithub)));
-        root = Theme.Stack(12, Theme.Text("Harness EQ", 36), tools,
+        root = Theme.Stack(12, Theme.Text(L10n.T("技能与 MCP"), 36), tools,
             Theme.SettingRow(L10n.T("GitHub 链接"), null, imports), Theme.SettingRow(L10n.T("搜索库"), null, search), status, list);
         search.TextChanged += (_, _) => Render();
     }
@@ -159,7 +159,7 @@ internal sealed class AgentToolLibraryPage : IPage
         var choices = options.Where(option => option.Kind is "skill" or "mcp").ToArray();
         if (choices.Length == 0)
         {
-            MessageBox.Show(Window.GetWindow(root), L10n.T("没有可导入的条目。"), "Harness EQ");
+            MessageBox.Show(Window.GetWindow(root), L10n.T("没有可导入的条目。"), L10n.T("技能与 MCP"));
             return new();
         }
         var fields = new StackPanel();

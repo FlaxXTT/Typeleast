@@ -3286,8 +3286,8 @@ do {
     check("opening an entry presents the Settings window on its tab",
           model.settingsPresented && model.settingsCategory == .models)
     checkEq("the guide keeps the background page in place", model.page, .history)
-    check("Harness eq is a Settings category without a guide entry",
-          SettingsCategory.tools.title == "Harness eq" && !entries.contains { $0.title == L10n.harnessTitle })
+    check("Skills & MCP is a Settings category without a guide entry",
+          SettingsCategory.tools.title == L10n.harnessTitle && !entries.contains { $0.title == L10n.harnessTitle })
     func speech(_ json: String) -> SpeechStatus { try! JSONDecoder().decode(SpeechStatus.self, from: Data(json.utf8)) }
     check("an unreachable host is a network failure", speech(#"{"phase":"error","error":"could not reach huggingface.co: fetch failed"}"#).networkFailure)
     check("a failed catalog download is a network failure", speech(#"{"phase":"ready","operation":{"modelId":"x","phase":"error","received":0,"total":0,"error":"download-failed"}}"#).networkFailure)
@@ -3710,9 +3710,12 @@ do {
     var locked = SkillWheelHoverState()
     locked.move(to: .root("folder:mcp"))
     locked.move(to: .child("github"))
-    locked.move(to: .outside)
     locked.move(to: .root("coding"))
-    check("only a center reset releases the MCP folder", locked.lockedToMCP && locked.pending == nil && locked.active == "folder:mcp")
+    check("sweeping across inner folders stays locked to MCP", locked.lockedToMCP && locked.pending == nil && locked.active == "folder:mcp")
+    locked.move(to: .outside)
+    check("moving outside the MCP wheel schedules collapse", locked.pending == .collapse)
+    locked.settle(.collapse)
+    check("settling collapse unlocks and closes the MCP folder", !locked.lockedToMCP && locked.active == nil)
     var wheel = SkillWheelHoverState()
     check("the wheel starts with no highlighted folder", wheel.active == nil)
     wheel.move(to: .root("folder-a"))

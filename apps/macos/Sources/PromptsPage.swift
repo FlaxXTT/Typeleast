@@ -36,7 +36,7 @@ struct PromptsPage: View {
                     HStack(spacing: 5) {
                         Image(systemName: "plus.circle")
                             .font(.system(size: 12, weight: .semibold))
-                        Text(registeringMcp ? L10n.text("接入中…") : L10n.text("接入 Harness EQ MCP"))
+                        Text(registeringMcp ? L10n.text("接入中…") : L10n.text("接入 技能与 MCP"))
                             .font(Theme.captionFont.weight(.medium))
                     }
                     .padding(.horizontal, 10)
@@ -46,7 +46,7 @@ struct PromptsPage: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(registeringMcp || !model.serviceState.isRunning)
-                .help(L10n.text("将 prompts.chat 远程 MCP 注册到 Harness EQ 库，便于分配给 Claude Code / Codex / OpenCode"))
+                .help(L10n.text("将 prompts.chat 远程 MCP 注册到 技能与 MCP 库，便于分配给 Claude Code / Codex / OpenCode"))
             }
 
             // Search bar + quick topic pills
@@ -363,7 +363,7 @@ struct PromptsPage: View {
                 try client.importPromptChatSkillSync(item)
                 DispatchQueue.main.async {
                     self.importingSkill = false
-                    self.statusMessage = L10n.text("已导入为本地 Skill，按 Fn + 空格可在 Harness EQ 转盘调用。")
+                    self.statusMessage = L10n.text("已导入为本地 Skill，按 Fn + 空格可在 技能与 MCP 转盘调用。")
                 }
             } catch {
                 DispatchQueue.main.async {
@@ -384,7 +384,7 @@ struct PromptsPage: View {
                 try client.registerPromptsChatMcpSync()
                 DispatchQueue.main.async {
                     self.registeringMcp = false
-                    self.statusMessage = L10n.text("已将 prompts_chat MCP 加入 Harness EQ 库，可在设置 → Skills & MCP 中分配给各 Agent。")
+                    self.statusMessage = L10n.text("已将 prompts_chat MCP 加入 技能与 MCP 库，可在设置 → 技能与 MCP 中分配给各 Agent。")
                 }
             } catch {
                 DispatchQueue.main.async {

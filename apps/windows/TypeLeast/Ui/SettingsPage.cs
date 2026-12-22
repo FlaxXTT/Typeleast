@@ -297,8 +297,8 @@ internal sealed class SettingsPage : IPage
             Section(L10n.T("语音模型"),
                 Theme.SettingRow(L10n.T("当前识别模型"), speechStatus, Theme.Row(8, progress, downloadButton))),
             speechModels.View, Theme.Card(new OnlineSpeechSettings(host).View));
-        AddTab("Harness EQ",
-            Section(L10n.T("快捷键"), Theme.SettingRow("Harness EQ", null, harnessKey)),
+        AddTab(L10n.T("技能与 MCP"),
+            Section(L10n.T("快捷键"), Theme.SettingRow(L10n.T("技能与 MCP"), null, harnessKey)),
             Section(L10n.T("提示词模式"),
                 Theme.SettingRow(L10n.T("快捷键"), null, assistantKey),
                 Theme.SettingRow(L10n.T("提示词模型建议"), null, Theme.Toggle(s.RecommendPromptModel, v => { s.RecommendPromptModel = v; host.SaveSettings(); }))));

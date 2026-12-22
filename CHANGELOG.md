@@ -2,6 +2,16 @@
 
 每个版本的安装包都在 [Releases](https://github.com/FlaxXTT/Typeleast/releases) 页面。
 
+## 2.1.68（2026-12-22）
+
+- macOS 与 Windows：将「Harness eq / Harness EQ」统一重命名为更直观的 **「技能与 MCP」**（英文 **`Skills & MCP`**），macOS 设置侧栏图标同步更换为 `puzzlepiece.extension`。
+- macOS 与服务端：修复 **技能与 MCP** 10 项测试发现的问题：
+  - `list(surface: "wheel")` 自动过滤源文件已移动/删除的引用型 Skill，管理页标记「来源不可用」，调用失败时同步弹出胶囊提示（主窗口关闭也可见）。
+  - 快捷转盘新增底部页码条（`‹ 1 / 2 ›`）与独立的「整理未分类 Skill」按钮，不再占满内环第 1 页的 6 个名额。
+  - 修复 `lockedToMCP` 必须移回中心圆才能解锁的问题（移出转盘 240 ms 后自动解锁收起，同时保留扇区内滑动稳定）；鼠标滚轮上下滚动改为逐项切换、左右/Shift 滚动翻页。
+  - `invoke` 支持多选 Skill/MCP 按顺序拼接并报告 `omitted`；`speak-drafts` 在保留不外传命令行与 URL 隐私边界前提下从本地配置回填缺失的 MCP `description` 并去重。
+  - 损坏的 `agent-library.json` 自动备份至 `.corrupt-<ts>.bak` 并安全恢复为空库提示，不再抛异常锁死；管理页整理失败时明确报告离线/鉴权/限流/超时原因，并在 `busy` 时排队执行用户操作避免吞点击。
+
 ## 2.1.67（2026-12-21）
 
 - macOS：单次录音默认上限迁移至 **30 分钟（1800 秒）**（旧版 `600s` 自动升级，保留更高的自定义值），客户端 WAV 上限与 `DictationSpelling` 回查上限同步放开至 `128 MiB` / `60 分钟`。

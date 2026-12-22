@@ -25,6 +25,7 @@ private struct LibraryItem: Decodable, Identifiable {
     let sources: [LibraryOrigin]
     let savedMarkdownPath: String?
     let invocationText: String?
+    let sourceAvailable: Bool?
     var group: String { HarnessFolders.category(folderCategory ?? category) }
     var canOrganize: Bool { kind == "skill" || imported == true }
     var needsOrganization: Bool { kind == "skill" && (group == "pending" || wheelPreview == nil) }
@@ -130,6 +131,7 @@ private struct LibraryReply: Decodable {
     let imports: [LibraryImportRow]?
     let githubRevision: GitHubImportRevision?
     let pendingCleanup: Int?
+    let recoveredLibrary: Bool?
 }
 
 private enum LocalLibraryCommand {
@@ -193,7 +195,7 @@ private final class SkillFloatingPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 }
 
-/// Pure selection and pagination state for Harness EQ skill invocation.
+/// Pure selection and pagination state for Skills & MCP invocation.
 /// Guarantees unified index bounds, clean wrap-around, and zero duplicate items on the final page.
 struct SkillInvocationState: Equatable {
     static let pageSize = 6
@@ -329,8 +331,13 @@ struct SkillWheelHoverState {
     mutating func move(to hit: Hit) {
         if hit.isChild && active == "folder:mcp" { lockedToMCP = true }
         if lockedToMCP && !hit.isChild {
-            self.hit = .transit
-            pending = nil
+            if hit == .outside {
+                self.hit = .outside
+                pending = .collapse
+            } else {
+                self.hit = .transit
+                pending = nil
+            }
             return
         }
         self.hit = hit
@@ -357,6 +364,7 @@ struct SkillWheelHoverState {
         switch pending {
         case .switchRoot(let id): selectRoot(id)
         case .collapse:
+            lockedToMCP = false
             active = nil
             self.pending = nil
         }
@@ -725,19 +733,21 @@ struct HarnessInvocation {
 
 final class SkillInvocationPanel: NSObject, NSWindowDelegate {
     private static let frameName = NSWindow.FrameAutosaveName("typeleast.harness-invocation")
-    static let panelSize = NSSize(width: SkillRadialGeometry.wheelSize, height: SkillRadialGeometry.wheelSize)
+    static let footerHeight: CGFloat = 34
+    static let panelSize = NSSize(width: SkillRadialGeometry.wheelSize, height: SkillRadialGeometry.wheelSize + footerHeight)
     private var panel: NSPanel?
     private var releaseItem: LibraryItem?
     private var preview: SkillHoverPreview?
     private var awaitingPreview = false
     private var invocation: ((HarnessInvocation) -> Void)?
+    private var errorHandler: ((String) -> Void)?
     private(set) var generation = 0
 
     var isOpen: Bool { panel?.isVisible == true }
     var panelWindow: NSPanel? { panel }
 
     func show(targetName: String?, targetIcon: NSImage?, canInvoke: Bool = true, waitsForShortcutRelease: Bool = false,
-              onSettings: @escaping () -> Void, onInvoke: @escaping (HarnessInvocation) -> Void) {
+              onSettings: @escaping () -> Void, onError: ((String) -> Void)? = nil, onInvoke: @escaping (HarnessInvocation) -> Void) {
         guard !isOpen else { return }
         close()
         let size = Self.panelSize
@@ -782,6 +792,7 @@ final class SkillInvocationPanel: NSObject, NSWindowDelegate {
         panel = window
         generation += 1
         invocation = canInvoke ? onInvoke : nil
+        errorHandler = onError
         place(window, size: size)
         AppWindowStyle.fixSize(window, to: size)
         window.orderFrontRegardless()
@@ -828,6 +839,7 @@ final class SkillInvocationPanel: NSObject, NSWindowDelegate {
         guard isOpen, preview?.blocksWheel != true, let invocation else { return }
         self.invocation = nil // Consume this panel before either confirmation can run again.
         let currentGeneration = generation
+        let onError = errorHandler
         close()
         if item.kind == "mcp", let text = item.invocationText, !text.isEmpty {
             invocation(HarnessInvocation(text: text, isMCP: true))
@@ -837,7 +849,9 @@ final class SkillInvocationPanel: NSObject, NSWindowDelegate {
             guard self?.generation == currentGeneration else { return }
             switch result {
             case .success(let text): invocation(HarnessInvocation(text: text, isMCP: item.kind == "mcp"))
-            case .failure(let error): HubFeedback.shared.show(error.message)
+            case .failure(let error):
+                HubFeedback.shared.show(error.message)
+                onError?(error.message)
             }
         }
     }
@@ -855,6 +869,7 @@ final class SkillInvocationPanel: NSObject, NSWindowDelegate {
         preview = nil
         awaitingPreview = false
         invocation = nil
+        errorHandler = nil
     }
 }
 
@@ -946,11 +961,7 @@ private struct SkillInvocationView: View {
                                  symbol: "folder", fullTitle: L10n.text(folder.title), children: children))
             assigned.formUnion(children.map(\.id))
         }
-        // Keep the settings entry on the first page when the library reaches the threshold.
-        let needsOrganization = HarnessFolders.shouldSuggestOrganization(skills)
-        let guide = needsOrganization ? [Entry(id: Self.organizeID, title: L10n.text("归类"), symbol: "gearshape",
-                                              fullTitle: L10n.text("整理 Skill"))] : []
-        return guide + mcpFolder + folders + skills.filter { !assigned.contains($0.id) }.map(Self.entry(for:))
+        return mcpFolder + folders + skills.filter { !assigned.contains($0.id) }.map(Self.entry(for:))
     }
 
     private static func entry(for item: LibraryItem) -> Entry {
@@ -992,6 +1003,8 @@ private struct SkillInvocationView: View {
             + outerSectors.indices.compactMap { hover.hit == .child(outer[$0].id) ? outerSectors[$0] : nil }
         let selectedSector = outer.firstIndex { $0.id == selection?.id }.map { outerSectors[$0] }
             ?? root.flatMap { visible[$0].skill?.id == selection?.id ? innerSectors[$0] : nil }
+        let needsOrganization = HarnessFolders.shouldSuggestOrganization(items.filter { $0.kind == "skill" })
+        VStack(spacing: 0) {
         ZStack {
             center(selectedSector: selectedSector).zIndex(2)
             ForEach(Array(visible.enumerated()), id: \.element.id) { index, entry in
@@ -1132,7 +1145,7 @@ private struct SkillInvocationView: View {
                 onClose: onClose
             )
         }
-        .background { SkillWheelScroll(stepItem: changePage, stepPage: changePage) }
+        .background { SkillWheelScroll(stepItem: stepSelection, stepPage: changePage) }
         .onReceive(NotificationCenter.default.publisher(for: LocalLibraryCommand.wheelInvalidated)) { _ in onClose() }
         .task(id: preview.refreshRevision) {
             LocalLibraryCommand.run(Data(#"{"action":"list","surface":"wheel"}"#.utf8), readOnly: true) { reply in
@@ -1140,6 +1153,59 @@ private struct SkillInvocationView: View {
                     .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
                 syncSelection()
             }
+        }
+        wheelFooter(rootCount: all.count, childCount: children.count, showChildPaging: hover.lockedToMCP || hover.hit.isChild,
+                    needsOrganization: needsOrganization)
+            .frame(height: SkillInvocationPanel.footerHeight)
+        }
+        .frame(width: size, height: size + SkillInvocationPanel.footerHeight)
+    }
+
+    @ViewBuilder
+    private func wheelFooter(rootCount: Int, childCount: Int, showChildPaging: Bool, needsOrganization: Bool) -> some View {
+        let pagingChildren = showChildPaging && childNav.pageCount(for: childCount) > 1
+        let pageCount = pagingChildren ? childNav.pageCount(for: childCount) : nav.pageCount(for: rootCount)
+        let currentPage = pagingChildren ? childNav.currentPage(for: childCount) : nav.currentPage(for: rootCount)
+        let showPager = pageCount > 1
+        if showPager || needsOrganization {
+            HStack(spacing: 8) {
+                if showPager {
+                    HStack(spacing: 6) {
+                        Button { changePage(-1) } label: {
+                            Image(systemName: "chevron.left").font(.system(size: 10, weight: .semibold))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(L10n.text("上一页"))
+                        Text("\(currentPage + 1) / \(pageCount)")
+                            .font(.system(size: 11, weight: .medium).monospacedDigit())
+                        Button { changePage(1) } label: {
+                            Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(L10n.text("下一页"))
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .background(.regularMaterial, in: Capsule())
+                    .overlay(Capsule().strokeBorder(SkillInvocationPalette.paperHairline))
+                }
+                if needsOrganization {
+                    Button { onSettings() } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "gearshape").font(.system(size: 10, weight: .medium))
+                            Text(L10n.text("整理未分类 Skill")).font(.system(size: 11, weight: .medium))
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .background(.regularMaterial, in: Capsule())
+                        .overlay(Capsule().strokeBorder(SkillInvocationPalette.paperHairline))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .foregroundStyle(SkillInvocationPalette.paperInk)
+        } else {
+            Color.clear
         }
     }
 
@@ -1263,7 +1329,7 @@ private struct SkillInvocationView: View {
                 addSubview(center)
             }
 
-            required init?(coder: NSCoder) { fatalError("Harness EQ glass is created in code") }
+            required init?(coder: NSCoder) { fatalError("Skills & MCP glass is created in code") }
 
             override func layout() {
                 super.layout()
@@ -1343,7 +1409,7 @@ private struct SkillInvocationView: View {
                 addSubview(veil)
             }
 
-            required init?(coder: NSCoder) { fatalError("Harness EQ glass is created in code") }
+            required init?(coder: NSCoder) { fatalError("Skills & MCP glass is created in code") }
 
             override func layout() {
                 super.layout()
@@ -1365,7 +1431,7 @@ private struct SkillInvocationView: View {
                 identifier = NSUserInterfaceItemIdentifier("harness.frosted-veil")
             }
 
-            required init?(coder: NSCoder) { fatalError("Harness EQ glass is created in code") }
+            required init?(coder: NSCoder) { fatalError("Skills & MCP glass is created in code") }
 
             override func viewDidChangeEffectiveAppearance() {
                 super.viewDidChangeEffectiveAppearance()
@@ -1407,6 +1473,27 @@ private struct SkillInvocationView: View {
     private func syncSelection() { onHoverSkill(canInvoke ? selection : nil) }
 
     private func disarm() { updateHover(.outside) }
+
+    private func stepSelection(_ direction: Int) {
+        guard !preview.blocksWheel else { return }
+        let all = roots
+        let visible = Array(all[nav.pageIndices(for: all.count)])
+        let root = visible.firstIndex { $0.id == hover.active }
+        let children = root.map { visible[$0].children } ?? []
+        if hover.lockedToMCP || (hover.hit.isChild && !children.isEmpty) {
+            guard children.count > 1 else { return }
+            if let index = children.firstIndex(where: { $0.id == selection?.id }) { childNav.selectedIndex = index }
+            childNav.step(direction, total: children.count)
+            if children.indices.contains(childNav.selectedIndex) { updateHover(.child(children[childNav.selectedIndex].id)) }
+            return
+        }
+        guard !all.isEmpty else { return }
+        if let active = hover.active, let index = all.firstIndex(where: { $0.id == active }) {
+            nav.selectedIndex = index
+            nav.step(direction, total: all.count)
+        }
+        selectRoot(all[nav.selectedIndex].id)
+    }
 
     private func changePage(_ direction: Int) {
         guard !preview.blocksWheel else { return }
@@ -2378,10 +2465,12 @@ private final class AgentToolLibraryModel: ObservableObject {
 
     var token: String?
     private var pendingChange: [String: Any]?
+    private var pendingQueue: [(fields: [String: Any], done: (LibraryReply) -> Void)] = []
     private var needsReload = false
     private var pendingAutoOrganization = Set<LibraryKind>()
     private var pendingOrganizationIDs: ArraySlice<String> = []
     private var incompleteOrganization = false
+    private var organizationFailure: String?
 
     var visible: [LibraryItem] {
         items.filter {
@@ -2421,6 +2510,9 @@ private final class AgentToolLibraryModel: ObservableObject {
             self.agents = reply.agents ?? []
             self.managed = reply.managed ?? []
             self.pendingCleanup = reply.pendingCleanup ?? 0
+            if reply.recoveredLibrary == true {
+                self.message = L10n.text("技能库文件已损坏，已备份原文件并重置为初始状态。")
+            }
             self.selected.formIntersection(self.items.map(\.id))
             if !self.needsReload { self.startAutoOrganization() }
         }
@@ -2486,6 +2578,7 @@ private final class AgentToolLibraryModel: ObservableObject {
         }
         organizing = true
         incompleteOrganization = false
+        organizationFailure = nil
         pendingOrganizationIDs = ids[...]
         organizationMessages[kind] = L10n.text(kind == .skill ? "正在整理 Skill 并生成用途预览…" : "正在整理 MCP…")
         let route = settings.configuredCleanupRoute(selectedRoute, full: false)
@@ -2493,10 +2586,28 @@ private final class AgentToolLibraryModel: ObservableObject {
         return true
     }
 
+    private static func organizationErrorMessage(_ error: Error) -> String {
+        if NetworkReachability.shared.isOffline { return L10n.text("网络未连接，无法整理项目。") }
+        if let serviceError = error as? ServiceError {
+            switch serviceError {
+            case .http(401, _, _), .http(403, _, _): return L10n.text("整理模型授权失败，请检查 API Key。")
+            case .http(429, _, _): return L10n.text("整理模型请求过于频繁，请稍后重试。")
+            case .transport(let msg) where msg.lowercased().contains("timeout") || msg.lowercased().contains("timed out"):
+                return L10n.text("整理超时，请稍后重试。")
+            default: return L10n.text("无法连接整理模型，无法整理项目。")
+            }
+        }
+        return L10n.text("部分项目未能整理（{0}）。", error.localizedDescription)
+    }
+
     private func organizeNextBatch(_ kind: LibraryKind, route: LLMRoute, language: String, suggestNames: Bool) {
         guard !pendingOrganizationIDs.isEmpty else {
             organizing = false
-            organizationMessages[kind] = incompleteOrganization ? L10n.text("部分项目未能整理，可选中后重试。") : ""
+            if let failure = organizationFailure {
+                organizationMessages[kind] = failure
+            } else {
+                organizationMessages[kind] = incompleteOrganization ? L10n.text("部分项目未能整理，可选中后重试。") : ""
+            }
             reload()
             return
         }
@@ -2513,11 +2624,19 @@ private final class AgentToolLibraryModel: ObservableObject {
         LocalLibraryCommand.run(input, readOnly: true) { [weak self] reply in
             guard let drafts = reply?.speakDrafts, !drafts.isEmpty else { finish(0); return }
             DispatchQueue.global(qos: .utility).async { [weak self] in
-                let categories = (try? ServiceClient.shared.classifySpeaksSync(drafts, llm: route, language: language,
-                                                                             includePreview: true)) ?? []
-                DispatchQueue.main.async {
-                    self?.saveOrganization(categories.filter { ids.contains($0.id) }, kind: kind,
-                                           suggestNames: suggestNames, completion: finish)
+                do {
+                    let categories = try ServiceClient.shared.classifySpeaksSync(drafts, llm: route, language: language,
+                                                                                 includePreview: true)
+                    DispatchQueue.main.async {
+                        self?.saveOrganization(categories.filter { ids.contains($0.id) }, kind: kind,
+                                               suggestNames: suggestNames, completion: finish)
+                    }
+                } catch {
+                    let reason = Self.organizationErrorMessage(error)
+                    DispatchQueue.main.async {
+                        self?.organizationFailure = reason
+                        finish(0)
+                    }
                 }
             }
         }
@@ -2607,7 +2726,12 @@ private final class AgentToolLibraryModel: ObservableObject {
     }
 
     private func request(_ fields: [String: Any], done: @escaping (LibraryReply) -> Void) {
-        guard !busy else { return }
+        if busy {
+            // Coalesce reloads; queue user mutations so clicks are never silently dropped.
+            if fields["action"] as? String == "list" { needsReload = true }
+            else { pendingQueue.append((fields, done)) }
+            return
+        }
         var payload = fields
         payload["project"] = project
         guard let input = try? JSONSerialization.data(withJSONObject: payload) else { return }
@@ -2616,9 +2740,14 @@ private final class AgentToolLibraryModel: ObservableObject {
             guard let self else { return }
             self.busy = false
             defer {
-                if self.needsReload && !self.busy {
-                    self.needsReload = false
-                    self.reload()
+                if !self.busy {
+                    if !self.pendingQueue.isEmpty {
+                        let next = self.pendingQueue.removeFirst()
+                        self.request(next.fields, done: next.done)
+                    } else if self.needsReload {
+                        self.needsReload = false
+                        self.reload()
+                    }
                 }
             }
             guard let reply, reply.error == nil else {
@@ -2742,6 +2871,12 @@ struct AgentToolLibraryView: View {
                             }
                             if item.ignored == true {
                                 Text(L10n.text("已忽略")).font(Theme.captionFont).foregroundStyle(Theme.secondary)
+                            }
+                            if item.sourceAvailable == false {
+                                Text(L10n.text("来源不可用"))
+                                    .font(Theme.captionFont)
+                                    .foregroundStyle(Theme.warning)
+                                    .fixedSize()
                             }
                         }
                         if let description = item.description, !description.isEmpty {

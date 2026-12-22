@@ -1,6 +1,6 @@
 # TypeLeast for Windows 11 x64
 
-TypeLeast is a .NET 8 WPF tray app with SkiaSharp overlays. Tap Right Alt to start dictation and tap it again to stop. The app runs the shared Node service for recognition and cleanup, then delivers the result to the original editor when it can verify the target. Harness EQ defaults to Right Alt + Space.
+TypeLeast is a .NET 8 WPF tray app with SkiaSharp overlays. Tap Right Alt to start dictation and tap it again to stop. The app runs the shared Node service for recognition and cleanup, then delivers the result to the original editor when it can verify the target. Skills & MCP defaults to Right Alt + Space.
 
 ## Build and test
 

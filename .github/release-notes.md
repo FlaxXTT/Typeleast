@@ -3,15 +3,15 @@ TypeLeast：按一下，说话。再按一下，文字写到光标处。
 ## 本次更新 / What is new
 
 <!-- typeleast-update:zh -->
-- 单次录音上限升级为 30 分钟（1800 秒），并新增旧版 `600s` 自动迁移；客户端 WAV / 拼写回查上限与服务端 `secureHandler` 加密信封上限同步放开，修复 16 分钟以上（含 30 分钟）本地 ASR 返回 HTTP `403` 的问题。
-- 新增长时间静音自动结束（连续 2 分钟无有效语音，抗瞬时杂音误触）：自动结束时跳过整理、不粘贴、不覆盖剪贴板，仅在历史保留原文并支持后续一键「重新整理」。
-- 优化悬浮胶囊与断网交互：警告/断网/静音结束提示按文案动态扩宽（最高 `340px`）、停留 `3.2s` 并显示真实原因；统一断网耗尽后的 `offline` 判定与整理失败中文提示，修复断网重整覆盖历史原文、30 分钟上限中英混杂及零字节静音提示问题。
+- 将「Harness eq / Harness EQ」统一重命名为更直观的 **「技能与 MCP」**（英文 **Skills & MCP**），并更换设置侧栏图标。
+- 快捷转盘体验修复：新增 `‹ 1 / 2 ›` 翻页指示器与独立的「整理未分类 Skill」按钮（不再占用内环扇区名额）；移出转盘后自动解锁收起 MCP 外环；滚轮上下改为逐项切换、左右/Shift 翻页。
+- 稳定性与错误反馈修复：自动隐藏源文件缺失的引用型 Skill 并在管理页标记「来源不可用」；调用失败即使主窗口关闭也弹出胶囊提示；支持多选 `invoke` 顺序拼接；`agent-library.json` 损坏时自动备份恢复；整理失败明确区分断网/鉴权/限流/超时，并从本地配置回填缺失的 MCP 描述（不外传命令与 URL）；`busy` 时排队处理点击不再静默丢弃。
 <!-- /typeleast-update -->
 
 <!-- typeleast-update:en -->
-- Upgraded single-recording limit to 30 minutes (1800 s) with automatic migration from legacy `600s`; aligned client WAV/spelling limits and the local service `secureHandler` envelope ceiling to fix HTTP `403` failures on 16+ minute (including 30-minute) local ASR recordings.
-- Added prolonged-silence auto-stop (2 minutes of continuous silence with transient-click filtering): skips LLM cleanup, does not paste or touch the clipboard, saves raw transcript only in History (with one-click re-polish), and omits blank rows when nothing was spoken.
-- Improved capsule & offline UX: warning/offline/silence-stop pills expand up to `340px`, stay visible for `3.2s`, and display actual reasons instead of a generic `"Error"`; keeps `"offline"` classification consistent after retries, humanizes cleanup errors, preserves existing raw History text on failed offline re-polish, and fixes the 30-minute cap and zero-byte silence notices.
+- Renamed "Harness eq / Harness EQ" to **"Skills & MCP"** across macOS and Windows with a clearer extension icon in Settings.
+- Wheel UX fixes: added a `‹ 1 / 2 ›` page indicator and moved "Organize Skills" into a compact footer button so all 6 inner slots stay available; moving off the wheel now unlocks and collapses the MCP ring; vertical scrolling steps items while horizontal/Shift scrolling flips pages.
+- Reliability & feedback fixes: hides broken referenced Skills from the wheel and flags them in Settings; surfaces invoke failures on the floating capsule even when the main window is closed; supports ordered multi-item `invoke` with `omitted`; backs up and recovers corrupted `agent-library.json`; reports specific offline/auth/rate-limit/timeout errors during organization; backfills missing MCP descriptions locally without leaking commands or URLs; queues mutations while `busy` so clicks are never silently dropped.
 <!-- /typeleast-update -->
 
 ## 安装 / Installation

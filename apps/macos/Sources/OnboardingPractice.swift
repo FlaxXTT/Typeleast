@@ -39,7 +39,7 @@ enum OnboardingDemo: CaseIterable {
         case .dictation: return L10n.text("按一下开始，说完再按一下。整理好的文字会写到光标处。")
         case .voiceTranslation: return L10n.text("没有选中文字时，按一下开始，说完再按一下。译文会写到光标处。")
         case .selectionTranslation: return L10n.text("先选中文字，再按快捷键。译文会显示在单独的面板里。")
-        case .skill: return L10n.text("打开 Harness EQ，移到想用的 Skill，再调用到当前输入框。")
+        case .skill: return L10n.text("打开 技能与 MCP，移到想用的 Skill，再调用到当前输入框。")
         }
     }
 

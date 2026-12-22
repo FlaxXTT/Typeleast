@@ -47,7 +47,7 @@ struct OnboardingPracticeView: View {
 
     private var instruction: String {
         if demo == .skill, demo.binding(in: model.settings).fnChord == .space {
-            return L10n.text("按住 Fn 和空格打开 Harness EQ，移到想用的 Skill，再松开两键调用。")
+            return L10n.text("按住 Fn 和空格打开 技能与 MCP，移到想用的 Skill，再松开两键调用。")
         }
         return demo.instruction
     }

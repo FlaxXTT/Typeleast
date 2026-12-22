@@ -4,7 +4,7 @@ import Foundation
 /// Chinese source text is the stable lookup key; dynamic content is passed separately.
 enum L10n {
     static var settingTitle: String { language == "en" ? "Setting" : text("设置") }
-    static let harnessTitle = "Harness eq"
+    static var harnessTitle: String { text("技能与 MCP") }
     static let preferenceKey = "ui.language"
     static let choices = ["system", "zh-Hans", "en"]
     static func normalized(_ preference: String?) -> String {
@@ -140,7 +140,17 @@ enum L10n {
         "外圈选分类 · 内圈选 Skill · 拖中心钮直选": "Outer: Category · Inner: Skill · Drag hub to pick",
         "写入 {0} 的输入框": "Insert into {0}",
         "在目标输入框按 Fn + Space 即可调用。": "Press Fn + Space in the target input field.",
-        "可先在 Harness eq 导入 Skill。": "Import a skill in Harness eq to get started.",
+        "技能与 MCP": "Skills & MCP",
+        "可先在 技能与 MCP 导入 Skill。": "Import a skill in Skills & MCP to get started.",
+        "来源不可用": "Source unavailable",
+        "技能库文件已损坏，已备份原文件并重置为初始状态。": "Library file was corrupted. Backed up the original and reset to defaults.",
+        "部分项目未能整理（{0}）。": "Some items could not be organized ({0}).",
+        "网络未连接，无法整理项目。": "Offline — could not organize items.",
+        "无法连接整理模型，无法整理项目。": "Could not reach cleanup model to organize items.",
+        "整理超时，请稍后重试。": "Organization timed out. Please try again.",
+        "整理模型授权失败，请检查 API Key。": "Cleanup model auth failed. Check your API key.",
+        "整理模型请求过于频繁，请稍后重试。": "Cleanup model rate limited. Try again soon.",
+        "整理未分类 Skill": "Organize Skills",
         "Skill 源文件已移动或不可读，请重新导入。": "The skill file moved or can’t be read. Import it again.",
         "Skill 原文": "Skill Markdown",
         "保存修改": "Save Changes",
@@ -813,8 +823,8 @@ enum L10n {
         "按一下开始，说完再按一下。整理好的文字会写到光标处。": "Press once to start and again when you finish speaking. The cleaned-up text goes at the cursor.",
         "没有选中文字时，按一下开始，说完再按一下。译文会写到光标处。": "With no text selected, press once to start and again when you finish speaking. The translation goes at the cursor.",
         "先选中文字，再按快捷键。译文会显示在单独的面板里。": "Select text, then press the shortcut. The translation appears in a separate panel.",
-        "打开 Harness EQ，移到想用的 Skill，再调用到当前输入框。": "Open Harness EQ, choose a Skill, then invoke it in the current input field.",
-        "按住 Fn 和空格打开 Harness EQ，移到想用的 Skill，再松开两键调用。": "Hold Fn and Space to open Harness EQ, hover over a Skill, then release both keys to invoke it.",
+        "打开 技能与 MCP，移到想用的 Skill，再调用到当前输入框。": "Open Skills & MCP, choose a Skill, then invoke it in the current input field.",
+        "按住 Fn 和空格打开 技能与 MCP，移到想用的 Skill，再松开两键调用。": "Hold Fn and Space to open Skills & MCP, hover over a Skill, then release both keys to invoke it.",
         "未设置快捷键": "No shortcut set",
         "嗯，报告周三发，不对，改成周四。": "Uh, send the report on Wednesday. Actually, make that Thursday.",
         "报告改为周四发送。": "Send the report on Thursday.",
@@ -1190,8 +1200,8 @@ enum L10n {
         "Apple Intelligence 不可用。请在系统设置检查是否已开启并下载模型。": "Apple Intelligence is unavailable. Check System Settings to make sure it is enabled and downloaded.",
         "Apple Intelligence 未能完成请求。": "Apple Intelligence could not complete the request.",
         "接入中…": "Connecting…",
-        "接入 Harness EQ MCP": "Add to Harness EQ MCP",
-        "将 prompts.chat 远程 MCP 注册到 Harness EQ 库，便于分配给 Claude Code / Codex / OpenCode": "Register the prompts.chat remote MCP in your Harness EQ library for Claude Code, Codex, and OpenCode.",
+        "接入 技能与 MCP": "Add to Skills & MCP",
+        "将 prompts.chat 远程 MCP 注册到 技能与 MCP 库，便于分配给 Claude Code / Codex / OpenCode": "Register the prompts.chat remote MCP in your Skills & MCP library for Claude Code, Codex, and OpenCode.",
         "搜索社区提示词（支持中英文，如：代码审查、周报、code review）": "Search community prompts (e.g. code review, debugging, architecture)",
         "搜索中…": "Searching…",
         "搜索": "Search",
@@ -1204,9 +1214,9 @@ enum L10n {
         "选择左侧条目预览完整提示词": "Select a prompt on the left to preview its full text.",
         "未找到匹配的提示词，试试英文关键词": "No matching prompts found. Try a different keyword.",
         "连接 prompts.chat 失败，请检查网络后重试。": "Couldn’t reach prompts.chat. Check your connection and try again.",
-        "已导入为本地 Skill，按 Fn + 空格可在 Harness EQ 转盘调用。": "Imported as a local Skill. Press Fn + Space to invoke it from the Harness EQ wheel.",
+        "已导入为本地 Skill，按 Fn + 空格可在 技能与 MCP 转盘调用。": "Imported as a local Skill. Press Fn + Space to invoke it from the Skills & MCP wheel.",
         "导入 Skill 失败，请重试。": "Couldn’t import the Skill. Please try again.",
-        "已将 prompts_chat MCP 加入 Harness EQ 库，可在设置 → Skills & MCP 中分配给各 Agent。": "Added prompts_chat MCP to your Harness EQ library. Assign it to agents in Settings → Skills & MCP.",
+        "已将 prompts_chat MCP 加入 技能与 MCP 库，可在设置 → 技能与 MCP 中分配给各 Agent。": "Added prompts_chat MCP to your Skills & MCP library. Assign it to agents in Settings → Skills & MCP.",
         "注册 prompts_chat MCP 失败，请重试。": "Couldn’t register prompts_chat MCP. Please try again.",
         "原文已是目标语言时": "When text is already in target language",
         "不显示翻译按钮，避免日常划选本国语言时打扰；或指定第二目标语言实现双向互译。": "Hide the button when selecting text in your own language, or pick a second language for two-way translation.",

@@ -1124,3 +1124,74 @@ test("re-scanning detects updated Skills and MCPs in-place and discovers Antigra
   const listedMcp = (await run({ action: "list" })).items.find(i => i.kind === "mcp" && i.name === "prompts_chat");
   assert.equal(listedMcp.description, "v2 updated");
 });
+
+test("MCP speak-drafts backfill missing descriptions from config without leaking commands, URLs, or secrets", async t => {
+  const { write, run } = await fixture(t);
+  await write(".claude.json", JSON.stringify({
+    mcpServers: {
+      blender: {
+        description: "3D scene modeling tools",
+        command: "uvx",
+        args: ["blender-mcp", "--token", "sk-secret-token-value-123456"],
+        env: { BLENDER_API_KEY: "super-secret-env-key" },
+      },
+      remote_docs: {
+        url: "https://docs.example.com/mcp?apiKey=should-not-appear",
+        headers: { Authorization: "Bearer secret-bearer" },
+      },
+    },
+  }));
+  const scan = await run({ action: "scan-mcps" });
+  const modes = Object.fromEntries(scan.imports.map(row => [row.selectionID, "full"]));
+  await run({ action: "confirm-mcp-scan", token: scan.token, modes });
+  const list = await run({ action: "list" });
+  const drafts = await run({ action: "speak-drafts", kind: "mcp", items: list.items.map(i => i.id) });
+  const blenderDraft = drafts.speakDrafts.find(d => d.body.startsWith("blender"));
+  const remoteDraft = drafts.speakDrafts.find(d => d.body.startsWith("remote_docs"));
+  assert.equal(blenderDraft.body, "blender\n3D scene modeling tools");
+  assert.doesNotMatch(blenderDraft.body, /uvx|blender-mcp|sk-secret|super-secret|token|BLENDER_API_KEY/iu);
+  assert.equal(remoteDraft.body, "remote_docs");
+  assert.doesNotMatch(remoteDraft.body, /https:|docs\.example\.com|should-not-appear|secret-bearer|apiKey|Authorization/iu);
+});
+
+test("deleted referenced Skill is excluded from wheel list and flagged unavailable in management list", async t => {
+  const { file, write, run } = await fixture(t);
+  const path = file("vanishing/SKILL.md");
+  await write("vanishing/SKILL.md", "---\nname: vanishing\ndescription: temp\n---\nRead [x](ref.md).\n");
+  const prev = await run({ action: "preview-import", paths: [path] });
+  await run({ action: "confirm-import", paths: [path], token: prev.token, modes: { [path]: "reference" } });
+  const { rm } = await import("node:fs/promises");
+  await rm(path, { force: true });
+  const wheel = await run({ action: "list", surface: "wheel" });
+  assert.ok(!wheel.items.some(i => i.name === "vanishing"));
+  const full = await run({ action: "list" });
+  const entry = full.items.find(i => i.name === "vanishing");
+  assert.ok(entry);
+  assert.equal(entry.sourceAvailable, false);
+});
+
+test("multi-item invoke joins every valid item in order and reports omitted ones", async t => {
+  const { file, write, run } = await fixture(t);
+  await write("one.md", "First skill body.\n");
+  await write("two.md", "Second skill body.\n");
+  const i1 = await run({ action: "import-files", paths: [file("one.md")] });
+  const i2 = await run({ action: "import-files", paths: [file("two.md")] });
+  const res = await run({ action: "invoke", items: [i2.speakIds[0], "skill:missing", i1.speakIds[0]] });
+  assert.ok(res.text.includes("Second skill body."));
+  assert.ok(res.text.includes("First skill body."));
+  assert.ok(res.text.indexOf("Second skill body.") < res.text.indexOf("First skill body."));
+  assert.deepEqual(res.omitted, ["skill:missing"]);
+});
+
+test("corrupted agent-library.json is backed up and recovers cleanly", async t => {
+  const { file, write, run } = await fixture(t);
+  const { readdir, readFile } = await import("node:fs/promises");
+  await write("library/data.json", "{broken json!");
+  const res = await run({ action: "list" });
+  assert.equal(res.recoveredLibrary, true);
+  assert.deepEqual(res.items, []);
+  const files = await readdir(dirname(file("library/data.json")));
+  const bak = files.find(name => name.startsWith("data.json.corrupt-") && name.endsWith(".bak"));
+  assert.ok(bak, "expected corrupted library backup file");
+  assert.equal(await readFile(join(dirname(file("library/data.json")), bak), "utf8"), "{broken json!");
+});

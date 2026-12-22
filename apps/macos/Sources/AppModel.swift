@@ -29,7 +29,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
         case .translation: return "translate"
         case .prompts: return "doc.text"
         case .models: return "cpu"
-        case .tools: return "text.bubble"
+        case .tools: return "puzzlepiece.extension"
         }
     }
 }

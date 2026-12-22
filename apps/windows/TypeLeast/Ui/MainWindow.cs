@@ -72,7 +72,7 @@ internal sealed class MainWindow : Window
         brand.Margin = new Thickness(20, 22, 0, 18);
         DockPanel.SetDock(brand, Dock.Top);
         side.Children.Add(brand);
-        foreach (var (page, label) in new[] { (Page.Home, L10n.T("首页")), (Page.History, L10n.T("历史")), (Page.Vocabulary, L10n.T("词表")), (Page.Prompts, L10n.T("提示词")), (Page.Conference, L10n.T("会议")), (Page.Harness, "Harness EQ") })
+        foreach (var (page, label) in new[] { (Page.Home, L10n.T("首页")), (Page.History, L10n.T("历史")), (Page.Vocabulary, L10n.T("词表")), (Page.Prompts, L10n.T("提示词")), (Page.Conference, L10n.T("会议")), (Page.Harness, L10n.T("技能与 MCP")) })
         {
             var b = NavButton(label, () => ShowPage(page));
             DockPanel.SetDock(b, Dock.Top);
