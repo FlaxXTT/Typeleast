@@ -62,8 +62,18 @@ internal static class FieldContextReader
         {
             var field = AutomationElement.FocusedElement;
             if (field is null || field.Current.IsPassword || !field.Current.IsEnabled) return null;
+            var controlType = field.Current.ControlType;
+            var isEditableControl = controlType == ControlType.Edit || controlType == ControlType.ComboBox;
+            if (!isEditableControl && controlType != ControlType.Document) return null;
+            if (field.TryGetCurrentPattern(ValuePattern.Pattern, out var valuePattern) && ((ValuePattern)valuePattern).Current.IsReadOnly)
+                return null;
             if (!field.TryGetCurrentPattern(TextPattern.Pattern, out var pattern)) return null;
             var text = (TextPattern)pattern;
+            if (controlType == ControlType.Document)
+            {
+                var readOnlyAttr = text.DocumentRange.GetAttributeValue(TextPattern.IsReadOnlyAttribute);
+                if (readOnlyAttr is true) return null;
+            }
             var selections = text.GetSelection();
             if (selections.Length != 1) return null;
             var selected = selections[0];

@@ -15,7 +15,7 @@ public sealed class HarnessWheelSelection(int skillCount, int mcpCount)
     {
         Item = null;
         var radius = Math.Sqrt(x * x + y * y);
-        if (radius <= InnerMin) LockedToMcp = false;
+        if (radius <= InnerMin || radius > OuterMax) LockedToMcp = false;
         if (!moved || radius <= InnerMin || radius > OuterMax)
         {
             branchAnchor = null;

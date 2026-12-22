@@ -41,7 +41,8 @@ internal sealed class HistoryPage : IPage
         filter.SelectedIndex = 0;
         search.ToolTip = L10n.T("搜索历史"); System.Windows.Automation.AutomationProperties.SetName(search, L10n.T("搜索历史"));
         historyControls = Theme.Card(Theme.Stack(12, Theme.SettingRow(L10n.T("保留时长"), null, retention),
-            Theme.Row(8, filter, search, Theme.Secondary(L10n.T("清空全部历史"), () =>
+            Theme.Row(8, filter, search, Theme.Secondary(L10n.T("导出 JSON"), host.ExportHistoryJson),
+                Theme.Secondary(L10n.T("清空全部历史"), () =>
             {
                 if (MessageBox.Show(L10n.T("删除全部历史、统计和录音？无法撤销。"), "TypeLeast", MessageBoxButton.OKCancel, MessageBoxImage.Warning) == MessageBoxResult.OK) host.ClearHistory();
             }))));
@@ -86,8 +87,8 @@ internal sealed class HistoryPage : IPage
                 var actions = Theme.Row(8, Theme.Secondary(L10n.T("复制结果"), () => Paster.SetText(entry.Text)),
                     Theme.Secondary(L10n.T("复制原话"), () => Paster.SetText(entry.Raw.Length > 0 ? entry.Raw : entry.Text)),
                     Theme.Secondary(L10n.T("删除"), () => host.DeleteHistory(entry.Id)));
-                var retry = Theme.Secondary(L10n.T(entry.PendingCleanup ? "重试整理" : "用录音重试"), () => _ = host.RetryHistory(entry));
-                retry.ToolTip = entry.PendingCleanup ? L10n.T("重试整理") : L10n.T("需要 24 小时内的录音。Beta 记录不能重试。结果复制到剪贴板。");
+                var retry = Theme.Secondary(L10n.T(entry.PendingCleanup ? "重试整理" : host.AudioAvailable(entry) ? "用录音重试" : "重新整理"), () => _ = host.RetryHistory(entry));
+                retry.ToolTip = entry.PendingCleanup ? L10n.T("重试整理") : L10n.T("有录音时用录音重试，否则使用原文重新整理。结果复制到剪贴板。");
                 var play = Theme.Secondary(L10n.T("播放录音"), () => ToggleAudio(entry));
                 audioButtons.Add((entry, retry, play));
                 actions.Children.Add(play);
@@ -131,8 +132,10 @@ internal sealed class HistoryPage : IPage
             play.Content = L10n.T(playing ? "停止播放" : "播放录音");
             play.Visibility = available || playing ? Visibility.Visible : Visibility.Collapsed;
             play.IsEnabled = playing || host.Phase == DictationPhase.Idle;
-            retry.Visibility = available ? Visibility.Visible : Visibility.Collapsed;
-            retry.IsEnabled = host.Phase == DictationPhase.Idle && host.CanRetry(entry);
+            var canRetry = host.CanRetry(entry);
+            retry.Content = L10n.T(entry.PendingCleanup ? "重试整理" : available ? "用录音重试" : "重新整理");
+            retry.Visibility = available || entry.PendingCleanup || canRetry ? Visibility.Visible : Visibility.Collapsed;
+            retry.IsEnabled = host.Phase == DictationPhase.Idle && canRetry;
         }
     }
 

@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Diagnostics;
 using System.Net;
+using System.Net.NetworkInformation;
 using System.Net.WebSockets;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -42,10 +43,119 @@ public static class OnlineASR
         return (int)clock.ElapsedMilliseconds;
     }
 
-    public static Task<string> TranscribeAsync(byte[] wav, string language, OnlineASRConfiguration config, CancellationToken ct)
+    public const int DoubaoSegmentBytes = 150 * Wav.BytesPerSecond;
+    public static int[] DefaultRetryDelaysMs { get; } = [400, 800, 1500, 2500];
+
+    public static bool IsNetworkAvailable()
+    {
+        try { return NetworkInterface.GetIsNetworkAvailable(); }
+        catch { return true; }
+    }
+
+    public static string ClassifyError(string? code, bool isOffline = false)
+    {
+        if (isOffline && code is "asr-network" or "asr-timeout" or "offline") return "offline";
+        return string.IsNullOrWhiteSpace(code) ? "asr-network" : code;
+    }
+
+    public static bool IsRetryableCode(string? code) =>
+        code is "asr-network" or "asr-timeout" or "offline";
+
+    /// <summary>Splits a PCM byte length into bounded segments so long Doubao recordings stay under server session caps.</summary>
+    public static List<(int Offset, int Length)> SegmentRanges(int pcmLength, int segmentBytes = DoubaoSegmentBytes)
+    {
+        var result = new List<(int, int)>();
+        if (pcmLength <= 0) return result;
+        var step = Math.Max(Wav.BytesPerSecond, segmentBytes - segmentBytes % 2);
+        for (var offset = 0; offset < pcmLength; offset += step)
+            result.Add((offset, Math.Min(step, pcmLength - offset)));
+        return result;
+    }
+
+    /// <summary>Joins transcript segments with a space only between non-empty ASCII word boundaries.</summary>
+    public static string JoinSegments(IEnumerable<string> segments)
+    {
+        var parts = segments.Select(s => s.Trim()).Where(s => s.Length > 0).ToList();
+        if (parts.Count == 0) return "";
+        var output = parts[0];
+        for (var i = 1; i < parts.Count; i++)
+        {
+            var prev = output[^1];
+            var next = parts[i][0];
+            var needsSpace = char.IsAsciiLetterOrDigit(prev) && char.IsAsciiLetterOrDigit(next);
+            output += (needsSpace ? " " : "") + parts[i];
+        }
+        return output;
+    }
+
+    /// <summary>Retries transient ASR errors with bounded backoff; exits fast when the OS reports offline.</summary>
+    public static async Task<T> RetryAsync<T>(
+        Func<Task<T>> initial,
+        Func<Task<T>> replay,
+        CancellationToken ct,
+        int maxRetries = 4,
+        int[]? retryDelaysMs = null,
+        Func<bool>? networkAvailable = null,
+        Action<int, int, string>? onRetry = null)
+    {
+        ct.ThrowIfCancellationRequested();
+        var delays = retryDelaysMs ?? DefaultRetryDelaysMs;
+        var checkNet = networkAvailable ?? IsNetworkAvailable;
+        var attempt = 0;
+        while (true)
+        {
+            try
+            {
+                return await (attempt == 0 ? initial() : replay()).ConfigureAwait(false);
+            }
+            catch (OnlineASRException e)
+            {
+                ct.ThrowIfCancellationRequested();
+                var offline = !checkNet();
+                var code = ClassifyError(e.Code, offline);
+                var effectiveLimit = code == "offline" ? Math.Min(Math.Max(0, maxRetries), 2) : Math.Max(0, maxRetries);
+                if (!IsRetryableCode(code) || attempt >= effectiveLimit)
+                    throw code == e.Code ? e : Error(code);
+                attempt++;
+                onRetry?.Invoke(attempt, effectiveLimit, code);
+                if (delays.Length > 0)
+                {
+                    var delay = delays[Math.Min(attempt - 1, delays.Length - 1)];
+                    if (delay > 0) await Task.Delay(delay, ct).ConfigureAwait(false);
+                }
+            }
+        }
+    }
+
+    public static async Task<string> TranscribeAsync(byte[] wav, string language, OnlineASRConfiguration config, CancellationToken ct)
     {
         if (!Wav.IsCanonical(wav)) throw Error("asr-invalid-audio");
-        return Recognize(BufferedPackets(wav), language, config, TimeSpan.FromSeconds(Math.Clamp(Wav.Seconds(wav.Length - 44) + 35, 40, 635)), ct);
+        var pcmLength = wav.Length - Wav.HeaderBytes;
+        if (config.Provider == OnlineASRProvider.Doubao && pcmLength > DoubaoSegmentBytes)
+        {
+            var texts = new List<string>();
+            foreach (var (offset, length) in SegmentRanges(pcmLength, DoubaoSegmentBytes))
+            {
+                var seconds = Math.Clamp(Wav.Seconds(length) + 35, 40, 215);
+                var text = await Recognize(SlicePackets(wav, Wav.HeaderBytes + offset, length), language, config,
+                    TimeSpan.FromSeconds(seconds), ct).ConfigureAwait(false);
+                if (!string.IsNullOrWhiteSpace(text)) texts.Add(text);
+            }
+            return JoinSegments(texts);
+        }
+        return await Recognize(BufferedPackets(wav), language, config,
+            TimeSpan.FromSeconds(Math.Clamp(Wav.Seconds(pcmLength) + 35, 40, 1835)), ct).ConfigureAwait(false);
+    }
+
+    private static async IAsyncEnumerable<(ReadOnlyMemory<byte> Audio, bool Last)> SlicePackets(byte[] wav, int start, int totalLength)
+    {
+        await Task.CompletedTask.ConfigureAwait(false);
+        var end = start + totalLength;
+        for (var offset = start; offset < end; offset += PacketBytes)
+        {
+            var length = Math.Min(PacketBytes, end - offset);
+            yield return (wav.AsMemory(offset, length), offset + length == end);
+        }
     }
 
     /// <summary>Accepts canonical PCM packets from either a stored recording or an active capture.</summary>

@@ -14,11 +14,14 @@ namespace TypeLeast.Ui;
 internal sealed class HarnessWheel : Window
 {
     private const double Size = 420, Center = Size / 2;
+    private const int PageSize = 16;
     private readonly SkiaSurface drawing;
-    private readonly AgentLibraryItem[] skills;
-    private readonly AgentLibraryItem[] servers;
+    private readonly AgentLibraryItem[] allSkills;
+    private readonly AgentLibraryItem[] allServers;
     private readonly Point initialPointer;
-    private readonly HarnessWheelSelection selection;
+    private int skillPage;
+    private int mcpPage;
+    private HarnessWheelSelection selection;
     private bool frameAttached;
     private bool pointerArmed;
     private TimeSpan hoverStarted;
@@ -26,9 +29,9 @@ internal sealed class HarnessWheel : Window
 
     public HarnessWheel(IReadOnlyList<AgentLibraryItem> items)
     {
-        skills = items.Where(item => item.Kind == "skill").Take(16).ToArray();
-        servers = items.Where(item => item.Kind == "mcp").Take(16).ToArray();
-        selection = new HarnessWheelSelection(skills.Length, servers.Length);
+        allSkills = items.Where(item => item.Kind == "skill").ToArray();
+        allServers = items.Where(item => item.Kind == "mcp").ToArray();
+        selection = new HarnessWheelSelection(Slice(allSkills, skillPage).Length, Slice(allServers, mcpPage).Length);
         var mouse = System.Windows.Forms.Cursor.Position;
         initialPointer = new Point(mouse.X, mouse.Y);
         Width = Height = Size;
@@ -48,6 +51,18 @@ internal sealed class HarnessWheel : Window
             e.Handled = true;
             ItemClicked?.Invoke();
         };
+        PreviewMouseWheel += (_, e) =>
+        {
+            var delta = e.Delta < 0 ? 1 : -1;
+            if (selection.ShowsMcp && PageCount(allServers) > 1)
+                mcpPage = (mcpPage + delta + PageCount(allServers)) % PageCount(allServers);
+            else if (!selection.ShowsMcp && PageCount(allSkills) > 1)
+                skillPage = (skillPage + delta + PageCount(allSkills)) % PageCount(allSkills);
+            else return;
+            selection = new HarnessWheelSelection(Slice(allSkills, skillPage).Length, Slice(allServers, mcpPage).Length);
+            e.Handled = true;
+            drawing.Redraw();
+        };
         Content = drawing;
         SourceInitialized += (_, _) => Native.MakeNoActivate(new WindowInteropHelper(this).Handle);
         Loaded += (_, _) => Place();
@@ -60,8 +75,15 @@ internal sealed class HarnessWheel : Window
         };
     }
 
-    private AgentLibraryItem[] Options => selection.ShowsMcp ? servers : skills;
-    private AgentLibraryItem? Selected => selection.Item is { } index ? Options[index] : null;
+    private static int PageCount(AgentLibraryItem[] source) => Math.Max(1, (source.Length + PageSize - 1) / PageSize);
+    private static AgentLibraryItem[] Slice(AgentLibraryItem[] source, int page)
+    {
+        var start = Math.Clamp(page, 0, PageCount(source) - 1) * PageSize;
+        return source.Skip(start).Take(PageSize).ToArray();
+    }
+
+    private AgentLibraryItem[] Options => selection.ShowsMcp ? Slice(allServers, mcpPage) : Slice(allSkills, skillPage);
+    private AgentLibraryItem? Selected => selection.Item is { } index && index < Options.Length ? Options[index] : null;
 
     public void Open()
     {
@@ -145,8 +167,16 @@ internal sealed class HarnessWheel : Window
             Arc(OuterMin, OuterMax, degrees - span / 2 + ItemGap, span - 2 * ItemGap, selection.Item == index ? active : low);
             var x = center.X + (float)Math.Cos(radians) * 116;
             var y = center.Y + (float)Math.Sin(radians) * 116;
-            SkiaLabel.Draw(canvas, options[index].Label, x, y, 11, text, maximum: Math.Clamp(span * .9f, 20, 88));
+            var labelColor = options[index].IsBrokenReference ? new SKColor(255, 160, 120) : text;
+            SkiaLabel.Draw(canvas, options[index].Label, x, y, 11, labelColor, maximum: Math.Clamp(span * .9f, 20, 88));
             canvas.Restore();
+        }
+        var activeSource = selection.ShowsMcp ? allServers : allSkills;
+        var activePageCount = PageCount(activeSource);
+        var activePageIndex = selection.ShowsMcp ? mcpPage : skillPage;
+        if (activePageCount > 1)
+        {
+            SkiaLabel.Draw(canvas, $"‹ {activePageIndex + 1} / {activePageCount} ›", center.X, center.Y, 11, text.WithAlpha(220), maximum: 68);
         }
         if (Selected is { } selected)
         {

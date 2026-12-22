@@ -106,10 +106,11 @@ public sealed record MeetingResult(string Text, List<MeetingSegment> Segments, L
 public sealed record MeetingSegment(string Text, double Start, double? End, string? Speaker);
 
 public sealed record AgentLibraryItem(string Id, string Kind, string Name, string? Description, string? DisplayName, string? CatalogDescription,
-    bool Ignored, string? InvocationText)
+    bool Ignored, string? InvocationText, bool? SourceAvailable = null)
 {
     [JsonIgnore] public string Label => string.IsNullOrWhiteSpace(DisplayName) ? Name : DisplayName;
     [JsonIgnore] public string Summary => Description ?? CatalogDescription ?? "";
+    [JsonIgnore] public bool IsBrokenReference => SourceAvailable == false;
 }
 public sealed record AgentImportOption(string Path, string? SelectionId, string Name, string Kind, bool Dependencies, bool CanSaveMarkdown);
 public sealed class AgentLibraryReply

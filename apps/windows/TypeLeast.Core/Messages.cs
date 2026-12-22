@@ -78,7 +78,27 @@ public static class Messages
         "model-error:HTTP_401" or "model-error:HTTP_403" => L10n.T("Key 被拒绝，已插入原话"),
         "model-error:NETWORK" => L10n.T("网络出错，已插入原话"),
         "cancelled" => L10n.T("已取消"),
+        "silence-timeout" => L10n.T("长时间未检测到说话，已保留原文"),
         _ when reason.StartsWith("model-error") => L10n.T("整理模型出错，已插入原话"),
         _ => L10n.T("结果没通过检查，已插入原话"),
     };
+
+    public static string OnlineAsrError(string? code) => (code ?? "") switch
+    {
+        "offline" => L10n.T("当前没有网络连接，请检查网络后重试"),
+        "asr-timeout" => L10n.T("在线语音识别超时，请检查网络后重试"),
+        "asr-network" => L10n.T("在线语音识别连接失败，请检查网络或代理"),
+        "asr-missing-key" => L10n.T("请先设置云端语音识别的 API Key。"),
+        "asr-invalid-workspace" => L10n.T("百炼工作空间 ID 格式无效"),
+        "asr-invalid-audio" => L10n.T("录音格式无效，请重试"),
+        "asr-funasr-rejected" => L10n.T("Fun-ASR 拒绝了请求，请检查 Key 和配额"),
+        "asr-invalid-response" => L10n.T("在线语音识别返回异常，请重试"),
+        _ when code?.StartsWith("asr-doubao-", StringComparison.Ordinal) == true =>
+            L10n.T("豆包语音识别出错（{0}）", DiagnosticEvent.SafeReason(code)),
+        _ => L10n.T("在线语音识别失败（{0}）", DiagnosticEvent.SafeReason(code)),
+    };
+
+    public static string FormatDurationLimit(int seconds) => seconds >= 60 && seconds % 60 == 0
+        ? L10n.T("{0} 分钟", seconds / 60)
+        : L10n.T("{0} 秒", seconds);
 }

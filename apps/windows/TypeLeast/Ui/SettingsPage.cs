@@ -233,6 +233,12 @@ internal sealed class SettingsPage : IPage
             : Theme.Secondary(L10n.T("锁定历史记录和 API Key"), host.LockVault);
         privacyAction.Visibility = s.WindowsHelloLock ? Visibility.Visible : Visibility.Collapsed;
 
+        var formulaFormat = Theme.Choice(160);
+        foreach (var (code, label) in new[] { ("unicode", L10n.T("Unicode 符号")), ("latex", L10n.T("LaTeX 源码")) })
+            formulaFormat.Items.Add(new ComboBoxItem { Content = label, Tag = code });
+        formulaFormat.SelectedIndex = Array.IndexOf(AppSettings.FormulaFormats, s.NormalizedFormulaFormat);
+        formulaFormat.SelectionChanged += (_, _) => { if (formulaFormat.SelectedItem is ComboBoxItem { Tag: string v }) { s.FormulaFormat = v; host.SaveSettings(); } };
+
         var dictationCards = new UIElement[] {
             Section(L10n.T("快捷键"),
                 Theme.SettingRow(L10n.T("听写快捷键"), Theme.Text(L10n.T("按一下开始，再按一下结束。右 Alt 在部分键盘上是 AltGr，请换键。"), 12, Theme.Grey), hotkey),
@@ -247,7 +253,8 @@ internal sealed class SettingsPage : IPage
                 Theme.SettingRow(L10n.T("提示音"), null, Theme.Toggle(s.PlaySounds, v => { s.PlaySounds = v; host.SaveSettings(); })),
                 Theme.SettingRow(L10n.T("听写时静音"), null, Theme.Toggle(s.MuteOtherAudio, v => { s.MuteOtherAudio = v; host.SaveSettings(); }))),
             Section(L10n.T("整理选项"),
-                Theme.SettingRow(L10n.T("参考输入框内容"), null, Theme.Toggle(s.UseFieldContext, v => { s.UseFieldContext = v; host.SaveSettings(); })))
+                Theme.SettingRow(L10n.T("参考输入框内容"), null, Theme.Toggle(s.UseFieldContext, v => { s.UseFieldContext = v; host.SaveSettings(); })),
+                Theme.SettingRow(L10n.T("公式格式"), null, formulaFormat))
         };
         AddTab(L10n.T("通用"),
             Section(L10n.T("外观与启动"),
@@ -732,7 +739,9 @@ internal sealed class SettingsPage : IPage
         serviceStatus.Foreground = svc.State == ServiceManager.Phase.Running ? Theme.Grey : Theme.Warning;
         var speech = host.Speech;
         var problem = Messages.SpeechProblem(speech);
-        speechStatus.Text = (speech?.DisplayName ?? L10n.T("未选择语音模型")) + " · " + (problem.Length == 0 ? L10n.T("就绪，音频不出本机") : problem);
+        var onlineActive = host.Settings.OnlineSpeechProvider != OnlineASRProvider.Local;
+        speechStatus.Text = (speech?.DisplayName ?? L10n.T("未选择语音模型")) + " · " + (problem.Length == 0
+            ? L10n.T(onlineActive ? "本地就绪（当前使用在线识别）" : "就绪，音频不出本机") : problem);
         if (speech?.DownloadFraction is { } f)
         {
             progress.Visibility = Visibility.Visible;

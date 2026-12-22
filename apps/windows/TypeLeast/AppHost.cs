@@ -199,7 +199,7 @@ internal sealed class AppHost : IDictationHost
             {
                 if (ActiveRoute is not { } route) return null;
                 var result = await Client.PolishAsync(text, Settings.Language, "prompt", route, target, Settings.VariantsHeader,
-                    cancellation, translatePrompt: AppPaths.ReadTranslationPrompt());
+                    cancellation, translatePrompt: AppPaths.ReadTranslationPrompt(), formulaFormat: Settings.NormalizedFormulaFormat);
                 // A failed translation comes back as the original text: report it instead of showing it.
                 return result.Fallback ? null : result.InsertableText;
             },
@@ -506,11 +506,21 @@ internal sealed class AppHost : IDictationHost
                 var textToPaste = TerminalGuard.SafeText(text, Shell.ProcessName(target));
                 await Paster.PasteAsync(textToPaste, target, restoreClipboard: true, ct: delivery.Token, allowClipboardFallback: false);
             }
-            else SetHint(L10n.T("无法调用所选条目。"));
+            else
+            {
+                var message = L10n.T("无法调用所选条目。");
+                SetHint(message);
+                bar.ShowResult(message, warning: true);
+            }
         }
         catch (OperationCanceledException) when (delivery.IsCancellationRequested) { }
         catch (TimeoutException) { }
-        catch (ServiceException) { SetHint(L10n.T("无法调用所选条目。")); }
+        catch (ServiceException)
+        {
+            var message = L10n.T("无法调用所选条目。");
+            SetHint(message);
+            bar.ShowResult(message, warning: true);
+        }
         finally { if (ReferenceEquals(harnessDelivery, delivery)) harnessDelivery = null; }
     }
 
@@ -572,7 +582,44 @@ internal sealed class AppHost : IDictationHost
         catch (System.IO.IOException) { return false; }
     }
 
-    public bool CanRetry(HistoryEntry entry) => !vault.Locked && entry.Request is { Strength: not "promptbeta" } && (entry.PendingCleanup || AudioAvailable(entry));
+    public bool CanRetry(HistoryEntry entry) => !vault.Locked && entry.Request is { Strength: not "promptbeta" } && (entry.PendingCleanup || entry.Raw.Length > 0 || AudioAvailable(entry));
+
+    public void ExportHistoryJson()
+    {
+        if (vault.Locked) { _ = UnlockVault(); return; }
+        var dialog = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = L10n.T("导出历史为 JSON"),
+            Filter = "JSON (*.json)|*.json",
+            FileName = "typeleast-history-" + DateTime.Now.ToString("yyyy-MM-dd") + ".json",
+        };
+        if (dialog.ShowDialog(window) != true) return;
+        try
+        {
+            var export = History.Entries.Select(e => new
+            {
+                e.Id,
+                Time = e.Time.ToString("O"),
+                e.Task,
+                e.App,
+                e.Text,
+                e.Raw,
+                e.Fallback,
+                e.Reason,
+                e.Seconds,
+                e.Inserted,
+                e.Corrections,
+                e.Intention,
+            }).ToArray();
+            var json = System.Text.Json.JsonSerializer.Serialize(export, Json.Options);
+            System.IO.File.WriteAllText(dialog.FileName, json, System.Text.Encoding.UTF8);
+            SetHint(L10n.T("已导出 {0} 条历史记录。", export.Length));
+        }
+        catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException)
+        {
+            SetHint(L10n.T("导出历史失败，请检查文件权限。"));
+        }
+    }
 
     public bool StartMicrophoneTest() => onboarding?.PracticeBusy != true && dictation.StartMicrophoneTest();
     public void EndMicrophoneTest() => dictation.EndMicrophoneTest();
