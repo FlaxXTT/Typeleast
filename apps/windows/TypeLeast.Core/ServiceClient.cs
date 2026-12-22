@@ -60,7 +60,7 @@ public sealed class ServiceClient
     /// <summary>Test seam: when set, the token file is not read.</summary>
     public string? TokenOverride { get; set; }
     public TimeSpan ShortTimeout { get; set; } = TimeSpan.FromSeconds(3);
-    public TimeSpan DictateTimeout { get; set; } = TimeSpan.FromSeconds(600);
+    public TimeSpan DictateTimeout { get; set; } = TimeSpan.FromSeconds(1800);
     public TimeSpan BetaTimeout { get; set; } = TimeSpan.FromSeconds(300);
 
     public ServiceClient(string? stateDirectory = null)
@@ -295,7 +295,8 @@ public sealed class ServiceClient
         LlmRoute? llm, byte[]? fieldContext = null, CancellationToken ct = default, string? betaSession = null,
         string? translateTo = null, string? variants = null, Action<TaskProgress>? onProgress = null,
         string? baseline = null, string? targetWindowTitle = null,
-        IReadOnlyList<string>? protectedTerms = null, string? translatePrompt = null) =>
+        IReadOnlyList<string>? protectedTerms = null, string? translatePrompt = null,
+        string? formulaFormat = null) =>
         Once(async () =>
         {
             var requestId = Guid.NewGuid().ToString();
@@ -312,6 +313,7 @@ public sealed class ServiceClient
             if (!string.IsNullOrEmpty(betaSession)) headers["x-voice-beta-session"] = betaSession;
             if (!string.IsNullOrEmpty(translateTo)) headers["x-voice-translate"] = translateTo;
             if (!string.IsNullOrEmpty(variants)) headers["x-voice-variants"] = variants;
+            if (!string.IsNullOrEmpty(formulaFormat)) headers["x-voice-formula-format"] = formulaFormat;
             var (payload, metaBytes) = DictateBody(wav, baseline, targetWindowTitle, protectedTerms, translatePrompt);
             headers["x-voice-meta-bytes"] = metaBytes.ToString(System.Globalization.CultureInfo.InvariantCulture);
             var content = new ByteArrayContent(payload);
@@ -344,13 +346,14 @@ public sealed class ServiceClient
     public Task<DictateResponse> PolishAsync(string text, string language, string strength, LlmRoute? llm, string? translateTo,
         string? variants, CancellationToken ct, byte[]? fieldContext = null, string? betaSession = null,
         string? source = null, string? baseline = null, string? targetWindowTitle = null,
-        IReadOnlyList<string>? protectedTerms = null, string? translatePrompt = null) =>
+        IReadOnlyList<string>? protectedTerms = null, string? translatePrompt = null,
+        string? formulaFormat = null) =>
         Once(async () =>
         {
             using var context = fieldContext is null ? null : JsonDocument.Parse(fieldContext);
             var json = JsonSerializer.Serialize(new { text, language, strength, task = translateTo is not null ? "translation" : strength == "promptbeta" ? "assistant" : "dictation", llm, translateTo, variants,
                 fieldContext = context?.RootElement, betaSession, source, baseline,
-                targetWindowTitle, protectedTerms, translatePrompt }, Json.Options);
+                targetWindowTitle, protectedTerms, translatePrompt, formulaFormat }, Json.Options);
             var (status, body) = await SendAsync(HttpMethod.Post, "/polish", new StringContent(json, Encoding.UTF8, "application/json"),
                 new Dictionary<string, string>(), DictateTimeout, ct).ConfigureAwait(false);
             if (status != HttpStatusCode.OK) throw HttpError(status, body);

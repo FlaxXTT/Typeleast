@@ -31,6 +31,10 @@ public sealed class AppSettings
     public string TranslateTarget { get; set; } = "en";
     /// <summary>中文字形: "hans" / "tw" / "hk".</summary>
     public string ZhVariant { get; set; } = "hans";
+    /// <summary>公式格式: "unicode" (default, paste-ready symbols) / "latex".</summary>
+    public string FormulaFormat { get; set; } = "unicode";
+    public static readonly string[] FormulaFormats = { "unicode", "latex" };
+    [JsonIgnore] public string NormalizedFormulaFormat => FormulaFormat == "latex" ? "latex" : "unicode";
     /// <summary>A code from <see cref="CleanupModes.Codes"/>: "prompt" (自然整理), "concise" (AI 整理), or "promptbeta".</summary>
     public string Strength { get; set; } = "prompt";
     public bool UnifiedDictationApplied { get; set; }
@@ -177,6 +181,7 @@ public sealed class AppSettings
                 if (!TranslateTargets.Contains(loaded.TranslateTarget)) loaded.TranslateTarget = "en";
                 if (!TranslateTargets.Contains(loaded.SelectionTranslateTarget)) loaded.SelectionTranslateTarget = "";
                 if (!ZhVariants.Contains(loaded.ZhVariant)) loaded.ZhVariant = "hans";
+                if (!FormulaFormats.Contains(loaded.FormulaFormat)) loaded.FormulaFormat = "unicode";
                 // The two keys must differ; the dictation key wins.
                 if (loaded.TranslateHotkey == loaded.Hotkey) loaded.TranslateHotkey = null;
                 if (loaded.AssistantHotkey == loaded.Hotkey || loaded.AssistantHotkey == loaded.TranslateHotkey) loaded.AssistantHotkey = null;

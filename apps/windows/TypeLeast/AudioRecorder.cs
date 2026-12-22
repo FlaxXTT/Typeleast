@@ -13,10 +13,12 @@ namespace TypeLeast;
 /// </summary>
 internal sealed class AudioRecorder
 {
-    public const int MaxSeconds = 600;
+    public const int MaxSeconds = 1800;
     private WaveInEvent? wave;
     private readonly MemoryStream buffer = new();
     private readonly object gate = new();
+    private readonly SilenceAutoStopPolicy silencePolicy = new();
+    private readonly System.Diagnostics.Stopwatch silenceClock = new();
 
     /// <summary>Latest loudness, 0..1.</summary>
     public double Level { get; private set; }
@@ -27,8 +29,10 @@ internal sealed class AudioRecorder
     public bool HasAudio { get; private set; }
     /// <summary>Raised (on a background thread) when the first audio arrives: the moment speech is really captured.</summary>
     public event Action? AudioStarted;
-    /// <summary>Raised (on a background thread) when the 600 s ceiling is reached.</summary>
+    /// <summary>Raised (on a background thread) when the MaxSeconds ceiling is reached.</summary>
     public event Action? LimitReached;
+    /// <summary>Raised (on a background thread) when prolonged continuous silence is detected.</summary>
+    public event Action? SilenceTimeout;
     public event Action? RecordingFailed;
 
     /// <summary>Input devices by index, as Windows names them.</summary>
@@ -40,12 +44,15 @@ internal sealed class AudioRecorder
     }
 
     /// <exception cref="InvalidOperationException">when the microphone cannot be opened (privacy setting, no device).</exception>
-    public void Start(int device)
+    public void Start(int device, bool monitorSilence = false)
     {
         lock (gate) { buffer.SetLength(0); voice = VoiceLevel.Quiet; }
         Level = 0;
         HasAudio = false;
         var limitSignalled = false;
+        var silenceSignalled = false;
+        silencePolicy.Reset(0);
+        silenceClock.Restart();
         var spectrum = new VoiceSpectrum(Wav.SampleRate);
         var w = new WaveInEvent
         {
@@ -63,6 +70,7 @@ internal sealed class AudioRecorder
             var level = Wav.Level(chunk);
             bool full;
             bool first;
+            bool silent = false;
             lock (gate)
             {
                 if (wave != w) return;
@@ -74,9 +82,15 @@ internal sealed class AudioRecorder
                 buffer.Write(chunk[..Math.Min(remaining, chunk.Length)]);
                 full = !limitSignalled && buffer.Length >= (long)MaxSeconds * Wav.BytesPerSecond;
                 if (full) limitSignalled = true;
+                if (monitorSilence && !full && !silenceSignalled)
+                {
+                    silent = silencePolicy.Update(level, silenceClock.Elapsed.TotalSeconds);
+                    if (silent) silenceSignalled = true;
+                }
             }
             if (first) AudioStarted?.Invoke();
             if (full) LimitReached?.Invoke();
+            else if (silent) SilenceTimeout?.Invoke();
         };
         w.RecordingStopped += (_, e) => { if (e.Exception is not null && wave == w) RecordingFailed?.Invoke(); };
         try

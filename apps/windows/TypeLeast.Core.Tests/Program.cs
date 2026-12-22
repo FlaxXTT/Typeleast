@@ -84,9 +84,12 @@ AppSettings LoadSettings(string path) => AppSettings.Load(path, TestHistoryProte
     wheel.Move(-65, 0, moved: true);
     Check("a locked seam belongs to an MCP fan", wheel.ShowsMcp && wheel.Item.HasValue);
     wheel.Move(160, 0, moved: true);
-    Check("outside disarms but keeps the MCP branch", wheel.LockedToMcp && wheel.Item is null);
+    Check("outside disarms and unlocks the MCP branch", !wheel.LockedToMcp && wheel.Item is null);
     wheel.Move(0, -55, moved: true);
-    Check("reentry into another angle selects an MCP", wheel.ShowsMcp && wheel.Item == 2);
+    Check("the Skill category is available after leaving the outer ring", !wheel.ShowsMcp && wheel.Item is null);
+    wheel.Move(0, 60, moved: true);
+    wheel.Move(116, 0, moved: true);
+    Check("MCP locks again from the outer ring", wheel.LockedToMcp && wheel.Item == 0);
     wheel.Move(0, 0, moved: true);
     Check("the center unlocks categories", !wheel.LockedToMcp);
     wheel.Move(0, -55, moved: true);
@@ -1003,6 +1006,68 @@ using (var notes = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.B
     Check("a load failure is not", !ModelMirror.NetworkFailure(Speech("""{"phase":"error","error":"model load failed"}""")));
     Check("no status is not", !ModelMirror.NetworkFailure(null));
     Eq("the suggested mirror", ModelMirror.Suggested, "https://hf-mirror.com");
+}
+
+// ---- SilenceAutoStopPolicy, OnlineASR segmentation & retry, FormulaFormat, AgentLibraryItem
+{
+    var silence = new SilenceAutoStopPolicy(timeoutSeconds: 120, voiceThreshold: 0.08, minVoiceBurst: 0.20);
+    Check("silence does not fire before timeout", !silence.Update(0.01, 0) && !silence.Update(0.01, 119.9));
+    Check("short click burst (< 200ms) does not reset silence timer", !silence.Update(0.5, 119.9) && !silence.Update(0.01, 119.95));
+    Check("silence fires once at 120s", silence.Update(0.01, 120.0) && silence.Triggered && !silence.Update(0.01, 125.0));
+
+    silence.Reset(0);
+    Check("sustained voice burst (>= 200ms) resets silence timer", !silence.Update(0.5, 100.0) && !silence.Update(0.5, 100.25) && !silence.Update(0.01, 219.0));
+    Check("NaN voice level is treated as silence", silence.Update(double.NaN, 220.3));
+
+    var segs = OnlineASR.SegmentRanges(150 * Wav.BytesPerSecond * 2 + 1000);
+    Eq("Doubao segment count splits >150s audio cleanly", segs.Count, 3);
+    Eq("Doubao final segment preserves trailing bytes", segs[2].Length, 1000);
+    Eq("JoinSegments preserves ASCII boundary space", OnlineASR.JoinSegments(new[] { "hello", "world" }), "hello world");
+    Eq("JoinSegments avoids space between CJK segments", OnlineASR.JoinSegments(new[] { "你好", "世界" }), "你好世界");
+    Eq("ClassifyError marks transient network error offline when disconnected", OnlineASR.ClassifyError("asr-network", isOffline: true), "offline");
+    Eq("ClassifyError keeps auth errors distinct when offline", OnlineASR.ClassifyError("asr-missing-key", isOffline: true), "asr-missing-key");
+    Check("IsRetryableCode includes offline, asr-network, asr-timeout", OnlineASR.IsRetryableCode("offline") && OnlineASR.IsRetryableCode("asr-network") && OnlineASR.IsRetryableCode("asr-timeout") && !OnlineASR.IsRetryableCode("asr-missing-key"));
+
+    var attempts = 0;
+    var retried = await OnlineASR.RetryAsync(
+        initial: () => { attempts++; throw new OnlineASRException("asr-timeout"); },
+        replay: () => { attempts++; return Task.FromResult("recovered"); },
+        CancellationToken.None, maxRetries: 3, retryDelaysMs: new[] { 0 }, networkAvailable: () => true);
+    Eq("RetryAsync recovers on transient error", retried, "recovered");
+    Eq("RetryAsync performed 2 attempts", attempts, 2);
+
+    var offlineAttempts = 0;
+    try
+    {
+        await OnlineASR.RetryAsync<string>(
+            initial: () => { offlineAttempts++; throw new OnlineASRException("asr-network"); },
+            replay: () => { offlineAttempts++; throw new OnlineASRException("asr-network"); },
+            CancellationToken.None, maxRetries: 5, retryDelaysMs: new[] { 0 }, networkAvailable: () => false);
+        Check("RetryAsync should throw offline error", false);
+    }
+    catch (OnlineASRException e)
+    {
+        Eq("RetryAsync throws offline when disconnected", e.Code, "offline");
+        Eq("RetryAsync caps offline attempts at 3 (initial + 2 retries)", offlineAttempts, 3);
+    }
+
+    var s = new AppSettings();
+    Eq("FormulaFormat defaults to unicode", s.NormalizedFormulaFormat, "unicode");
+    s.FormulaFormat = "latex";
+    Eq("FormulaFormat accepts latex", s.NormalizedFormulaFormat, "latex");
+    s.FormulaFormat = "bogus";
+    Eq("FormulaFormat normalizes unknown values to unicode", s.NormalizedFormulaFormat, "unicode");
+
+    var broken = JsonSerializer.Deserialize<AgentLibraryItem>("""{"id":"s1","kind":"skill","name":"old","ignored":false,"sourceAvailable":false}""", Json.Options)!;
+    Check("AgentLibraryItem detects broken reference", broken.IsBrokenReference);
+    var healthy = JsonSerializer.Deserialize<AgentLibraryItem>("""{"id":"s2","kind":"skill","name":"ok","ignored":false,"sourceAvailable":true}""", Json.Options)!;
+    Check("AgentLibraryItem healthy reference is not broken", !healthy.IsBrokenReference);
+
+    Eq("FormatDurationLimit formats minutes cleanly", Messages.FormatDurationLimit(1800), L10n.T("{0} 分钟", 30));
+    Eq("FormatDurationLimit formats seconds cleanly", Messages.FormatDurationLimit(45), L10n.T("{0} 秒", 45));
+    Check("FallbackNote explains silence-timeout", Messages.FallbackNote("silence-timeout") is { Length: > 0 });
+    Check("OnlineAsrError explains offline distinctly", Messages.OnlineAsrError("offline") != Messages.OnlineAsrError("asr-timeout"));
+    Check("OnlineAsrError formats doubao codes safely", Messages.OnlineAsrError("asr-doubao-45000000").Contains("asr-doubao-45000000"));
 }
 
 ContextPreferencesTests.Run(Check);

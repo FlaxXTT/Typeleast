@@ -19,6 +19,7 @@ internal sealed class AgentToolLibraryPage : IPage
     private readonly ComboBox kind = Theme.Choice(80);
     private readonly TextBlock status = Theme.Text("", 12, Theme.Grey);
     private IReadOnlyList<AgentLibraryItem>? items;
+    private readonly Queue<Func<Task>> pending = new();
     private bool busy;
     public UIElement View => root;
 
@@ -55,13 +56,26 @@ internal sealed class AgentToolLibraryPage : IPage
 
     private async Task Run(Func<Task> action)
     {
-        if (busy) return;
-        busy = true;
-        status.Text = L10n.T("正在处理…");
-        try { await action(); status.Text = ""; }
-        catch (ServiceException error)
+        if (busy)
         {
-            status.Text = L10n.T("库操作失败（{0}）", DiagnosticEvent.SafeReason(error.Code));
+            pending.Enqueue(action);
+            return;
+        }
+        busy = true;
+        try
+        {
+            var next = action;
+            while (true)
+            {
+                status.Text = L10n.T("正在处理…");
+                try { await next(); status.Text = ""; }
+                catch (ServiceException error)
+                {
+                    status.Text = L10n.T("库操作失败（{0}）", DiagnosticEvent.SafeReason(error.Code));
+                }
+                if (pending.Count == 0) break;
+                next = pending.Dequeue();
+            }
         }
         finally { busy = false; }
     }
@@ -88,7 +102,11 @@ internal sealed class AgentToolLibraryPage : IPage
                 await Load();
             }));
             var detail = Theme.Text(item.Summary, 12, Theme.Grey);
-            list.Children.Add(Theme.Card(Theme.SettingRow(item.Label + " · " + (item.Kind == "mcp" ? "MCP" : "Skill"), detail, Theme.Row(6, preview, toggle))));
+            var title = item.Label + " · " + (item.Kind == "mcp" ? "MCP" : "Skill");
+            var actionRow = item.IsBrokenReference
+                ? Theme.Row(6, Theme.Badge(L10n.T("来源不可用"), Theme.Warning), preview, toggle)
+                : Theme.Row(6, preview, toggle);
+            list.Children.Add(Theme.Card(Theme.SettingRow(title, detail, actionRow)));
         }
         if (list.Children.Count == 0) list.Children.Add(Theme.Text(L10n.T("库中没有匹配条目。"), 14, Theme.Grey));
     }
