@@ -24,6 +24,7 @@ internal interface IDictationHost
     bool Quitting { get; }
     bool SaveSettings();
     bool CanRetry(HistoryEntry entry);
+    bool AudioAvailable(HistoryEntry entry);
     void SetHint(string text);
     void Changed();
     void PruneAudio();
@@ -81,6 +82,7 @@ internal sealed class DictationController
     private bool SaveSettings() => host.SaveSettings();
     private void PruneAudio() => host.PruneAudio();
     private bool CanRetry(HistoryEntry entry) => host.CanRetry(entry);
+    private bool AudioAvailable(HistoryEntry entry) => host.AudioAvailable(entry);
 
     public DictationController(IDictationHost host, System.Windows.Threading.Dispatcher dispatcher, KeyboardHook hook, RecordingBar bar)
     {

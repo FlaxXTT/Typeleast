@@ -13,8 +13,12 @@ public sealed record DiagnosticEvent(string Operation, string Stage, string? Rea
         if (value is "no-api-key" or "model-timeout" or "model-max-tokens" or "output-format"
             or "cancelled" or "strength-off" or "empty-transcript" or "internal-error"
             or "speech-not-ready" or "too-long" or "too-short" or "invented-numbers"
-            or "new-numbers" or "length-ratio" or "empty-output" or "NETWORK") return value;
+            or "new-numbers" or "length-ratio" or "empty-output" or "NETWORK"
+            or "offline" or "silence-timeout" or "asr-timeout" or "asr-network"
+            or "asr-missing-key" or "asr-invalid-workspace" or "asr-invalid-audio"
+            or "asr-funasr-rejected" or "asr-invalid-response") return value;
         if (Regex.IsMatch(value, @"^(model-error:)?HTTP_[1-5][0-9]{2}$", RegexOptions.CultureInvariant)) return value;
+        if (Regex.IsMatch(value, @"^asr-doubao-[0-9]{1,10}$", RegexOptions.CultureInvariant)) return value;
         return "other";
     }
 
