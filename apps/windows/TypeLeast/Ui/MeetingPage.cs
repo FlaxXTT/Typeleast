@@ -21,6 +21,8 @@ internal sealed class MeetingPage : IPage
     private readonly Button import;
     private readonly Button cancel;
     private readonly Button copy;
+    private readonly Button exportMd;
+    private readonly Button exportSrt;
     private readonly TextBlock state = Theme.Text("", 13, Theme.Grey);
     private readonly TextBlock engine = Theme.Text("", 13, Theme.Grey);
     private readonly TextBox transcript;
@@ -28,6 +30,7 @@ internal sealed class MeetingPage : IPage
     private MeetingRecorder? recorder;
     private CancellationTokenSource? cancellation;
     private Task? processing;
+    private MeetingSegment[] lastSegments = Array.Empty<MeetingSegment>();
     public UIElement View => root;
     public bool Busy => recorder is not null || processing is not null;
 
@@ -38,6 +41,8 @@ internal sealed class MeetingPage : IPage
         import = Theme.Secondary(L10n.T("导入录音"), async () => await ImportRecording());
         cancel = Theme.Secondary(L10n.T("取消"), async () => await StopAsync());
         copy = Theme.Secondary(L10n.T("复制转写"), () => Paster.SetText(transcript!.Text));
+        exportMd = Theme.Secondary(L10n.T("导出 Markdown"), () => ExportTranscript("md"));
+        exportSrt = Theme.Secondary(L10n.T("导出 SRT"), () => ExportTranscript("srt"));
         transcript = new TextBox
         {
             AcceptsReturn = true, IsReadOnly = true, TextWrapping = TextWrapping.Wrap, FontFamily = Theme.Font, FontSize = 14,
@@ -45,7 +50,7 @@ internal sealed class MeetingPage : IPage
         };
         System.Windows.Automation.AutomationProperties.SetName(transcript, L10n.T("会议转写"));
         root = Theme.Stack(12, Theme.Text("Conference", 36),
-            Theme.Card(Theme.Stack(8, engine, state, Theme.Row(8, record, import, cancel, copy))), transcript);
+            Theme.Card(Theme.Stack(8, engine, state, Theme.Row(8, record, import, cancel, copy, exportMd, exportSrt))), transcript);
         timer.Tick += (_, _) =>
         {
             if (recorder is not { } active) return;
@@ -65,6 +70,32 @@ internal sealed class MeetingPage : IPage
         import.IsEnabled = !Busy;
         cancel.Visibility = Busy ? Visibility.Visible : Visibility.Collapsed;
         copy.IsEnabled = transcript.Text.Length > 0;
+        exportMd.IsEnabled = transcript.Text.Length > 0;
+        exportSrt.IsEnabled = lastSegments.Length > 0;
+    }
+
+    private void ExportTranscript(string format)
+    {
+        if (transcript.Text.Length == 0) return;
+        var isSrt = format == "srt";
+        var dialog = new SaveFileDialog
+        {
+            Filter = isSrt ? "SubRip (*.srt)|*.srt" : "Markdown (*.md)|*.md",
+            FileName = "meeting-" + DateTime.Now.ToString("yyyy-MM-dd-HHmm") + (isSrt ? ".srt" : ".md"),
+        };
+        if (dialog.ShowDialog(Window.GetWindow(root)) != true) return;
+        try
+        {
+            var body = isSrt
+                ? MeetingExport.ToSrt(lastSegments, L10n.T("麦克风"), L10n.T("系统声音"), t => Vocabulary.Apply(host.Settings.VocabularyRules, t))
+                : MeetingExport.ToMarkdown(lastSegments, transcript.Text, L10n.T("麦克风"), L10n.T("系统声音"), t => Vocabulary.Apply(host.Settings.VocabularyRules, t));
+            File.WriteAllText(dialog.FileName, body, Encoding.UTF8);
+            state.Text = L10n.T("已导出会议转写。");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            state.Text = L10n.T("导出失败，请检查文件权限。");
+        }
     }
 
     private bool CheckEngine()
@@ -233,6 +264,7 @@ internal sealed class MeetingPage : IPage
 
     private void ShowTranscript(string text, System.Collections.Generic.IReadOnlyCollection<MeetingSegment> segments)
     {
+        lastSegments = segments.ToArray();
         if (segments.Count == 0) transcript.Text = Vocabulary.Apply(host.Settings.VocabularyRules, text.Trim());
         else
         {

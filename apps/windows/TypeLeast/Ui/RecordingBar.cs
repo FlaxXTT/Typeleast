@@ -283,7 +283,7 @@ internal sealed class PillView : System.Windows.Controls.Decorator, IDisposable
         var targetWidth = look switch
         {
             Look.Opening or Look.Recording => 128 + (countdown is null ? 0 : 38) + (badge.Length == 0 ? 0 : Math.Min(108, badge.Length * 7 + 12)),
-            Look.Thinking or Look.Morphing => 214,
+            Look.Thinking or Look.Morphing => text.Length == 0 ? 214 : Math.Clamp(text.Length * 11 + 116, 214, 300),
             Look.Pasting => 90,
             Look.Effort => 144,
             _ => Math.Clamp(text.Length * 9 + 20, 118, 344),
@@ -401,11 +401,20 @@ internal sealed class PillView : System.Windows.Controls.Decorator, IDisposable
             canvas.DrawCircle(dotsX - 25 + dot * 5, middle + (row - .5f) * 8 + (float)signal * 2, radius, paint);
         }
         if (w < 165) return;
-        var stage = Stages[(int)(elapsed / 1.35) % Stages.Length];
-        var subtitle = (int)(elapsed / 1.35) % 2 == 0 ? "Refining" : "Polishing";
         var labelX = (dotsX + 30 + w) / 2;
-        SkiaLabel.Draw(canvas, stage, labelX, middle - 8, 13, White, maximum: 104);
-        SkiaLabel.Draw(canvas, subtitle, labelX, middle + 9, 15, White.WithAlpha(193), serif: true, maximum: 104);
+        var labelMax = Math.Max(104f, w - (dotsX + 38));
+        if (text.Length > 0)
+        {
+            var isRetry = text.Contains("重连") || text.Contains("Reconnect", StringComparison.OrdinalIgnoreCase) || text.Contains("Offline", StringComparison.OrdinalIgnoreCase);
+            SkiaLabel.Draw(canvas, text, labelX, middle, 12.5f, isRetry ? Warm : White, maximum: labelMax);
+        }
+        else
+        {
+            var stage = Stages[(int)(elapsed / 1.35) % Stages.Length];
+            var subtitle = (int)(elapsed / 1.35) % 2 == 0 ? "Refining" : "Polishing";
+            SkiaLabel.Draw(canvas, stage, labelX, middle - 8, 13, White, maximum: 104);
+            SkiaLabel.Draw(canvas, subtitle, labelX, middle + 9, 15, White.WithAlpha(193), serif: true, maximum: 104);
+        }
     }
 
     private void PaintPaste(SKCanvas canvas, SKPaint paint, float w, float h)

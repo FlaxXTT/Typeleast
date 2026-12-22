@@ -229,7 +229,7 @@ internal sealed class MainWindow : Window
                 Page.Home => new HomePage(host, this),
                 Page.History => new HistoryPage(host),
                 Page.Vocabulary => new VocabularyPage(host),
-                Page.Prompts => new PromptsPage(),
+                Page.Prompts => new PromptsPage(host),
                 Page.Conference => new MeetingPage(host),
                 Page.Harness => new AgentToolLibraryPage(host),
                 _ => new SettingsPage(host),

@@ -13,9 +13,134 @@ namespace TypeLeast.Ui;
 
 internal sealed class PromptsPage : IPage
 {
-    public UIElement View { get; } = Theme.Stack(12, Theme.Text("Prompts", 36),
-        Theme.Secondary("prompts.chat ↗", () => Shell.Open("https://prompts.chat/")));
+    private readonly AppHost host;
+    private readonly StackPanel root = new();
+    private readonly TextBox search = Theme.Input("", 280, L10n.T("搜索提示词，例如 code review"));
+    private readonly StackPanel results = Theme.Stack(8);
+    private readonly TextBlock status = Theme.Text("", 12, Theme.Grey);
+    private bool busy;
+    public UIElement View => root;
+
+    public PromptsPage(AppHost host)
+    {
+        this.host = host;
+        search.KeyDown += (_, e) => { if (e.Key == Key.Enter) _ = Search(); };
+        System.Windows.Automation.AutomationProperties.SetName(search, L10n.T("搜索提示词"));
+        var actions = Theme.Row(8,
+            search,
+            Theme.Primary(L10n.T("搜索"), () => _ = Search()),
+            Theme.Secondary(L10n.T("注册 MCP"), () => _ = RegisterMcp()),
+            Theme.Secondary("prompts.chat ↗", () => Shell.Open("https://prompts.chat/")));
+        root.Children.Add(Theme.Text("Prompts", 36));
+        root.Children.Add(Theme.Card(Theme.Stack(10,
+            Theme.Text(L10n.T("直接从 prompts.chat MCP 搜索提示词，查看全文或导入为本地 Skill。"), 13, Theme.Grey),
+            actions, status)));
+        root.Children.Add(results);
+    }
+
     public void Refresh() { }
+
+    private async System.Threading.Tasks.Task Search()
+    {
+        if (busy) return;
+        var query = search.Text.Trim();
+        if (query.Length == 0) { status.Text = L10n.T("请输入关键词。"); return; }
+        if (!host.ServiceUp) { status.Text = L10n.T("本地服务未就绪"); return; }
+        busy = true;
+        status.Text = L10n.T("正在搜索…");
+        results.Children.Clear();
+        try
+        {
+            var response = await host.Client.SearchPromptsChatAsync(query, 12);
+            if (response.Prompts.Count == 0)
+            {
+                status.Text = L10n.T("没有找到匹配的提示词。");
+                return;
+            }
+            status.Text = L10n.T("找到 {0} 条提示词。", response.Prompts.Count);
+            foreach (var item in response.Prompts)
+            {
+                var metaParts = new List<string>();
+                if (!string.IsNullOrWhiteSpace(item.Author)) metaParts.Add("@" + item.Author);
+                if (!string.IsNullOrWhiteSpace(item.Category)) metaParts.Add(item.Category);
+                metaParts.Add("▲ " + item.Votes);
+                var buttons = Theme.Row(6,
+                    Theme.Secondary(L10n.T("查看全文"), () => _ = ShowDetail(item, import: false)),
+                    Theme.Primary(L10n.T("导入为 Skill"), () => _ = ShowDetail(item, import: true)));
+                var card = Theme.Stack(6,
+                    Theme.SettingRow(item.Title, Theme.Text(string.Join(" · ", metaParts), 12, Theme.Grey), buttons),
+                    Theme.Text(string.IsNullOrWhiteSpace(item.Description) ? item.ContentPreview : item.Description, 13, Theme.Grey));
+                results.Children.Add(Theme.Card(card));
+            }
+        }
+        catch (ServiceException e)
+        {
+            status.Text = L10n.T("搜索失败（{0}）", DiagnosticEvent.SafeReason(e.Code));
+        }
+        finally { busy = false; }
+    }
+
+    private async System.Threading.Tasks.Task ShowDetail(PromptsChatItem item, bool import)
+    {
+        if (busy || !host.ServiceUp) return;
+        busy = true;
+        status.Text = L10n.T("正在读取…");
+        try
+        {
+            var detail = await host.Client.GetPromptChatAsync(item.Id);
+            if (import)
+            {
+                await host.Client.ImportPromptChatSkillAsync(detail);
+                await host.RefreshHarnessItems();
+                status.Text = L10n.T("已导入为 Skill：{0}", detail.Title);
+                return;
+            }
+            status.Text = "";
+            var box = new TextBox
+            {
+                Text = detail.Content, IsReadOnly = true, TextWrapping = TextWrapping.Wrap, AcceptsReturn = true,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto, FontFamily = Theme.Font, FontSize = 13,
+            };
+            var dock = new DockPanel();
+            var window = new Window
+            {
+                Owner = Window.GetWindow(root), Title = detail.Title, Width = 680, Height = 460,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                ShowInTaskbar = false, Background = Theme.Background,
+                Content = new Border { Padding = new Thickness(20), Child = dock },
+            };
+            var bar = Theme.Row(8,
+                Theme.Primary(L10n.T("复制"), () => { Paster.SetText(detail.Content); status.Text = L10n.T("已复制"); }),
+                Theme.Secondary(L10n.T("关闭"), window.Close));
+            DockPanel.SetDock(bar, Dock.Bottom);
+            dock.Children.Add(bar);
+            dock.Children.Add(box);
+            window.ShowDialog();
+        }
+        catch (ServiceException e)
+        {
+            status.Text = L10n.T("操作失败（{0}）", DiagnosticEvent.SafeReason(e.Code));
+        }
+        finally { busy = false; }
+    }
+
+    private async System.Threading.Tasks.Task RegisterMcp()
+    {
+        if (busy || !host.ServiceUp) { status.Text = L10n.T("本地服务未就绪"); return; }
+        busy = true;
+        status.Text = L10n.T("正在处理…");
+        try
+        {
+            await host.Client.RegisterPromptsChatMcpAsync();
+            await host.RefreshHarnessItems();
+            status.Text = L10n.T("已注册 prompts.chat MCP 到技能与 MCP。");
+        }
+        catch (ServiceException e)
+        {
+            status.Text = L10n.T("操作失败（{0}）", DiagnosticEvent.SafeReason(e.Code));
+        }
+        finally { busy = false; }
+    }
 }
 
 internal sealed class HistoryPage : IPage
@@ -100,7 +225,7 @@ internal sealed class HistoryPage : IPage
                 void Badge(string title, System.Windows.Media.SolidColorBrush color) {
                     var badge=Theme.Badge(title,color);badge.Margin=new Thickness(0,0,6,4);badges.Children.Add(badge);
                 }
-                if (entry.Task is { } task) Badge(L10n.T(task=="assistant"?"提示词模式":task=="translation"?"翻译":"听写"),task=="assistant"?Theme.Style:Theme.Accent);
+                if (entry.Task is { } task) Badge(L10n.T(task=="assistant"?"提示词模式":task=="translation"?"翻译":task=="refine"?"优化选区":"听写"),task=="assistant"?Theme.Style:Theme.Accent);
                 else if(entry.Request is {Strength:var stored} && stored!="off" && new[]{"prompt","concise","promptbeta","promptbrief","promptify","conservative","maximal"}.Contains(stored)) {
                     var mode=CleanupModes.Stored(stored);
                     Badge(CleanupModes.Title(mode),mode=="concise"?Theme.Accent:mode=="promptbeta"?Theme.Style:Theme.Success);

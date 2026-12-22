@@ -170,7 +170,88 @@ internal sealed class DictationController
         finally { if (wav is not null) System.Security.Cryptography.CryptographicOperations.ZeroMemory(wav); if (operations.IsCurrent(operation)) { Phase = DictationPhase.Idle; hook.SwallowEscape = false; } operations.Complete(operation); Raise(); }
     }
 
-    public void Toggle() => Toggle(null);
+    public void Toggle()
+    {
+        if (Phase == DictationPhase.Idle && !IsMicrophoneTesting && ActiveRoute is not null)
+        {
+            var window = Native.GetForegroundWindow();
+            if (window != IntPtr.Zero && !FieldContextReader.Blocked(window))
+            {
+                _ = ToggleOrRefineAsync(window);
+                return;
+            }
+        }
+        Toggle(null);
+    }
+
+    private async Task ToggleOrRefineAsync(IntPtr window)
+    {
+        var selection = await Within(Task.Run(() => FieldContextReader.Selection(window)), 120);
+        if (Phase != DictationPhase.Idle || IsMicrophoneTesting) return;
+        if (!string.IsNullOrWhiteSpace(selection) && window == Native.GetForegroundWindow())
+        {
+            await RefineSelectionAsync(window, selection);
+            return;
+        }
+        Toggle(null);
+    }
+
+    public async Task RefineSelectionAsync(IntPtr window, string text)
+    {
+        if (Phase != DictationPhase.Idle || ActiveRoute is not { } route || string.IsNullOrWhiteSpace(text)) return;
+        var operation = operations.TryBegin();
+        if (operation is null) return;
+        targetWindow = window;
+        targetApp = Shell.ProcessName(window);
+        Phase = DictationPhase.Thinking;
+        hook.SwallowEscape = true;
+        bar.ShowThinking(L10n.T("正在优化选区…"));
+        Raise();
+        try
+        {
+            var context = Settings.UseFieldContext
+                ? await Within(Task.Run(() => FieldContextReader.Read(FieldTarget.CaptureFor(window))), 200)
+                : null;
+            var result = await Client.PolishAsync(text, Settings.Language, "prompt", route, null, Settings.VariantsHeader,
+                operation.Token, fieldContext: context, source: "selection",
+                targetWindowTitle: FieldContextReader.WindowTitle(window),
+                protectedTerms: Vocabulary.ProtectedTerms(Settings.VocabularyRules, Settings.VocabularyHotwords),
+                formulaFormat: Settings.NormalizedFormulaFormat, task: "refine");
+            if (!operations.IsCurrent(operation)) return;
+            var output = Vocabulary.Apply(Settings.VocabularyRules, result.InsertableText.Trim());
+            if (result.Fallback || output.Length == 0)
+            {
+                bar.ShowResult(L10n.T("优化未完成，原选区已保留"), warning: true);
+                return;
+            }
+            await bar.BeginPasteFinale(operation.Token);
+            if (!operations.IsCurrent(operation)) return;
+            var outcome = await Paster.PasteAsync(output, window, restoreClipboard: true, operation.Token);
+            History.Add(new HistoryEntry
+            {
+                Task = "refine",
+                Text = output,
+                Raw = text,
+                App = targetApp,
+                Fallback = false,
+                Inserted = outcome == Paster.Outcome.Pasted,
+                Corrections = result.Corrections,
+                Intention = result.Intention,
+                Request = new HistoryRequest(Settings.Language, "prompt", null, Settings.VariantsHeader, OnlineASRProvider.Local),
+            });
+            bar.ShowResult(Paster.Message(outcome), warning: outcome != Paster.Outcome.Pasted);
+        }
+        catch (OperationCanceledException) when (operation.Token.IsCancellationRequested) { }
+        catch (ServiceException)
+        {
+            if (operations.IsCurrent(operation)) bar.ShowResult(L10n.T("优化未完成，原选区已保留"), warning: true);
+        }
+        finally
+        {
+            if (operations.IsCurrent(operation)) { Phase = DictationPhase.Idle; hook.SwallowEscape = false; Raise(); }
+            operations.Complete(operation);
+        }
+    }
 
     /// <summary>Show a translation for the current selection or start voice translation.</summary>
     public async Task ToggleTranslate()
