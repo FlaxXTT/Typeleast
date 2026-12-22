@@ -347,11 +347,12 @@ public sealed class ServiceClient
         string? variants, CancellationToken ct, byte[]? fieldContext = null, string? betaSession = null,
         string? source = null, string? baseline = null, string? targetWindowTitle = null,
         IReadOnlyList<string>? protectedTerms = null, string? translatePrompt = null,
-        string? formulaFormat = null) =>
+        string? formulaFormat = null, string? task = null) =>
         Once(async () =>
         {
             using var context = fieldContext is null ? null : JsonDocument.Parse(fieldContext);
-            var json = JsonSerializer.Serialize(new { text, language, strength, task = translateTo is not null ? "translation" : strength == "promptbeta" ? "assistant" : "dictation", llm, translateTo, variants,
+            var resolvedTask = task ?? (translateTo is not null ? "translation" : strength == "promptbeta" ? "assistant" : "dictation");
+            var json = JsonSerializer.Serialize(new { text, language, strength, task = resolvedTask, llm, translateTo, variants,
                 fieldContext = context?.RootElement, betaSession, source, baseline,
                 targetWindowTitle, protectedTerms, translatePrompt, formulaFormat }, Json.Options);
             var (status, body) = await SendAsync(HttpMethod.Post, "/polish", new StringContent(json, Encoding.UTF8, "application/json"),
@@ -479,6 +480,45 @@ public sealed class ServiceClient
             TimeSpan.FromSeconds(80), ct).ConfigureAwait(false);
         if (status != HttpStatusCode.OK) throw HttpError(status, body);
         return Decode<AgentLibraryReply>(body);
+    }
+
+    public async Task<PromptsChatSearchResponse> SearchPromptsChatAsync(string query, int limit = 12, CancellationToken ct = default)
+    {
+        using var content = new StringContent(JsonSerializer.Serialize(new { query, limit }), Encoding.UTF8, "application/json");
+        var (status, body) = await SendAsync(HttpMethod.Post, "/prompts-chat/search", content, null,
+            TimeSpan.FromSeconds(15), ct).ConfigureAwait(false);
+        if (status != HttpStatusCode.OK) throw HttpError(status, body);
+        return Decode<PromptsChatSearchResponse>(body);
+    }
+
+    public async Task<PromptsChatDetail> GetPromptChatAsync(string id, CancellationToken ct = default)
+    {
+        using var content = new StringContent(JsonSerializer.Serialize(new { id }), Encoding.UTF8, "application/json");
+        var (status, body) = await SendAsync(HttpMethod.Post, "/prompts-chat/get", content, null,
+            TimeSpan.FromSeconds(15), ct).ConfigureAwait(false);
+        if (status != HttpStatusCode.OK) throw HttpError(status, body);
+        return Decode<PromptsChatDetail>(body);
+    }
+
+    public async Task ImportPromptChatSkillAsync(PromptsChatDetail detail, CancellationToken ct = default)
+    {
+        var payload = JsonSerializer.Serialize(new
+        {
+            id = detail.Id, slug = detail.Slug, title = detail.Title,
+            description = detail.Description, content = detail.Content, link = detail.Link,
+        });
+        using var content = new StringContent(payload, Encoding.UTF8, "application/json");
+        var (status, body) = await SendAsync(HttpMethod.Post, "/prompts-chat/import-skill", content, null,
+            TimeSpan.FromSeconds(15), ct).ConfigureAwait(false);
+        if (status != HttpStatusCode.OK) throw HttpError(status, body);
+    }
+
+    public async Task RegisterPromptsChatMcpAsync(CancellationToken ct = default)
+    {
+        using var content = new StringContent("{}", Encoding.UTF8, "application/json");
+        var (status, body) = await SendAsync(HttpMethod.Post, "/prompts-chat/register-mcp", content, null,
+            TimeSpan.FromSeconds(15), ct).ConfigureAwait(false);
+        if (status != HttpStatusCode.OK) throw HttpError(status, body);
     }
 
     public async Task<ModelRecommendationResponse> RecommendModelAsync(string task, string appHint, string? windowTitle,

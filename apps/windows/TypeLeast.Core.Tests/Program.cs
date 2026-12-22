@@ -1068,6 +1068,24 @@ using (var notes = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.B
     Check("FallbackNote explains silence-timeout", Messages.FallbackNote("silence-timeout") is { Length: > 0 });
     Check("OnlineAsrError explains offline distinctly", Messages.OnlineAsrError("offline") != Messages.OnlineAsrError("asr-timeout"));
     Check("OnlineAsrError formats doubao codes safely", Messages.OnlineAsrError("asr-doubao-45000000").Contains("asr-doubao-45000000"));
+
+    // MeetingExport (SRT & Markdown)
+    Eq("FormatSrtTime formats milliseconds and hours", MeetingExport.FormatSrtTime(3661.25), "01:01:01,250");
+    var segsList = new List<MeetingSegment>
+    {
+        new("你好", 0, 2.5, "microphone:1"),
+        new("Hello team", 2.5, null, "system"),
+    };
+    var srt = MeetingExport.ToSrt(segsList, "麦克风", "系统声音");
+    Check("ToSrt emits valid cue indices and timestamps", srt.Contains("00:00:00,000 --> 00:00:02,500") && srt.Contains("[麦克风 1] 你好") && srt.Contains("00:00:02,500 --> 00:00:06,500"));
+    var md = MeetingExport.ToMarkdown(segsList, "", "麦克风", "系统声音");
+    Check("ToMarkdown emits speaker labels and timestamps", md.Contains("- **00:00** · 麦克风 1: 你好") && md.Contains("- **00:02** · 系统声音: Hello team"));
+
+    // PromptsChat JSON models
+    var pc = JsonSerializer.Deserialize<PromptsChatSearchResponse>("""{"query":"review","effectiveQuery":"code review","count":1,"prompts":[{"id":"p1","slug":"code-review","title":"Code Review","description":"Reviews code","contentPreview":"Act as","category":"Dev","tags":["code"],"author":"alice","votes":12,"link":"https://prompts.chat/p1"}]}""", Json.Options)!;
+    Eq("PromptsChatSearchResponse parses count", pc.Count, 1);
+    Eq("PromptsChatSearchResponse parses item title and votes", pc.Prompts[0].Title, "Code Review");
+    Eq("PromptsChatSearchResponse parses votes", pc.Prompts[0].Votes, 12);
 }
 
 ContextPreferencesTests.Run(Check);

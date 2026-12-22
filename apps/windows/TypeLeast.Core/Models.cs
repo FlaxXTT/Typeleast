@@ -127,6 +127,41 @@ public sealed record ModelRecommendation(string App, string Model, string Reason
     string? Thinking, string? EffortReason, string? CapabilitySource);
 public sealed record ModelRecommendationResponse(ModelRecommendation? Recommendation, string? Notice);
 
+public sealed class PromptsChatItem
+{
+    public string Id { get; set; } = "";
+    public string Slug { get; set; } = "";
+    public string Title { get; set; } = "";
+    public string Description { get; set; } = "";
+    public string ContentPreview { get; set; } = "";
+    public string Category { get; set; } = "";
+    public List<string> Tags { get; set; } = new();
+    public string Author { get; set; } = "";
+    public int Votes { get; set; }
+    public string Link { get; set; } = "";
+}
+
+public sealed class PromptsChatSearchResponse
+{
+    public string Query { get; set; } = "";
+    public string EffectiveQuery { get; set; } = "";
+    public int Count { get; set; }
+    public List<PromptsChatItem> Prompts { get; set; } = new();
+}
+
+public sealed class PromptsChatDetail
+{
+    public string Id { get; set; } = "";
+    public string Slug { get; set; } = "";
+    public string Title { get; set; } = "";
+    public string Description { get; set; } = "";
+    public string Content { get; set; } = "";
+    public string Category { get; set; } = "";
+    public List<string> Tags { get; set; } = new();
+    public string Author { get; set; } = "";
+    public string Link { get; set; } = "";
+}
+
 public sealed class HealthResponse
 {
     [JsonPropertyName("ok")] public bool Ok { get; set; }
