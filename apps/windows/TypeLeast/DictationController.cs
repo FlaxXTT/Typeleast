@@ -48,6 +48,8 @@ internal sealed class DictationController
     private string targetApp = "";
     private string? translating;
     private bool assistantRecording;
+    private bool checkingSelection;
+    private bool doubleTapPromote;
     private DictationOptions? recordingOptions;
     private OnlineASRConfiguration? recordingSpeech;
     private LiveAsrTake? liveSpeech;
@@ -172,6 +174,11 @@ internal sealed class DictationController
 
     public void Toggle()
     {
+        if (checkingSelection)
+        {
+            doubleTapPromote = true;
+            return;
+        }
         if (Phase == DictationPhase.Idle && !IsMicrophoneTesting && ActiveRoute is not null)
         {
             var window = Native.GetForegroundWindow();
@@ -186,14 +193,20 @@ internal sealed class DictationController
 
     private async Task ToggleOrRefineAsync(IntPtr window)
     {
-        var selection = await Within(Task.Run(() => FieldContextReader.Selection(window)), 120);
+        checkingSelection = true;
+        doubleTapPromote = false;
+        string? selection;
+        try { selection = await Within(Task.Run(() => FieldContextReader.Selection(window)), 120); }
+        finally { checkingSelection = false; }
+        var promote = doubleTapPromote;
+        doubleTapPromote = false;
         if (Phase != DictationPhase.Idle || IsMicrophoneTesting) return;
-        if (!string.IsNullOrWhiteSpace(selection) && window == Native.GetForegroundWindow())
+        if (!promote && !string.IsNullOrWhiteSpace(selection) && window == Native.GetForegroundWindow())
         {
             await RefineSelectionAsync(window, selection);
             return;
         }
-        Toggle(null);
+        Toggle(null, assistant: promote);
     }
 
     public async Task RefineSelectionAsync(IntPtr window, string text)
@@ -219,6 +232,7 @@ internal sealed class DictationController
                 formulaFormat: Settings.NormalizedFormulaFormat, task: "refine");
             if (!operations.IsCurrent(operation)) return;
             var output = Vocabulary.Apply(Settings.VocabularyRules, result.InsertableText.Trim());
+            if (TerminalGuard.IsTerminal(targetApp)) output = TerminalGuard.SafeText(output, targetApp);
             if (result.Fallback || output.Length == 0)
             {
                 bar.ShowResult(L10n.T("优化未完成，原选区已保留"), warning: true);
