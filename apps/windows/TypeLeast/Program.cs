@@ -23,6 +23,8 @@ internal static class Program
     {
         // The uninstaller asks whether to remove the user's data and runs this with the app closed.
         if (args.Contains(TypeLeast.Core.UserData.RemoveArgument)) return RemoveUserData();
+        // Headless agent diagnostic bridge: outputs safe JSON without touching credentials or GUI state.
+        if (AgentDiagnostics.TryRun(args, out var diagnosticExit)) return diagnosticExit;
         if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000) ||
             RuntimeInformation.OSArchitecture != Architecture.X64 || RuntimeInformation.ProcessArchitecture != Architecture.X64)
         {

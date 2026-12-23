@@ -690,5 +690,7 @@ public static class L10n
         ["正在优化选区…"] = "Refining selection…",
         ["优化未完成，原选区已保留"] = "Refinement did not finish. Selection kept.",
         ["优化选区"] = "Refine",
+        ["自动切换备用整理模型"] = "Fail over to backup models",
+        ["主模型不可用或限流时，自动切换到其他已保存 Key 的服务商。"] = "Automatically switches to another configured provider when the primary model is unavailable or rate-limited.",
     };
 }

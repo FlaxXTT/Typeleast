@@ -19,6 +19,7 @@ internal interface IDictationHost
     SpeechStatus? Speech { get; }
     string HotkeyLabel { get; }
     LlmRoute? ActiveRoute { get; }
+    System.Collections.Generic.IReadOnlyList<LlmRoute> BackupRoutes { get; }
     OnlineASRConfiguration SpeechConfiguration(bool meeting = false, OnlineASRProvider? providerOverride = null);
     RetainedAudio RetainedAudio { get; }
     bool Quitting { get; }
@@ -141,7 +142,7 @@ internal sealed class DictationController
             var result = entry.PendingCleanup || !AudioAvailable(entry)
                 ? await Client.PolishAsync(entry.Raw, request.Language, request.Strength, options.Route, request.TranslateTo, request.Variants, operation.Token,
                     protectedTerms: Vocabulary.ProtectedTerms(Settings.VocabularyRules, Settings.VocabularyHotwords),
-                    formulaFormat: Settings.NormalizedFormulaFormat)
+                    formulaFormat: Settings.NormalizedFormulaFormat, llmBackups: host.BackupRoutes)
                 : await RecognizeAndPolish(wav!, options, entry.App, null, null, null, null, null,
                 host.SpeechConfiguration(providerOverride: request.SpeechProvider), null, operation.Token);
             if (!operations.IsCurrent(operation)) return;
@@ -229,7 +230,7 @@ internal sealed class DictationController
                 operation.Token, fieldContext: context, source: "selection",
                 targetWindowTitle: FieldContextReader.WindowTitle(window),
                 protectedTerms: Vocabulary.ProtectedTerms(Settings.VocabularyRules, Settings.VocabularyHotwords),
-                formulaFormat: Settings.NormalizedFormulaFormat, task: "refine");
+                formulaFormat: Settings.NormalizedFormulaFormat, task: "refine", llmBackups: host.BackupRoutes);
             if (!operations.IsCurrent(operation)) return;
             var output = Vocabulary.Apply(Settings.VocabularyRules, result.InsertableText.Trim());
             if (TerminalGuard.IsTerminal(targetApp)) output = TerminalGuard.SafeText(output, targetApp);
@@ -331,7 +332,7 @@ internal sealed class DictationController
         try
         {
             var result = await Client.PolishAsync(text, options.Language, "promptbeta", options.Route, null, options.Variants,
-                operation.Token, source: "selection");
+                operation.Token, source: "selection", llmBackups: host.BackupRoutes);
             if (operations.IsCurrent(operation) && !ShowBetaQuestions(result, options)) bar.ShowResult(L10n.T("没有完成，请重试"), true);
         }
         catch (OperationCanceledException) when (operation.Token.IsCancellationRequested) { }
@@ -647,7 +648,7 @@ internal sealed class DictationController
         if (speech is null || speech.Provider == OnlineASRProvider.Local)
             return await Client.DictateAsync(wav, options.Language, app, options.Strength, options.Route, fieldContext, ct,
                 betaSession, options.TranslateTo, options.Variants, onProgress, baseline, title, terms, translatePrompt,
-                formulaFormat: Settings.NormalizedFormulaFormat);
+                formulaFormat: Settings.NormalizedFormulaFormat, llmBackups: host.BackupRoutes);
 
         var text = await OnlineASR.RetryAsync(
             initial: () => live is null ? OnlineASR.TranscribeAsync(wav, options.Language, speech, ct) : live.Transcript,
@@ -663,7 +664,8 @@ internal sealed class DictationController
         if (string.IsNullOrWhiteSpace(text)) return new DictateResponse();
         return await Client.PolishAsync(text, options.Language, options.Strength, options.Route, options.TranslateTo,
             options.Variants, ct, fieldContext, betaSession, baseline: baseline, targetWindowTitle: title,
-            protectedTerms: terms, translatePrompt: translatePrompt, formulaFormat: Settings.NormalizedFormulaFormat);
+            protectedTerms: terms, translatePrompt: translatePrompt, formulaFormat: Settings.NormalizedFormulaFormat,
+            llmBackups: host.BackupRoutes);
     }
 
     private async Task Deliver(DictateResponse result, double seconds, OperationTracker.Lease operation, DictationOptions options,
@@ -772,7 +774,7 @@ internal sealed class DictationController
         bar.ShowThinking(); Raise();
         try
         {
-            var result = await Client.BetaAsync(id, true, targetApp, options.Route, operation.Token, options.Variants);
+            var result = await Client.BetaAsync(id, true, targetApp, options.Route, operation.Token, options.Variants, host.BackupRoutes);
             if (operations.IsCurrent(operation)) {
                 if (ShowBetaQuestions(result, options)) return;
                 ClearBeta();
