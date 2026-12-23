@@ -2,6 +2,14 @@
 
 每个版本的安装包都在 [Releases](https://github.com/FlaxXTT/Typeleast/releases) 页面。
 
+## 2.1.69（2026-12-23）
+
+- macOS 与 Windows：全仓代码审计修复 10 项显性 Bug（`B1`–`B10`）并升级 4 组核心动效与交互体验：
+  - **共享服务（Node）**：修复 MLX 本地识别器用户主动取消后永久停留在 `error` 态的问题，`readOutput` 改为按行循环解析防止多行粘包误杀 worker；`VoicePolishService.waitForSlot` 改为事件唤醒队列，消除 50ms 轮询。
+  - **录音胶囊（macOS）**：清理 `hide()` / `showEffortHint()` 下的 `retryState` 残留；实装 `PillView.updateElapsed` 实时时间同步；断桥重连（`0.42s` 磁吸合拢 + 涟漪）与 20 点整理波浪顺序衔接不再硬切；静态结果与思考强度提示停留期间自动停止 120Hz `CADisplayLink`；`Thinking` / `Retrying` 阶段保留左侧可点击 `×` 取消按钮。
+  - **窗口与动效（macOS）**：首页重入遮罩适配深色模式、消除首帧空白并补齐 `Cmd+H`（`applicationDidHide`）后重新打开的重播；休息语音条（`IdleBar`）改为固定透明画布 + `CADisplayLink` 内部形变并跟随鼠标屏幕、补齐 `deinit` 释放监听；侧栏页面切换增加方向感平滑位移+渐变且返回首页不再硬切；补齐 `EffortCaretTag` 的 `AXUIElement` 类型守卫、`ThemeRevealOverlay` 0.25s 兜底超时与 `ServiceManager.run` 并发读管道防死锁。
+  - **Windows 11 x64**：对齐 macOS 30 分钟长录音上限、连续 2 分钟静音自动结束（不覆盖剪贴板、历史保留原文可重新整理）、备用整理模型自动容灾、零密钥泄露 `--agent-check` 诊断桥；悬浮录音条与休息语音条改用固定透明画布避免逐帧 `MoveWindow` 与 GPU FBO 重建、静态结果态自动停止渲染循环、拓宽胶囊内标签裁切宽度；撤销提示条改为跟随鼠标屏幕并按物理像素定位；首页遮罩适配深色模式并修复快速切主题残影叠加；精简设置页与提示词页冗余说明文案。
+
 ## 2.1.68（2026-12-22）
 
 - macOS 与 Windows：将「Harness eq / Harness EQ」统一重命名为更直观的 **「技能与 MCP」**（英文 **`Skills & MCP`**），macOS 设置侧栏图标同步更换为 `puzzlepiece.extension`。
