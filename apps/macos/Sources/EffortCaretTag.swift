@@ -333,7 +333,8 @@ final class EffortCaretTag {
         let systemWide = AXUIElementCreateSystemWide()
         var ref: CFTypeRef?
         guard AXUIElementCopyAttributeValue(systemWide, kAXFocusedUIElementAttribute as CFString, &ref) == .success,
-              let ref else { return nil }
+              let ref,
+              CFGetTypeID(ref) == AXUIElementGetTypeID() else { return nil }
         return (ref as! AXUIElement)
     }
 

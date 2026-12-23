@@ -191,7 +191,7 @@ internal sealed class SettingsPage : IPage
             Theme.SettingRow(L10n.T("服务商"), null, preset),
             Theme.SettingRow(L10n.T("接口地址"), Theme.Text(L10n.T("需要 https（本机可用 http://127.0.0.1）"), 12, Theme.Grey), baseUrl),
             Theme.SettingRow("API Key", keyStatus, Theme.Row(8, key, saveKey)),
-            Theme.SettingRow(L10n.T("模型"), Theme.Text(L10n.T("填模型 ID，或点「获取列表」"), 12, Theme.Grey), Theme.Row(8, model, modelList, fetch)),
+            Theme.SettingRow(L10n.T("模型"), null, Theme.Row(8, model, modelList, fetch)),
             Theme.Row(10, test, llmStatus),
             missing);
 
@@ -284,11 +284,11 @@ internal sealed class SettingsPage : IPage
         AddTab(L10n.T("听写"), dictationCards);
         AddTab(L10n.T("翻译设置"),
             Section(L10n.T("快捷键翻译"),
-                Theme.SettingRow(L10n.T("翻译快捷键"), Theme.Text(L10n.T("不能与听写键相同。"), 12, Theme.Grey), translateKey),
+                Theme.SettingRow(L10n.T("翻译快捷键"), null, translateKey),
                 Theme.SettingRow(L10n.T("翻译成"), null, translateTarget)),
             Section(L10n.T("选中即翻译"),
                 Theme.SettingRow(L10n.T("显示翻译按钮"),
-                    Theme.Text(L10n.T("用鼠标选中文字，旁边出现「翻译」按钮，译文在气泡里显示。"), 12, Theme.Grey),
+                    null,
                     Theme.Toggle(s.SelectionTranslate, v => { s.SelectionTranslate = selectionTarget.IsEnabled = v; host.SaveSettings(); })),
                 Theme.SettingRow(L10n.T("首选译文语言"), null, selectionTarget)));
         AddTab(L10n.T("个性化"),

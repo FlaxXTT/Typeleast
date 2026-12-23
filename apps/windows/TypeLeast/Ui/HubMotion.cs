@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -13,6 +14,7 @@ namespace TypeLeast.Ui;
 internal static class HubMotion
 {
     private static readonly float[] BarHeights = [19, 37, 54, 35, 25];
+    private static readonly ConditionalWeakTable<Grid, Image> ActiveThemeOverlays = new();
 
     public static void RevealOnStartup(Grid layer)
     {
@@ -20,6 +22,9 @@ internal static class HubMotion
         var clock = Stopwatch.StartNew();
         var bars = new SkiaSurface((canvas, width, height) =>
         {
+            var dark = Theme.IsDark;
+            var primary = dark ? new SKColor(0xE6, 0xE7, 0xEC) : new SKColor(0x24, 0x21, 0x21);
+            var accent = dark ? new SKColor(0x5B, 0x86, 0xFF) : new SKColor(0x17, 0x46, 0xC8);
             using var paint = new SKPaint { IsAntialias = true };
             for (var index = 0; index < BarHeights.Length; index++)
             {
@@ -28,14 +33,13 @@ internal static class HubMotion
                 var spread = progress < .85f
                     ? .18f + .885f * (1 - MathF.Pow(1 - progress / .85f, 3))
                     : 1.065f - .065f * ((progress - .85f) / .15f);
-                paint.Color = (index == 4 ? new SKColor(0x17, 0x46, 0xc8) : new SKColor(0x24, 0x21, 0x21))
-                    .WithAlpha((byte)(255 * progress));
+                paint.Color = (index == 4 ? accent : primary).WithAlpha((byte)(255 * progress));
                 var half = BarHeights[index] * spread / 2;
                 var centerX = width / 2 + (index - 2) * 16;
                 canvas.DrawRoundRect(centerX - 5, height / 2 - half, 10, half * 2, 5, 5, paint);
             }
         }) { Width = 112, Height = 100, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        var cover = new Border { Background = Brushes.White, Child = bars, IsHitTestVisible = false };
+        var cover = new Border { Background = Theme.HomeWindow, Child = bars, IsHitTestVisible = false };
         layer.Children.Add(cover);
         void Render(object? sender, EventArgs args)
         {
@@ -55,6 +59,11 @@ internal static class HubMotion
 
     public static void RevealTheme(Grid layer, Action apply)
     {
+        if (ActiveThemeOverlays.TryGetValue(layer, out var previous))
+        {
+            ActiveThemeOverlays.Remove(layer);
+            layer.Children.Remove(previous);
+        }
         if (!SystemParameters.ClientAreaAnimation || !layer.IsVisible || layer.ActualWidth < 1 || layer.ActualHeight < 1)
         {
             apply();
@@ -80,14 +89,19 @@ internal static class HubMotion
             IsHitTestVisible = false,
             Clip = new CombinedGeometry(GeometryCombineMode.Exclude, new RectangleGeometry(new Rect(0, 0, width, height)), hole),
         };
+        ActiveThemeOverlays.AddOrUpdate(layer, image);
         layer.Children.Add(image);
         apply();
-        var animation = new DoubleAnimation(0, outer, TimeSpan.FromMilliseconds(360))
+        var easing = new CubicEase { EasingMode = EasingMode.EaseInOut };
+        var animX = new DoubleAnimation(0, outer, TimeSpan.FromMilliseconds(360)) { EasingFunction = easing };
+        var animY = new DoubleAnimation(0, outer, TimeSpan.FromMilliseconds(360)) { EasingFunction = easing };
+        animX.Completed += (_, _) =>
         {
-            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseInOut },
+            if (ActiveThemeOverlays.TryGetValue(layer, out var current) && ReferenceEquals(current, image))
+                ActiveThemeOverlays.Remove(layer);
+            layer.Children.Remove(image);
         };
-        animation.Completed += (_, _) => layer.Children.Remove(image);
-        hole.BeginAnimation(EllipseGeometry.RadiusXProperty, animation);
-        hole.BeginAnimation(EllipseGeometry.RadiusYProperty, animation);
+        hole.BeginAnimation(EllipseGeometry.RadiusXProperty, animX);
+        hole.BeginAnimation(EllipseGeometry.RadiusYProperty, animY);
     }
 }

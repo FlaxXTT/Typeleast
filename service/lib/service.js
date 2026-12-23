@@ -71,6 +71,7 @@ export class VoicePolishService {
     this.logger = options.logger ?? { info: () => {}, warn: () => {}, debug: () => {} };
     this.pending = 0;
     this.queue = 0;
+    this.slotWaiters = [];
     this.version = options.version ?? "0.2.0";
     /** The route of the most recent cleanup, for /health: "custom:<host>" and model id. */
     this.lastRoute = { provider: null, model: null };
@@ -470,6 +471,7 @@ export class VoicePolishService {
       return result;
     } finally {
       this.pending -= 1;
+      this.notifySlotWaiters();
     }
   }
 
@@ -498,13 +500,49 @@ export class VoicePolishService {
     return this.recommender.recommend(request);
   }
 
+  notifySlotWaiters() {
+    while (this.pending < MAX_PENDING && this.slotWaiters.length > 0) {
+      const wake = this.slotWaiters.shift();
+      wake();
+    }
+  }
+
   /** Wait for a free slot without polling. */
   async waitForSlot(signal) {
     const deadlineAt = Date.now() + 15000;
     while (this.pending >= MAX_PENDING) {
       if (signal?.aborted) throw signal.reason ?? new Error("aborted");
-      if (Date.now() > deadlineAt) throw new BackpressureError();
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      const remaining = deadlineAt - Date.now();
+      if (remaining <= 0) throw new BackpressureError();
+      await new Promise((resolve, reject) => {
+        let settled = false;
+        const cleanup = () => {
+          clearTimeout(timer);
+          signal?.removeEventListener("abort", onAbort);
+          const idx = this.slotWaiters.indexOf(onSlot);
+          if (idx >= 0) this.slotWaiters.splice(idx, 1);
+        };
+        const onSlot = () => {
+          if (settled) return;
+          settled = true;
+          cleanup();
+          resolve();
+        };
+        const onAbort = () => {
+          if (settled) return;
+          settled = true;
+          cleanup();
+          reject(signal.reason ?? new Error("aborted"));
+        };
+        const timer = setTimeout(() => {
+          if (settled) return;
+          settled = true;
+          cleanup();
+          reject(new BackpressureError());
+        }, remaining);
+        this.slotWaiters.push(onSlot);
+        signal?.addEventListener("abort", onAbort, { once: true });
+      });
     }
   }
 }

@@ -78,6 +78,11 @@ final class HubWindowController: NSObject, NSWindowDelegate {
 
     func applicationDidBecomeActive() { playHomePresentationIfVisible() }
 
+    func applicationDidHide() {
+        homePresentationPending = true
+        model.homePresentationSuspended = true
+    }
+
     func show(page: HubPage = .home) {
         if model.settings.needsPractice && page != .settings { model.actions?.showOnboarding(); return }
         if window == nil { window = makeWindow() }
@@ -245,7 +250,15 @@ struct HubRootView: View {
                 .frame(width: Theme.sidebarWidth - 8)
                 .background(RoundedRectangle(cornerRadius: Theme.sidebarRadius).fill(sidebarColor))
                 .padding(EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 0))
-            HubPageTransition(selection: model.page, animate: model.page != .home) { page in
+            HubPageTransition(selection: model.page, animate: !homeCovered, order: { page in
+                switch page {
+                case .home, .settings: return 0
+                case .history: return 1
+                case .vocabulary: return 2
+                case .prompts: return 3
+                case .meetings: return 4
+                }
+            }) { page in
                 Group {
                     switch page {
                     case .home, .settings:

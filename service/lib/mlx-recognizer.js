@@ -40,7 +40,7 @@ export class MlxRecognizer {
   prepare(signal) {
     if (this.phase === 'ready' && this.child) return Promise.resolve('ready');
     if (this.preparing) return this.preparing;
-    const abort = () => this.stop();
+    const abort = () => this.stop({ cancelled: true });
     signal?.addEventListener('abort', abort, { once: true });
     this.preparing = (async () => {
       try {
@@ -56,11 +56,17 @@ export class MlxRecognizer {
         child.stdout.on('data', data => this.readOutput(child, data));
         child.on('error', () => this.workerStopped(child));
         child.on('close', () => this.workerStopped(child));
-        const ready = await this.waitForMessage(START_TIMEOUT_MS);
+        const ready = await this.waitForMessage(START_TIMEOUT_MS, signal);
         if (ready.ready !== true || this.child !== child) throw failure('model-load-failed', 'MLX worker did not become ready');
         this.phase = 'ready'; this.error = null;
       } catch (error) {
-        this.stop(); this.phase = 'error'; this.error = 'MLX worker could not start';
+        const cancelled = Boolean(signal?.aborted);
+        this.stop({ cancelled });
+        if (cancelled) {
+          this.phase = 'idle'; this.error = null;
+        } else {
+          this.phase = 'error'; this.error = 'MLX worker could not start';
+        }
       }
       return this.phase;
     })().finally(() => { signal?.removeEventListener('abort', abort); this.preparing = null; });
@@ -77,7 +83,7 @@ export class MlxRecognizer {
         signal?.removeEventListener('abort', abort);
         if (error) reject(error); else resolve(value);
       };
-      const abort = () => { finish(signal.reason ?? failure('cancelled', 'cancelled')); this.stop(); };
+      const abort = () => { finish(signal.reason ?? failure('cancelled', 'cancelled')); this.stop({ cancelled: true }); };
       const timer = setTimeout(() => { finish(failure('model-timeout', 'MLX worker timed out')); this.stop(); }, timeout);
       this.pending = { finish };
       signal?.addEventListener('abort', abort, { once: true });
@@ -89,16 +95,18 @@ export class MlxRecognizer {
     if (child !== this.child) return;
     this.input = Buffer.concat([this.input, chunk]);
     if (this.input.length > MAX_RESPONSE_BYTES) { this.stop(); return; }
-    const newline = this.input.indexOf(10);
-    if (newline < 0) return;
-    const line = this.input.subarray(0, newline);
-    this.input = this.input.subarray(newline + 1);
-    try {
-      const message = JSON.parse(line.toString('utf8'));
-      if (!this.pending || this.input.length) { this.stop(); return; }
-      if (message.error) { this.pending.finish(failure('model-failed', 'MLX recognition failed')); this.stop(); }
-      else this.pending.finish(null, message);
-    } catch { this.stop(); }
+    while (this.child === child) {
+      const newline = this.input.indexOf(10);
+      if (newline < 0) return;
+      const line = this.input.subarray(0, newline);
+      this.input = this.input.subarray(newline + 1);
+      try {
+        const message = JSON.parse(line.toString('utf8'));
+        if (!this.pending) { this.stop(); return; }
+        if (message.error) { this.pending.finish(failure('model-failed', 'MLX recognition failed')); this.stop(); return; }
+        this.pending.finish(null, message);
+      } catch { this.stop(); return; }
+    }
   }
 
   workerStopped(child) {
@@ -108,12 +116,12 @@ export class MlxRecognizer {
     if (this.phase === 'ready') this.phase = 'error';
   }
 
-  stop() {
+  stop({ cancelled = false } = {}) {
     const child = this.child;
     this.child = null; this.input = Buffer.alloc(0);
     child?.kill('SIGKILL');
     this.pending?.finish(failure('model-failed', 'MLX worker stopped'));
-    if (this.phase === 'ready') this.phase = 'error';
+    if (this.phase === 'ready' && !cancelled) this.phase = 'error';
   }
 
   async transcribe(audio, language = 'auto', signal) {
@@ -122,7 +130,7 @@ export class MlxRecognizer {
     if (!this.definition.languages.includes(language)) language = 'auto';
     const chunks = audio.length > MAX_WORKER_AUDIO_BYTES ? splitWavChunks(audio) : [{ offsetSamples: 0, wav: audio }];
     if (chunks.some(chunk => chunk.wav.length > MAX_WORKER_AUDIO_BYTES)) throw failure('invalid-audio', 'invalid audio size');
-    const abortPreparing = () => this.stop();
+    const abortPreparing = () => this.stop({ cancelled: true });
     signal?.addEventListener('abort', abortPreparing, { once: true });
     let phase;
     try { phase = await this.prepare(signal); } finally { signal?.removeEventListener('abort', abortPreparing); }

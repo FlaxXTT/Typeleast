@@ -25,15 +25,13 @@ internal sealed class IdleBar : Window
         ShowActivated = false;
         Focusable = false;
         ResizeMode = ResizeMode.NoResize;
-        SizeToContent = SizeToContent.WidthAndHeight;
+        SizeToContent = SizeToContent.Manual;
+        Width = IdleVoiceView.CanvasWidth;
+        Height = IdleVoiceView.CanvasHeight;
         UseLayoutRounding = true;
-        voice = new IdleVoiceView(host.Toggle, () => L10n.T("开始听写") + "  " + host.HotkeyLabel)
-        {
-            Margin = new Thickness(12),
-        };
+        voice = new IdleVoiceView(host.Toggle, () => L10n.T("开始听写") + "  " + host.HotkeyLabel);
         Content = voice;
         SourceInitialized += (_, _) => Native.MakeNoActivate(new WindowInteropHelper(this).Handle);
-        SizeChanged += (_, _) => Place();
         IsVisibleChanged += (_, _) => { if (IsVisible) Place(); else voice.Reset(); };
         DpiChanged += (_, _) => Dispatcher.InvokeAsync(Place);
         Closed += (_, _) => voice.Dispose();
@@ -45,14 +43,17 @@ internal sealed class IdleBar : Window
         if (handle == IntPtr.Zero || !Native.GetWindowRect(handle, out var rect)) return;
         var screen = System.Windows.Forms.Screen.FromPoint(System.Windows.Forms.Cursor.Position);
         var area = screen.WorkingArea;
-        var scale = VisualTreeHelper.GetDpi(this).DpiScaleY;
         Native.MoveWindow(handle, area.Left + (area.Width - (rect.Right - rect.Left)) / 2,
-            area.Bottom - (rect.Bottom - rect.Top) - (int)Math.Round(12 * scale));
+            area.Bottom - (rect.Bottom - rect.Top));
     }
 }
 
 internal sealed class IdleVoiceView : Decorator, IDisposable
 {
+    public const double CanvasWidth = 356;
+    public const double CanvasHeight = 58;
+    private const double BottomMargin = 12;
+
     private readonly Action onClick;
     private readonly Func<string> hint;
     private readonly Stopwatch clock = new();
@@ -79,21 +80,32 @@ internal sealed class IdleVoiceView : Decorator, IDisposable
         StopAnimation();
         hovering = false;
         expansion = 0;
-        InvalidateMeasure();
         drawing.Redraw();
+    }
+
+    private Rect CapsuleRect(double surfaceW = CanvasWidth, double surfaceH = CanvasHeight)
+    {
+        var expandedWidth = Math.Clamp(SkiaLabel.Measure(hint(), 12) + 62, 176, 330);
+        var cw = 56 + (expandedWidth - 56) * expansion;
+        var ch = 16 + 18 * expansion;
+        return new Rect((surfaceW - cw) / 2.0, surfaceH - BottomMargin - ch, cw, ch);
     }
 
     protected override Size MeasureOverride(Size available)
     {
-        var expandedWidth = Math.Clamp(SkiaLabel.Measure(hint(), 12) + 62, 176, 330);
-        var size = new Size(56 + (expandedWidth - 56) * expansion, 16 + 18 * expansion);
+        var size = new Size(CanvasWidth, CanvasHeight);
         base.MeasureOverride(size);
         return size;
     }
 
-    private void Paint(SKCanvas canvas, float width, float height)
+    private void Paint(SKCanvas canvas, float surfaceW, float surfaceH)
     {
-        if (width < 2 || height < 2) return;
+        if (surfaceW < 2 || surfaceH < 2) return;
+        var rect = CapsuleRect(surfaceW, surfaceH);
+        var width = (float)rect.Width;
+        var height = (float)rect.Height;
+        canvas.Save();
+        canvas.Translate((float)rect.X, (float)rect.Y);
         var mid = height / 2;
         var shade = (byte)Math.Round(128 * (1 - expansion));
         using var paint = new SKPaint
@@ -121,16 +133,18 @@ internal sealed class IdleVoiceView : Decorator, IDisposable
         if (opacity > 0 && width > labelX + 10)
             SkiaLabel.Draw(canvas, hint(), labelX, mid, 12, new SKColor(247, 247, 247, (byte)(opacity * 255)),
                 maximum: width - labelX - 10, align: SKTextAlign.Left);
+        canvas.Restore();
     }
 
     protected override HitTestResult? HitTestCore(PointHitTestParameters parameters)
     {
         var point = parameters.HitPoint;
-        var radius = ActualHeight / 2;
-        if (radius <= 0 || !new Rect(0, 0, ActualWidth, ActualHeight).Contains(point)) return null;
-        var centerX = Math.Clamp(point.X, radius, Math.Max(radius, ActualWidth - radius));
+        var rect = CapsuleRect(ActualWidth > 0 ? ActualWidth : CanvasWidth, ActualHeight > 0 ? ActualHeight : CanvasHeight);
+        var radius = rect.Height / 2;
+        if (radius <= 0 || !rect.Contains(point)) return null;
+        var centerX = Math.Clamp(point.X, rect.Left + radius, Math.Max(rect.Left + radius, rect.Right - radius));
         var dx = point.X - centerX;
-        var dy = point.Y - radius;
+        var dy = point.Y - (rect.Top + radius);
         return dx * dx + dy * dy <= radius * radius ? new PointHitTestResult(this, point) : null;
     }
 
@@ -143,7 +157,6 @@ internal sealed class IdleVoiceView : Decorator, IDisposable
         {
             expansion = value ? 1 : 0;
             StopAnimation();
-            InvalidateMeasure();
             drawing.Redraw();
             return;
         }
@@ -164,7 +177,6 @@ internal sealed class IdleVoiceView : Decorator, IDisposable
             expansion = target;
             StopAnimation();
         }
-        InvalidateMeasure();
         drawing.Redraw();
     }
 

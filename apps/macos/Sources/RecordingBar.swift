@@ -176,6 +176,7 @@ struct RecordingBarModel {
 
     var isVisible: Bool { phase != .hidden }
     var showsRecordingControls: Bool { phase == .recording && mode == .handsFree }
+    var showsCancelButton: Bool { showsRecordingControls || (phase == .thinking && !isStartingMicrophone) }
     var isDictationThinking: Bool { thinkingActivity == .transcription || thinkingActivity == .cleanup }
     var thinkingTitle: String {
         if let retryState { return retryState.offline ? "Offline" : "Retrying" }
@@ -294,6 +295,7 @@ struct RecordingBarModel {
     mutating func showEffortHint(_ label: String) {
         isProcessingCapture = false
         thinkingActivity = nil
+        retryState = nil
         isStartingMicrophone = false
         resultText = RecordingBarFormat.summary(label, limit: 28)
         warning = false
@@ -312,6 +314,7 @@ struct RecordingBarModel {
         phase = .hidden
         isProcessingCapture = false
         thinkingActivity = nil
+        retryState = nil
         destination = ""
         detail = ""
         badge = ""
@@ -403,23 +406,20 @@ final class PillView: NSView {
         needsDisplay = true
     }
 
+    private var liveElapsed: Double = 0
+
     func updateElapsed(_ elapsed: Double) {
-        guard model.phase == .recording else { return }
-        if abs(model.elapsed - elapsed) >= 0.01 {
-            // Update elapsed in place without re-running model didSet or copying history.
-            _ = elapsed
+        guard model.phase == .recording, elapsed.isFinite, elapsed >= 0 else { return }
+        if abs(liveElapsed - elapsed) >= 0.01 {
+            liveElapsed = elapsed
         }
     }
 
     var model = RecordingBarModel() {
         didSet {
+            liveElapsed = model.elapsed
             if model.phase != oldValue.phase || model.mode != oldValue.mode || model.isStartingMicrophone != oldValue.isStartingMicrophone {
                 phaseChanged(from: oldValue)
-            }
-            if model.thinkingActivity != oldValue.thinkingActivity {
-                certificationBeganAt = model.thinkingActivity == .cleanup ? phaseElapsed : nil
-                pasteFinaleBeganAt = nil
-                onPasteFinaleFinished = nil
             }
             if model.retryState != oldValue.retryState {
                 if model.retryState != nil {
@@ -429,6 +429,17 @@ final class PillView: NSView {
                     retryCycleBeganAt = nil
                     reconnectedAt = phaseElapsed
                 }
+            }
+            if model.thinkingActivity != oldValue.thinkingActivity {
+                if model.thinkingActivity == .cleanup {
+                    // Sequence retry-reconnect snap (0.42s) before lifting into cleanup wave so animations never hard-cut.
+                    let snapEnd = (!reduceMotion && reconnectedAt != nil) ? (reconnectedAt! + Self.reconnectSnapDuration) : phaseElapsed
+                    certificationBeganAt = max(phaseElapsed, snapEnd)
+                } else {
+                    certificationBeganAt = nil
+                }
+                pasteFinaleBeganAt = nil
+                onPasteFinaleFinished = nil
             }
             // The animation clock paints recording frames. Audio samples must
             // not schedule another independent series of redraws between them.
@@ -454,6 +465,7 @@ final class PillView: NSView {
     private var pasteFinaleBeganAt: TimeInterval?
     private var onPasteFinaleFinished: (() -> Void)?
     private static let pasteFinaleDuration: TimeInterval = 0.62
+    static let reconnectSnapDuration: TimeInterval = 0.42
     private var lastAdvancedAt = ProcessInfo.processInfo.systemUptime
     private static let ink = VoiceBarPalette.ink
     private var cancelHover = false
@@ -546,6 +558,7 @@ final class PillView: NSView {
         let settled: (CGFloat, CGFloat, CGFloat) = (8, Self.stackedDictationTitleScale, 1)
         guard !reduceMotion, let certificationBeganAt else { return settled }
         let elapsed = phaseElapsed - certificationBeganAt
+        guard elapsed > 0 else { return (0, Self.recognitionTitleScale, 0) }
         guard elapsed < 0.395 else { return settled }
 
         func ease(_ fraction: TimeInterval) -> CGFloat {
@@ -575,11 +588,13 @@ final class PillView: NSView {
             return model.mode.width + (limit - model.elapsed <= countdownSeconds ? 40 : 0)
         case .thinking:
             if model.isStartingMicrophone { return VoiceBarGeometry.starting.width }
+            let cancelSpace: CGFloat = model.showsCancelButton ? 24 : 0
             if model.isProcessingCapture || model.detail.isEmpty {
                 let textWidth = thinkingTextWidth(for: model)
-                return max(thinkingWidth, textWidth + thinkingWaveGap + thinkingWaveWidth + 26)
+                let leftInset: CGFloat = model.showsCancelButton ? 34 : 13
+                return max(thinkingWidth + cancelSpace, leftInset + textWidth + thinkingWaveGap + thinkingWaveWidth + 13)
             }
-            return 94 + min(220, ceil((model.detail as NSString).size(withAttributes: [.font: processingFont]).width))
+            return 94 + cancelSpace + min(220, ceil((model.detail as NSString).size(withAttributes: [.font: processingFont]).width))
         case .selectionCount:
             return ceil((model.resultText as NSString).size(withAttributes: [.font: resultFont]).width) + 36
         case .result:
@@ -717,7 +732,7 @@ final class PillView: NSView {
                 waveform.reset()
             }
         }
-        cancelButton.isHidden = !model.showsRecordingControls
+        cancelButton.isHidden = !model.showsCancelButton
         stopButton.isHidden = !model.showsRecordingControls
         needsLayout = true
     }
@@ -796,7 +811,7 @@ final class PillView: NSView {
         case .hidden:
             return
         case .recording:
-            drawRecording(model, waveform: waveform, width: box.width, in: box)
+            drawRecording(model, waveform: waveform, width: box.width, in: box, elapsed: liveElapsed)
         case .thinking:
             if model.isStartingMicrophone {
                 drawStarting(in: box)
@@ -831,12 +846,16 @@ final class PillView: NSView {
                           showsCancel: false, collapse: blend, alpha: outgoingAlpha)
         }
         if blend > 0.005 {
-            drawThinking(in: box, alpha: blend)
+            drawThinking(in: box, alpha: blend, showsCancel: false)
+        }
+        if model.showsCancelButton {
+            drawCancel(alpha: handoff.model.showsRecordingControls ? 1 : blend)
         }
     }
 
     private func drawRecording(_ recording: RecordingBarModel, waveform: VoiceWaveform, width: CGFloat, in box: NSRect,
-                               showsCancel: Bool = true, collapse: CGFloat = 0, alpha: CGFloat = 1) {
+                               showsCancel: Bool = true, collapse: CGFloat = 0, alpha: CGFloat = 1,
+                               elapsed overrideElapsed: Double? = nil) {
         let content = NSRect(x: box.midX - width / 2, y: box.minY, width: width, height: box.height)
         let handsFree = recording.mode == .handsFree
         let stop = NSRect(x: content.maxX - Self.buttonSize - 4, y: content.midY - Self.buttonSize / 2,
@@ -858,7 +877,7 @@ final class PillView: NSView {
                 context.strokePath()
             }
         }
-        let remaining = limitSeconds - recording.elapsed
+        let remaining = limitSeconds - (overrideElapsed ?? recording.elapsed)
         let countingDown = countdownInsideCapsule && remaining <= Self.countdownSeconds
         let waveX = content.minX + (recording.mode.width - VoiceBarGeometry.waveform.width) / 2
         drawWaveform(NSRect(x: waveX, y: content.midY - VoiceBarGeometry.waveform.height / 2,
@@ -872,14 +891,18 @@ final class PillView: NSView {
         }
     }
 
-    private func drawThinking(in box: NSRect, alpha: CGFloat = 1) {
+    private func drawThinking(in box: NSRect, alpha: CGFloat = 1, showsCancel: Bool = true) {
+        if showsCancel && model.showsCancelButton {
+            drawCancel(alpha: alpha)
+        }
         if model.isProcessingCapture || model.detail.isEmpty {
             guard let context = NSGraphicsContext.current?.cgContext else { return }
             let cleanup = model.thinkingActivity == .cleanup
             let isRetrying = model.retryState != nil
             let motion = certificationMotion
             let textWidth = Self.thinkingTextWidth(for: model)
-            let x = box.midX - (textWidth + Self.thinkingWaveGap + Self.thinkingWaveWidth) / 2
+            let contentMidX = model.showsCancelButton ? (box.minX + 28 + box.maxX) / 2 : box.midX
+            let x = contentMidX - (textWidth + Self.thinkingWaveGap + Self.thinkingWaveWidth) / 2
             let subtitle = model.thinkingSubtitle
             let titleLift = isRetrying ? 7 : (model.isDictationThinking ? motion.lift : (subtitle == nil ? 0 : 7))
             let titleFont = model.isDictationThinking ? Self.dictationThinkingFont : Self.thinkingFont
@@ -902,7 +925,7 @@ final class PillView: NSView {
             }
             let waveStart = x + textWidth + Self.thinkingWaveGap + Self.thinkingWaveRadius
             let reconnectAge = reconnectedAt.map { phaseElapsed - $0 }
-            let inReconnectSnap = !reduceMotion && reconnectAge != nil && (reconnectAge ?? 1) < 0.65
+            let inReconnectSnap = !reduceMotion && reconnectAge != nil && (reconnectAge ?? 1) < Self.reconnectSnapDuration
             if isRetrying || inReconnectSnap {
                 drawRetryBridgeDots(start: waveStart, centerY: box.midY,
                                     reconnectingAge: isRetrying ? nil : reconnectAge,
@@ -916,8 +939,9 @@ final class PillView: NSView {
             }
             return
         }
-        drawThinkingDots(count: 3, start: box.minX + 29, centerY: box.midY, spacing: 10, radius: 2.4, alpha: alpha)
-        let x: CGFloat = box.minX + 65
+        let lead: CGFloat = model.showsCancelButton ? 24 : 0
+        drawThinkingDots(count: 3, start: box.minX + 29 + lead, centerY: box.midY, spacing: 10, radius: 2.4, alpha: alpha)
+        let x: CGFloat = box.minX + 65 + lead
         drawProcessingText(model.detail, x: x, width: max(0, box.maxX - x - 29), in: box, alpha: alpha)
     }
 
@@ -954,8 +978,8 @@ final class PillView: NSView {
         }
 
         // Crisp concentric white ripple on magnetic reconnect snap
-        if isSnapping && !reduceMotion && snapT >= 0 && snapT < 0.62 {
-            let u = CGFloat(snapT / 0.62)
+        if isSnapping && !reduceMotion && snapT >= 0 && snapT < Self.reconnectSnapDuration {
+            let u = CGFloat(snapT / Self.reconnectSnapDuration)
             let easeU = 1 - pow(1 - u, 3)
             let ringR = 2.0 + easeU * 13.0
             let ringA = pow(1 - u, 2.2) * 0.58 * overallAlpha
@@ -1050,7 +1074,7 @@ final class PillView: NSView {
 
     private func drawDictationDots(start: CGFloat, centerY: CGFloat, cleanup: Bool, alpha overallAlpha: CGFloat = 1) {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
-        let age = certificationBeganAt.map { phaseElapsed - $0 }
+        let age = certificationBeganAt.map { max(0, phaseElapsed - $0) }
         let count = cleanup ? Self.cleanupWaveDotCount : Self.recognitionDotCount
         let progress: CGFloat = cleanup ? (reduceMotion ? 1 : CGFloat(min(1, max(0, (age ?? 0) / 0.20)))) : 0
         let packing = progress * progress * (3 - 2 * progress)
@@ -1349,6 +1373,7 @@ final class RecordingBar {
     private var localMouseMonitor: Any?
     private var currentTake: UUID?
     private var resultAt: TimeInterval?
+    private var resultDismissWork: DispatchWorkItem?
     private var resizing: (from: NSRect, to: NSRect, start: TimeInterval)?
     private var lastCountdownSecond: Int?
 
@@ -1698,7 +1723,8 @@ final class RecordingBar {
             self.present()
             self.stopTimer()
             self.stopPointerTracking()
-            self.startTimer()
+            self.scheduleResultDismissal()
+            if self.resizing != nil { self.startTimer() }
         }
     }
 
@@ -1715,8 +1741,21 @@ final class RecordingBar {
             self.present()
             self.stopTimer()
             self.stopPointerTracking()
-            self.startTimer()
+            self.scheduleResultDismissal()
+            if self.resizing != nil { self.startTimer() }
         }
+    }
+
+    private func scheduleResultDismissal() {
+        resultDismissWork?.cancel()
+        let hold = model.isEffortHint ? Self.effortHold : (model.warning ? Self.warningHold : Self.resultHold)
+        let token = fadeToken
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, self.fadeToken == token, !self.isDismissing, self.model.phase == .result else { return }
+            self.fadeOut()
+        }
+        resultDismissWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + hold, execute: work)
     }
 
     /// Immediately show the count, then dismiss without a display timer.
@@ -1823,7 +1862,7 @@ final class RecordingBar {
         ensurePillCanvasCovers(frame)
         pill.setCapsuleFrameInSuperview(frame)
         (target.contentView as? RecordingOverlayHost)?.updateCapsuleGeometry(frame)
-        if model.showsRecordingControls { updatePointerPassthrough() }
+        if model.showsCancelButton { updatePointerPassthrough() }
     }
 
     private func present(animated: Bool = true) {
@@ -1898,14 +1937,14 @@ final class RecordingBar {
 
     private func updatePointerPassthrough() {
         guard let panelBox, let pillBox else { return }
-        let inside = model.showsRecordingControls
+        let inside = model.showsCancelButton
             && VoiceBarGeometry.contains(NSEvent.mouseLocation, in: panelBox.convertToScreen(pillBox.capsuleFrameInSuperview))
         let ignore = isDismissing || !inside
         if panelBox.ignoresMouseEvents != ignore { panelBox.ignoresMouseEvents = ignore }
     }
 
     private func startPointerTracking() {
-        guard model.showsRecordingControls else { stopPointerTracking(); return }
+        guard model.showsCancelButton else { stopPointerTracking(); return }
         if globalMouseMonitor == nil {
             globalMouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged, .rightMouseDragged]) { [weak self] _ in
                 self?.updatePointerPassthrough()
@@ -1969,6 +2008,11 @@ final class RecordingBar {
                                     height: mix(motion.from.height, motion.to.height)), to: panelBox)
             if elapsed >= 1 { resizing = nil }
         }
+        // Static .result / effort hint holds need zero 120Hz CADisplayLink wakeups once resize finishes.
+        if model.phase == .result && resizing == nil {
+            stopTimer()
+            return
+        }
         let hold = model.isEffortHint ? Self.effortHold : (model.warning ? Self.warningHold : Self.resultHold)
         if !isDismissing, model.phase == .result, let resultAt, now - resultAt >= hold {
             fadeOut()
@@ -1985,12 +2029,14 @@ final class RecordingBar {
             }
         }
         pill.advance(at: now)
-        if model.showsRecordingControls { updatePointerPassthrough() }
+        if model.showsCancelButton { updatePointerPassthrough() }
     }
 
     private func cancelPendingFade() {
         fadeToken += 1
         isDismissing = false
+        resultDismissWork?.cancel()
+        resultDismissWork = nil
     }
 
     private func fadeOut(phase: RecordingBarModel.Phase = .result, duration: TimeInterval = RecordingBar.fadeDuration) {

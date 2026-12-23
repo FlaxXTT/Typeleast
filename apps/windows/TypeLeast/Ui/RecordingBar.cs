@@ -42,16 +42,17 @@ internal sealed class RecordingBar : Window
         ShowInTaskbar = false;
         ShowActivated = false;
         ResizeMode = ResizeMode.NoResize;
-        SizeToContent = SizeToContent.WidthAndHeight;
+        SizeToContent = SizeToContent.Manual;
+        Width = PillView.CanvasWidth;
+        Height = PillView.CanvasHeight;
         Focusable = false;
         UseLayoutRounding = true;
 
-        pill = new PillView(host.Cancel, host.Toggle) { Margin = new Thickness(12) };
+        pill = new PillView(host.Cancel, host.Toggle, fixedCanvas: true);
         Content = pill;
 
         hideTimer.Tick += (_, _) => { hideTimer.Stop(); StopAnimation(); Hide(); };
         SourceInitialized += (_, _) => TypeLeast.Native.MakeNoActivate(new WindowInteropHelper(this).Handle);
-        SizeChanged += (_, _) => Place();
         DpiChanged += (_, _) => Dispatcher.InvokeAsync(() => Place());
         Closed += (_, _) => { StopAnimation(); pill.Dispose(); };
     }
@@ -166,7 +167,11 @@ internal sealed class RecordingBar : Window
             var left = AudioRecorder.MaxSeconds - (DateTime.UtcNow - startedAt).TotalSeconds;
             pill.Advance(r.Voice, left <= 15 ? Math.Max(0, (int)Math.Ceiling(left)) : null, dt);
         }
-        else pill.Advance(VoiceLevel.Quiet, null, dt);
+        else
+        {
+            pill.Advance(VoiceLevel.Quiet, null, dt);
+            if (pill.IsStaticSettled) StopAnimation();
+        }
     }
 }
 
@@ -186,6 +191,9 @@ internal sealed class PillView : System.Windows.Controls.Decorator, IDisposable
 {
     private enum Look { Opening, Recording, Morphing, Thinking, Pasting, Effort, Result }
 
+    public const double CanvasWidth = 368;
+    public const double CanvasHeight = 76;
+
     private const float SmallHeight = 34, WorkingHeight = 52, ButtonSize = 24;
     private static readonly SKColor Surface = new(12, 11, 11);
     private static readonly SKColor White = new(247, 247, 247);
@@ -193,6 +201,7 @@ internal sealed class PillView : System.Windows.Controls.Decorator, IDisposable
     private static readonly string[] Stages = ["Musing", "Mulling", "Reflect"];
     private readonly Action onCancel;
     private readonly Action onStop;
+    private readonly bool fixedCanvas;
     private readonly VoiceWaveform waveform = new();
     private readonly SkiaSurface drawing;
     private Look look = Look.Recording;
@@ -200,6 +209,7 @@ internal sealed class PillView : System.Windows.Controls.Decorator, IDisposable
     private string text = "";
     private int? countdown;
     private bool warning;
+    private bool resizing;
     private float width;
     private float height;
     private double phase;
@@ -207,10 +217,13 @@ internal sealed class PillView : System.Windows.Controls.Decorator, IDisposable
     private Rect stopRect = Rect.Empty;
     private Point pointer = new(-1, -1);
 
-    public PillView(Action onCancel, Action onStop, bool allowAcceleration = true)
+    public bool IsStaticSettled => look is Look.Result or Look.Effort && !resizing;
+
+    public PillView(Action onCancel, Action onStop, bool allowAcceleration = true, bool fixedCanvas = false)
     {
         this.onCancel = onCancel;
         this.onStop = onStop;
+        this.fixedCanvas = fixedCanvas;
         Focusable = false;
         drawing = new SkiaSurface(Paint, allowAcceleration) { IsHitTestVisible = false };
         Child = drawing;
@@ -282,36 +295,47 @@ internal sealed class PillView : System.Windows.Controls.Decorator, IDisposable
     {
         var targetWidth = look switch
         {
-            Look.Opening or Look.Recording => 128 + (countdown is null ? 0 : 38) + (badge.Length == 0 ? 0 : Math.Min(108, badge.Length * 7 + 12)),
+            Look.Opening or Look.Recording => 128 + (countdown is null ? 0 : 38) + (badge.Length == 0 ? 0 : Math.Min(116, badge.Length * 9 + 18)),
             Look.Thinking or Look.Morphing => text.Length == 0 ? 214 : Math.Clamp(text.Length * 11 + 116, 214, 300),
             Look.Pasting => 90,
             Look.Effort => 144,
             _ => Math.Clamp(text.Length * 9 + 20, 118, 344),
         };
         var targetHeight = look is Look.Thinking or Look.Morphing ? WorkingHeight : SmallHeight;
-        var progress = snap ? 1 : 1 - Math.Exp(-Math.Min(dt, .032) / .047);
+        var progress = snap ? 1 : 1 - Math.Exp(-Math.Min(dt, .05) / .047);
         var nextWidth = width <= 0 ? targetWidth : width + (targetWidth - width) * (float)progress;
         var nextHeight = height <= 0 ? targetHeight : height + (targetHeight - height) * (float)progress;
-        if (Math.Abs(nextWidth - width) > .1 || Math.Abs(nextHeight - height) > .1)
+        if (Math.Abs(targetWidth - nextWidth) <= .15f) nextWidth = targetWidth;
+        if (Math.Abs(targetHeight - nextHeight) <= .15f) nextHeight = targetHeight;
+        resizing = Math.Abs(targetWidth - nextWidth) > .15f || Math.Abs(targetHeight - nextHeight) > .15f;
+        if (Math.Abs(nextWidth - width) > .05f || Math.Abs(nextHeight - height) > .05f)
         {
             width = nextWidth;
             height = nextHeight;
-            InvalidateMeasure();
+            if (!fixedCanvas) InvalidateMeasure();
         }
     }
 
     protected override Size MeasureOverride(Size available)
     {
-        var size = new Size(Math.Ceiling(width > 0 ? width : 128), Math.Ceiling(height > 0 ? height : SmallHeight));
+        var size = fixedCanvas
+            ? new Size(CanvasWidth, CanvasHeight)
+            : new Size(Math.Ceiling(width > 0 ? width : 128), Math.Ceiling(height > 0 ? height : SmallHeight));
         base.MeasureOverride(size);
         return size;
     }
 
     private void Redraw() => drawing.Redraw();
 
-    private void Paint(SKCanvas canvas, float w, float h)
+    private void Paint(SKCanvas canvas, float surfaceW, float surfaceH)
     {
-        if (w < 2 || h < 2) return;
+        if (surfaceW < 2 || surfaceH < 2) return;
+        var w = fixedCanvas ? Math.Clamp(width > 0 ? width : 128f, 2f, surfaceW - 2f) : surfaceW;
+        var h = fixedCanvas ? Math.Clamp(height > 0 ? height : SmallHeight, 2f, surfaceH - 2f) : surfaceH;
+        var ox = fixedCanvas ? (surfaceW - w) / 2f : 0f;
+        var oy = fixedCanvas ? (surfaceH - h) / 2f : 0f;
+        canvas.Save();
+        canvas.Translate(ox, oy);
         using var paint = new SKPaint { Color = Surface, IsAntialias = true };
         var capsule = new SKRect(.5f, .5f, w - .5f, h - .5f);
         canvas.DrawRoundRect(capsule, h / 2, h / 2, paint);
@@ -324,24 +348,25 @@ internal sealed class PillView : System.Windows.Controls.Decorator, IDisposable
         using var outline = new SKRoundRect(capsule, h / 2, h / 2);
         canvas.ClipRoundRect(outline, antialias: true);
         if (look is Look.Recording or Look.Opening)
-            PaintCapture(canvas, paint, w, h);
+            PaintCapture(canvas, paint, w, h, ox, oy);
         else if (look is Look.Morphing or Look.Thinking)
-            PaintThinking(canvas, paint, w, h);
+            PaintThinking(canvas, paint, w, h, ox, oy);
         else if (look == Look.Pasting)
             PaintPaste(canvas, paint, w, h);
         else
             SkiaLabel.Draw(canvas, text, w / 2, h / 2, look == Look.Effort ? 16 : 12,
                 warning && look == Look.Result ? Warm : White, serif: look == Look.Effort, maximum: w - 20);
         canvas.Restore();
+        canvas.Restore();
     }
 
-    private void PaintCapture(SKCanvas canvas, SKPaint paint, float w, float h)
+    private void PaintCapture(SKCanvas canvas, SKPaint paint, float w, float h, float ox, float oy)
     {
         var middle = h / 2;
         var left = 16f;
         var right = w - 16;
-        cancelRect = new Rect(left - ButtonSize / 2, middle - ButtonSize / 2, ButtonSize, ButtonSize);
-        stopRect = new Rect(right - ButtonSize / 2, middle - ButtonSize / 2, ButtonSize, ButtonSize);
+        cancelRect = new Rect(ox + left - ButtonSize / 2, oy + middle - ButtonSize / 2, ButtonSize, ButtonSize);
+        stopRect = new Rect(ox + right - ButtonSize / 2, oy + middle - ButtonSize / 2, ButtonSize, ButtonSize);
         paint.Color = cancelRect.Contains(pointer) ? new SKColor(94, 94, 94) : new SKColor(49, 48, 48);
         canvas.DrawCircle(left, middle, ButtonSize / 2, paint);
         paint.Color = White;
@@ -366,7 +391,8 @@ internal sealed class PillView : System.Windows.Controls.Decorator, IDisposable
         }
 
         paint.Color = White;
-        var center = w / 2 - (countdown is null ? 0 : 16) - (badge.Length == 0 ? 0 : 22);
+        var badgeShift = badge.Length == 0 ? 0f : Math.Min(36f, badge.Length * 3.5f + 12f);
+        var center = w / 2 - (countdown is null ? 0 : 16) - badgeShift;
         for (var i = 0; i < VoiceWaveform.Count; i++)
         {
             var bar = (float)Math.Clamp(waveform.Height(i), 2, 25);
@@ -375,15 +401,20 @@ internal sealed class PillView : System.Windows.Controls.Decorator, IDisposable
             canvas.DrawRoundRect(x - 1, middle - bar / 2, 2, bar, 1, 1, paint);
         }
         if (badge.Length > 0)
-            SkiaLabel.Draw(canvas, badge, center + 45, middle, 9, White, maximum: 52);
+        {
+            var waveRight = center + (VoiceWaveform.Count - 1) * 2f + 8f;
+            var badgeRight = right - ButtonSize / 2 - (countdown is null ? 6f : 34f);
+            var badgeMax = Math.Max(40f, badgeRight - waveRight);
+            SkiaLabel.Draw(canvas, badge, waveRight + badgeMax / 2f, middle, 9.5f, White, maximum: badgeMax);
+        }
         if (countdown is int seconds)
             SkiaLabel.Draw(canvas, seconds.ToString(System.Globalization.CultureInfo.InvariantCulture), right - 27, middle, 11, Warm);
     }
 
-    private void PaintThinking(SKCanvas canvas, SKPaint paint, float w, float h)
+    private void PaintThinking(SKCanvas canvas, SKPaint paint, float w, float h, float ox, float oy)
     {
         var middle = h / 2;
-        cancelRect = new Rect(4, middle - ButtonSize / 2, ButtonSize, ButtonSize);
+        cancelRect = new Rect(ox + 4, oy + middle - ButtonSize / 2, ButtonSize, ButtonSize);
         paint.Color = cancelRect.Contains(pointer) ? new SKColor(84, 84, 84) : new SKColor(46, 46, 46);
         canvas.DrawCircle(16, middle, ButtonSize / 2, paint);
         paint.Color = White;

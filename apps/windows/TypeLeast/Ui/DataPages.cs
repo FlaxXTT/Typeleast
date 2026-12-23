@@ -32,9 +32,7 @@ internal sealed class PromptsPage : IPage
             Theme.Secondary(L10n.T("注册 MCP"), () => _ = RegisterMcp()),
             Theme.Secondary("prompts.chat ↗", () => Shell.Open("https://prompts.chat/")));
         root.Children.Add(Theme.Text("Prompts", 36));
-        root.Children.Add(Theme.Card(Theme.Stack(10,
-            Theme.Text(L10n.T("直接从 prompts.chat MCP 搜索提示词，查看全文或导入为本地 Skill。"), 13, Theme.Grey),
-            actions, status)));
+        root.Children.Add(Theme.Card(Theme.Stack(10, actions, status)));
         root.Children.Add(results);
     }
 

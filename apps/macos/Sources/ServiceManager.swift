@@ -407,10 +407,29 @@ final class ServiceManager {
         p.standardError = FileHandle.nullDevice
         p.standardInput = FileHandle.nullDevice
         do { try p.run() } catch { return nil }
+        let group = DispatchGroup()
+        let lock = NSLock()
+        var outputData = Data()
+        group.enter()
+        DispatchQueue.global(qos: .utility).async {
+            let data = out.fileHandleForReading.readDataToEndOfFile()
+            lock.lock()
+            outputData = data
+            lock.unlock()
+            group.leave()
+        }
         let deadline = Date().addingTimeInterval(timeout)
         while p.isRunning && Date() < deadline { usleep(20_000) }
-        if p.isRunning { p.terminate(); return nil }
+        if p.isRunning {
+            p.terminate()
+            try? out.fileHandleForReading.close()
+            return nil
+        }
+        _ = group.wait(timeout: .now() + 0.5)
         guard p.terminationStatus == 0 else { return nil }
-        return String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        lock.lock()
+        let result = String(decoding: outputData, as: UTF8.self)
+        lock.unlock()
+        return result
     }
 }
