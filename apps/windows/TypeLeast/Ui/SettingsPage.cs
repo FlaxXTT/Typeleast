@@ -297,7 +297,11 @@ internal sealed class SettingsPage : IPage
                 PromptFile("翻译提示词", AppPaths.TranslationPromptName, 8000, "{{to}} 代表目标语言。")));
         AddTab(L10n.T("模型"),
             modelSection,
-            Section(L10n.T("整理选项"), ReviewSetting()),
+            Section(L10n.T("整理选项"),
+                ReviewSetting(),
+                Theme.SettingRow(L10n.T("自动切换备用整理模型"),
+                    Theme.Text(L10n.T("主模型不可用或限流时，自动切换到其他已保存 Key 的服务商。"), 12, Theme.Grey),
+                    Theme.Toggle(s.AutomaticProviderFallback, v => { s.AutomaticProviderFallback = v; host.SaveSettings(); }))),
             Section(L10n.T("整理模型思考能力"),
                 Theme.SettingRow(L10n.T("思考与强度"), thinkingStatus, Theme.Secondary(L10n.T("探测思考能力"), () => _ = ProbeThinking())),
                 thinkingControls),

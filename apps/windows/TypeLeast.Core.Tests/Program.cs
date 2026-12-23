@@ -1086,6 +1086,34 @@ using (var notes = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.B
     Eq("PromptsChatSearchResponse parses count", pc.Count, 1);
     Eq("PromptsChatSearchResponse parses item title and votes", pc.Prompts[0].Title, "Code Review");
     Eq("PromptsChatSearchResponse parses votes", pc.Prompts[0].Votes, 12);
+
+    // BackupRoutes failover ordering, dedup, exclusion, toggle, and cap
+    var bs = new AppSettings { LlmPresetId = "deepseek", AutomaticProviderFallback = true };
+    bs.LlmModels["deepseek"] = "deepseek-chat";
+    bs.LlmModels["zhipu"] = "glm-4-flash";
+    bs.LlmModels["moonshot"] = "moonshot-v1-8k";
+    bs.LlmModels["qwen"] = "qwen-plus";
+    bs.LlmModels["openai"] = "gpt-4o-mini";
+    bs.LlmBaseUrls["openai"] = "http://insecure.example.com/v1"; // rejected: non-HTTPS remote URL
+    bs.LlmModels["ollama"] = "qwen2.5:7b"; // skipped: NeedsKey is false
+    var fakeKeys = new Dictionary<string, string>
+    {
+        ["deepseek"] = "sk-primary",
+        ["zhipu"] = "sk-zhipu",
+        ["moonshot"] = "sk-moonshot",
+        ["qwen"] = "", // skipped: missing key
+        ["openai"] = "sk-openai",
+    };
+    var primary = bs.ActiveRoute(id => fakeKeys.GetValueOrDefault(id));
+    var backups = bs.BackupRoutes(id => fakeKeys.GetValueOrDefault(id), primary);
+    Eq("BackupRoutes skips primary, missing key, ollama, and insecure URL", backups.Count, 2);
+    Eq("BackupRoutes preserves provider order", backups[0].Model, "glm-4-flash");
+    Eq("BackupRoutes includes second valid provider", backups[1].Model, "moonshot-v1-8k");
+    bs.AutomaticProviderFallback = false;
+    Eq("BackupRoutes returns empty when toggle is off", bs.BackupRoutes(id => fakeKeys.GetValueOrDefault(id), primary).Count, 0);
+    bs.AutomaticProviderFallback = true;
+    var (_, backupMetaBytes) = ServiceClient.DictateBody(new byte[] { 1, 2 }, llmBackups: backups);
+    Check("DictateBody embeds llmBackups metadata", backupMetaBytes > 0);
 }
 
 ContextPreferencesTests.Run(Check);

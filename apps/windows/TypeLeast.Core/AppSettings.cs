@@ -48,6 +48,8 @@ public sealed class AppSettings
     public Dictionary<string, string> LlmModels { get; set; } = new();
     public Dictionary<string, LlmModelPreferences> LlmCapabilities { get; set; } = new();
     public bool RecommendPromptModel { get; set; } = true;
+    /// <summary>Automatically fail over to other configured providers when the primary model is unavailable or rate-limited.</summary>
+    public bool AutomaticProviderFallback { get; set; } = true;
     public string ModelMirror { get; set; } = "";
     public string NodePath { get; set; } = "";
     public bool LaunchAtLogin { get; set; }
@@ -120,6 +122,37 @@ public sealed class AppSettings
         var mode = options?.Capability is "alwaysOn" or "alwaysOff" ? "default" : options?.ThinkingMode;
         return new LlmRoute(LlmBaseUrl, LlmModel, key, options?.UsesThinking == true ? options.ReasoningEffort : null,
             mode, mode is not null ? options?.ThinkingControl : null);
+    }
+
+    /// <summary>
+    /// Other configured providers that can serve as per-request failover backups (max 8),
+    /// matching macOS backupLLMRoutes(excluding:). Routes exist in memory only.
+    /// </summary>
+    public List<LlmRoute> BackupRoutes(Func<string, string?> readKey, LlmRoute? excluding = null)
+    {
+        var routes = new List<LlmRoute>();
+        if (!AutomaticProviderFallback) return routes;
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (excluding is not null) seen.Add(PreferencesKey(excluding.BaseUrl, excluding.Model));
+        foreach (var preset in LlmPreset.All)
+        {
+            if (!preset.NeedsKey || preset.Id == LlmPresetId) continue;
+            if (!LlmModels.TryGetValue(preset.Id, out var rawModel)) continue;
+            var model = rawModel.Trim();
+            if (model.Length == 0) continue;
+            var baseUrl = (LlmBaseUrls.TryGetValue(preset.Id, out var savedUrl) && savedUrl.Trim().Length > 0 ? savedUrl : preset.BaseUrl).Trim();
+            if (!LlmPreset.IsAllowedBaseUrl(baseUrl)) continue;
+            var key = readKey(preset.Id) ?? "";
+            if (key.Length == 0) continue;
+            var identity = PreferencesKey(baseUrl, model);
+            if (!seen.Add(identity)) continue;
+            LlmCapabilities.TryGetValue(identity, out var options);
+            var mode = options?.Capability is "alwaysOn" or "alwaysOff" ? "default" : options?.ThinkingMode;
+            routes.Add(new LlmRoute(baseUrl, model, key, options?.UsesThinking == true ? options.ReasoningEffort : null,
+                mode, mode is not null ? options?.ThinkingControl : null));
+            if (routes.Count >= 8) break;
+        }
+        return routes;
     }
 
     public static string PreferencesKey(string address, string model) => address.TrimEnd('/') + "\n" + model;

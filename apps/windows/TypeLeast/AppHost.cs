@@ -115,6 +115,7 @@ internal sealed class AppHost : IDictationHost
     public SpeechStatus? Speech => Health?.Speech;
     public string HotkeyLabel => TapDetector.Label(Settings.Hotkey);
     public LlmRoute? ActiveRoute => Settings.ActiveRoute(Credentials.Read);
+    public IReadOnlyList<LlmRoute> BackupRoutes => Settings.BackupRoutes(Credentials.Read, ActiveRoute);
     public bool LlmConfigured => ActiveRoute is not null;
 
     void IDictationHost.ClearModelAdvice() => advisor.Reset();
@@ -199,7 +200,8 @@ internal sealed class AppHost : IDictationHost
             {
                 if (ActiveRoute is not { } route) return null;
                 var result = await Client.PolishAsync(text, Settings.Language, "prompt", route, target, Settings.VariantsHeader,
-                    cancellation, translatePrompt: AppPaths.ReadTranslationPrompt(), formulaFormat: Settings.NormalizedFormulaFormat);
+                    cancellation, translatePrompt: AppPaths.ReadTranslationPrompt(), formulaFormat: Settings.NormalizedFormulaFormat,
+                    llmBackups: BackupRoutes);
                 // A failed translation comes back as the original text: report it instead of showing it.
                 return result.Fallback ? null : result.InsertableText;
             },

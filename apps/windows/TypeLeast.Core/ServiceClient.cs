@@ -279,13 +279,14 @@ public sealed class ServiceClient
     /// <paramref name="baseline"/> is 提示词模式's draft: the text selected when it started.</summary>
     public static (byte[] Body, int MetaBytes) DictateBody(byte[] wav, string? baseline = null,
         string? targetWindowTitle = null, IReadOnlyList<string>? protectedTerms = null,
-        string? translatePrompt = null)
+        string? translatePrompt = null, IReadOnlyList<LlmRoute>? llmBackups = null)
     {
         var meta = new Dictionary<string, object>();
         if (!string.IsNullOrWhiteSpace(targetWindowTitle)) meta["targetWindowTitle"] = targetWindowTitle[..Math.Min(targetWindowTitle.Length, 200)];
         if (protectedTerms is { Count: > 0 }) meta["protectedTerms"] = protectedTerms;
         if (!string.IsNullOrEmpty(baseline)) meta["baseline"] = baseline;
         if (!string.IsNullOrEmpty(translatePrompt)) meta["translatePrompt"] = translatePrompt;
+        if (llmBackups is { Count: > 0 }) meta["llmBackups"] = llmBackups;
         if (meta.Count == 0) return (wav, 0);
         var json = JsonSerializer.SerializeToUtf8Bytes(meta);
         return ([.. json, .. wav], json.Length);
@@ -296,7 +297,7 @@ public sealed class ServiceClient
         string? translateTo = null, string? variants = null, Action<TaskProgress>? onProgress = null,
         string? baseline = null, string? targetWindowTitle = null,
         IReadOnlyList<string>? protectedTerms = null, string? translatePrompt = null,
-        string? formulaFormat = null) =>
+        string? formulaFormat = null, IReadOnlyList<LlmRoute>? llmBackups = null) =>
         Once(async () =>
         {
             var requestId = Guid.NewGuid().ToString();
@@ -314,7 +315,7 @@ public sealed class ServiceClient
             if (!string.IsNullOrEmpty(translateTo)) headers["x-voice-translate"] = translateTo;
             if (!string.IsNullOrEmpty(variants)) headers["x-voice-variants"] = variants;
             if (!string.IsNullOrEmpty(formulaFormat)) headers["x-voice-formula-format"] = formulaFormat;
-            var (payload, metaBytes) = DictateBody(wav, baseline, targetWindowTitle, protectedTerms, translatePrompt);
+            var (payload, metaBytes) = DictateBody(wav, baseline, targetWindowTitle, protectedTerms, translatePrompt, llmBackups);
             headers["x-voice-meta-bytes"] = metaBytes.ToString(System.Globalization.CultureInfo.InvariantCulture);
             var content = new ByteArrayContent(payload);
             content.Headers.ContentType = new MediaTypeHeaderValue("audio/wav");
@@ -347,14 +348,15 @@ public sealed class ServiceClient
         string? variants, CancellationToken ct, byte[]? fieldContext = null, string? betaSession = null,
         string? source = null, string? baseline = null, string? targetWindowTitle = null,
         IReadOnlyList<string>? protectedTerms = null, string? translatePrompt = null,
-        string? formulaFormat = null, string? task = null) =>
+        string? formulaFormat = null, string? task = null, IReadOnlyList<LlmRoute>? llmBackups = null) =>
         Once(async () =>
         {
             using var context = fieldContext is null ? null : JsonDocument.Parse(fieldContext);
             var resolvedTask = task ?? (translateTo is not null ? "translation" : strength == "promptbeta" ? "assistant" : "dictation");
+            var backups = llmBackups is { Count: > 0 } ? llmBackups : null;
             var json = JsonSerializer.Serialize(new { text, language, strength, task = resolvedTask, llm, translateTo, variants,
                 fieldContext = context?.RootElement, betaSession, source, baseline,
-                targetWindowTitle, protectedTerms, translatePrompt, formulaFormat }, Json.Options);
+                targetWindowTitle, protectedTerms, translatePrompt, formulaFormat, llmBackups = backups }, Json.Options);
             var (status, body) = await SendAsync(HttpMethod.Post, "/polish", new StringContent(json, Encoding.UTF8, "application/json"),
                 new Dictionary<string, string>(), DictateTimeout, ct).ConfigureAwait(false);
             if (status != HttpStatusCode.OK) throw HttpError(status, body);
@@ -363,13 +365,15 @@ public sealed class ServiceClient
 
     /// <summary>Prompt Beta: write the prompt without answers (skip), or forget the questions (cancel).</summary>
     public Task<DictateResponse> BetaAsync(string sessionId, bool skip, string appHint, LlmRoute? llm, CancellationToken ct = default,
-        string? variants = null) =>
+        string? variants = null, IReadOnlyList<LlmRoute>? llmBackups = null) =>
         Once(async () =>
         {
             var headers = new Dictionary<string, string> { ["x-voice-app"] = appHint };
             if (!string.IsNullOrEmpty(variants)) headers["x-voice-variants"] = variants;
             if (EncodeRouteHeader(llm) is { } route) headers["x-voice-llm"] = route;
-            var json = JsonSerializer.Serialize(new { sessionId });
+            var json = llmBackups is { Count: > 0 }
+                ? JsonSerializer.Serialize(new { sessionId, llmBackups }, Json.Options)
+                : JsonSerializer.Serialize(new { sessionId });
             var (status, body) = await SendAsync(HttpMethod.Post, skip ? "/assistant/finish" : "/assistant/cancel",
                 new StringContent(json, Encoding.UTF8, "application/json"), headers, BetaTimeout, ct).ConfigureAwait(false);
             if (status != HttpStatusCode.OK) throw HttpError(status, body);
