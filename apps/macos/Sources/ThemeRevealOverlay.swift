@@ -38,6 +38,7 @@ final class ThemeRevealOverlay: NSView {
     private var appearanceLink: CADisplayLink?
     private var appearanceFrames = 0
     private var renderReady: (() -> Void)?
+    private var renderFallback: DispatchWorkItem?
     private var windowCloseObserver: NSObjectProtocol?
 
     init(frame: NSRect, oldImage: NSImage, cornerRadius: CGFloat) {
@@ -64,11 +65,21 @@ final class ThemeRevealOverlay: NSView {
     }
 
     func afterAppearanceRender(_ ready: @escaping () -> Void) {
+        stopWaitingForRender()
         renderReady = ready
         appearanceFrames = 0
         let link = displayLink(target: self, selector: #selector(appearanceFrame(_:)))
         appearanceLink = link
         link.add(to: .main, forMode: .common)
+        // Safety timeout: if CADisplayLink pauses (inactive Space, minimized window, display sleep),
+        // complete the reveal so the snapshot overlay can never stay stuck over the window.
+        let fallback = DispatchWorkItem { [weak self] in
+            guard let self, let ready = self.renderReady else { return }
+            self.stopWaitingForRender()
+            ready()
+        }
+        renderFallback = fallback
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: fallback)
     }
 
     @objc private func appearanceFrame(_ link: CADisplayLink) {
@@ -82,6 +93,8 @@ final class ThemeRevealOverlay: NSView {
     private func stopWaitingForRender() {
         appearanceLink?.invalidate()
         appearanceLink = nil
+        renderFallback?.cancel()
+        renderFallback = nil
         renderReady = nil
     }
 

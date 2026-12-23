@@ -47,6 +47,7 @@ test('MLX keeps one worker for successive requests and recovers after cancellati
   const pending = recognizer.transcribe(Buffer.from([2]), 'auto', abort.signal);
   setTimeout(() => abort.abort(), 30);
   await assert.rejects(pending, { name: 'AbortError' });
+  assert.notEqual(recognizer.snapshot().phase, 'error', 'user cancellation must not leave MLX in an error state');
   const third = await recognizer.transcribe(Buffer.from([1]));
   assert.notEqual(third.text.split(':')[0], pid);
   assert.equal(third.text.split(':')[1], '1');

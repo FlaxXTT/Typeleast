@@ -13,24 +13,29 @@ final class IdleBarView: NSView {
     var hint = L10n.text("按 fn 听写")
     var countdown: String? {
         didSet {
-            if let panel = window as? IdleBarPanel, panel.countdownVisible != (countdown != nil) {
-                panel.countdownVisible = countdown != nil
-                panel.setExpansion(expansion, animated: true)
+            if oldValue != countdown {
+                updateTrackingAreas()
+                needsDisplay = true
             }
-            needsDisplay = true
         }
     }
     private(set) var hovering = false
     private var expansion: CGFloat = 0
     private var opacityProgress: CGFloat = 0
     private var tracking: NSTrackingArea?
+    private var displayLink: CADisplayLink?
     private var animationTimer: Timer?
+    private var animInitialExpansion: CGFloat = 0
+    private var animInitialOpacity: CGFloat = 0
+    private var animTarget: CGFloat = 0
+    private var animBegan: TimeInterval = 0
     private var delayedExit: DispatchWorkItem?
+    static let bottomPadding: CGFloat = 6
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         appearance = VoiceBarPalette.appearance
-        layerContentsRedrawPolicy = .duringViewResize
+        layerContentsRedrawPolicy = .onSetNeedsDisplay
     }
 
     required init?(coder: NSCoder) {
@@ -57,14 +62,33 @@ final class IdleBarView: NSView {
     }
 
     deinit {
-        animationTimer?.invalidate()
+        stopAnimation()
         delayedExit?.cancel()
+    }
+
+    private func capsuleRect(for progress: CGFloat) -> NSRect {
+        let compact = IdleBarPanel.restingSize
+        let expanded = IdleBarPanel.expandedSize
+        let targetWidth = expanded.width + (countdown != nil ? 40 : 0)
+        let width = compact.width + (targetWidth - compact.width) * progress
+        let height = compact.height + (expanded.height - compact.height) * progress
+        return NSRect(x: bounds.midX - width / 2, y: Self.bottomPadding, width: width, height: height)
+    }
+
+    private var currentCapsuleRect: NSRect { capsuleRect(for: expansion) }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let local = convert(point, from: superview)
+        return currentCapsuleRect.insetBy(dx: -3, dy: -3).contains(local) ? self : nil
     }
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         if let tracking { removeTrackingArea(tracking) }
-        let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self)
+        // Track the resting pill when collapsed, or the full expanded capsule while hovering
+        // so moving across the expanded bar never causes flicker, and empty margin stays inert.
+        let tracked = capsuleRect(for: hovering ? 1 : 0).insetBy(dx: -4, dy: -4)
+        let area = NSTrackingArea(rect: tracked, options: [.mouseEnteredAndExited, .activeAlways], owner: self)
         addTrackingArea(area)
         tracking = area
     }
@@ -77,86 +101,109 @@ final class IdleBarView: NSView {
 
     override func mouseExited(with event: NSEvent) {
         delayedExit?.cancel()
-        // Updating the panel size also updates tracking areas. Ignore an exit
-        // caused by that geometry change while the mouse is still on the bar.
         let work = DispatchWorkItem { [weak self] in
-            guard let self else { return }
+            guard let self, let window = self.window else { return }
             self.delayedExit = nil
-            guard self.window?.frame.insetBy(dx: -1, dy: -1).contains(NSEvent.mouseLocation) != true else { return }
+            let screenRect = window.convertToScreen(self.convert(self.currentCapsuleRect.insetBy(dx: -4, dy: -4), to: nil))
+            guard !screenRect.contains(NSEvent.mouseLocation) else { return }
             self.setHover(false)
         }
         delayedExit = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.06, execute: work)
     }
 
-    override func mouseDown(with event: NSEvent) { onClick?() }
+    override func mouseDown(with event: NSEvent) {
+        let local = convert(event.locationInWindow, from: nil)
+        guard currentCapsuleRect.insetBy(dx: -3, dy: -3).contains(local) else { return }
+        onClick?()
+    }
 
     func reset() {
-        animationTimer?.invalidate()
-        animationTimer = nil
+        stopAnimation()
         delayedExit?.cancel()
         delayedExit = nil
         hovering = false
         opacityProgress = 0
-        updateExpansion(0)
+        expansion = 0
+        updateTrackingAreas()
+        needsDisplay = true
     }
 
-    private func updateExpansion(_ value: CGFloat) {
-        expansion = min(1, max(0, value))
-        if window?.hasShadow != (expansion > 0) { window?.hasShadow = expansion > 0 }
-        (window as? IdleBarPanel)?.setExpansion(expansion)
+    private func stopAnimation() {
+        displayLink?.invalidate()
+        displayLink = nil
+        animationTimer?.invalidate()
+        animationTimer = nil
+    }
+
+    @objc private func stepAnimation(_ sender: Any?) {
+        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            expansion = animTarget
+            opacityProgress = animTarget
+            stopAnimation()
+            needsDisplay = true
+            return
+        }
+        let elapsed = ProcessInfo.processInfo.systemUptime - animBegan
+        let shape = VoiceBarGeometry.shapeProgress(elapsed / VoiceBarGeometry.shapeDuration)
+        let opacity = min(1, elapsed / VoiceBarGeometry.opacityDuration)
+        let easedOpacity = VoiceBarGeometry.opacityProgress(opacity)
+        opacityProgress = animInitialOpacity + (animTarget - animInitialOpacity) * CGFloat(easedOpacity)
+        expansion = min(1, max(0, animInitialExpansion + (animTarget - animInitialExpansion) * CGFloat(shape)))
         needsDisplay = true
+        if opacity >= 1 && elapsed >= VoiceBarGeometry.shapeDuration {
+            expansion = animTarget
+            opacityProgress = animTarget
+            stopAnimation()
+        }
     }
 
     private func setHover(_ value: Bool) {
         guard hovering != value else { return }
         hovering = value
-        animationTimer?.invalidate()
-        animationTimer = nil
+        updateTrackingAreas()
+        stopAnimation()
         let target: CGFloat = value ? 1 : 0
         guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
             opacityProgress = target
-            updateExpansion(target)
+            expansion = target
+            needsDisplay = true
             return
         }
-        let initial = expansion
-        let initialOpacity = opacityProgress
-        let began = ProcessInfo.processInfo.systemUptime
-        let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] timer in
-            guard let self else { timer.invalidate(); return }
-            if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
-                self.updateExpansion(target)
-                self.opacityProgress = target
-                timer.invalidate()
-                self.animationTimer = nil
-                return
+        animInitialExpansion = expansion
+        animInitialOpacity = opacityProgress
+        animTarget = target
+        animBegan = ProcessInfo.processInfo.systemUptime
+        if window != nil {
+            let link = displayLink(target: self, selector: #selector(stepAnimation(_:)))
+            link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
+            link.add(to: .main, forMode: .common)
+            displayLink = link
+        } else {
+            let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in
+                self?.stepAnimation(nil)
             }
-            let elapsed = ProcessInfo.processInfo.systemUptime - began
-            let shape = VoiceBarGeometry.shapeProgress(elapsed / VoiceBarGeometry.shapeDuration)
-            let opacity = min(1, elapsed / VoiceBarGeometry.opacityDuration)
-            let easedOpacity = VoiceBarGeometry.opacityProgress(opacity)
-            self.opacityProgress = initialOpacity + (target - initialOpacity) * CGFloat(easedOpacity)
-            self.updateExpansion(initial + (target - initial) * CGFloat(shape))
-            if opacity >= 1 {
-                timer.invalidate()
-                self.animationTimer = nil
-            }
+            animationTimer = timer
+            RunLoop.main.add(timer, forMode: .common)
         }
-        animationTimer = timer
-        RunLoop.main.add(timer, forMode: .common)
     }
 
     override func draw(_ dirtyRect: NSRect) {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
         let scale = max(1, window?.backingScaleFactor ?? layer?.contentsScale ?? 2)
         let pixel = 1 / scale
-        let rect = bounds.insetBy(dx: pixel / 2, dy: pixel / 2)
+        let capsule = currentCapsuleRect
+        let rect = capsule.insetBy(dx: pixel / 2, dy: pixel / 2)
         context.clear(bounds)
         context.setAllowsAntialiasing(true)
         context.setShouldAntialias(true)
         let radius = min(VoiceBarGeometry.radius, min(rect.width, rect.height) / 2)
         let path = CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil)
         context.saveGState()
+        if expansion > 0.01 {
+            context.setShadow(offset: CGSize(width: 0, height: -2), blur: 6 * expansion,
+                              color: NSColor.black.withAlphaComponent(0.28 * expansion).cgColor)
+        }
         context.setAlpha(0.5 + opacityProgress * 0.5)
         context.beginTransparencyLayer(auxiliaryInfo: nil)
         defer { context.endTransparencyLayer(); context.restoreGState() }
@@ -170,14 +217,14 @@ final class IdleBarView: NSView {
         let heights: [CGFloat] = [4, 7, 11, 15, 18, 18, 15, 11, 7, 4]
         for i in heights.indices {
             let height = 2 + (heights[i] - 2) * expansion
-            let centre = min(bounds.midX, VoiceBarGeometry.hover.width / 2)
+            let centre = countdown != nil ? capsule.minX + VoiceBarGeometry.hover.width / 2 : capsule.midX
             let x = centre - VoiceBarGeometry.waveform.width / 2 + CGFloat(i) * 4
             VoiceBarPalette.ink.withAlphaComponent(opacityProgress).setFill()
-            NSBezierPath(roundedRect: NSRect(x: x, y: bounds.midY - height / 2, width: 2, height: height),
+            NSBezierPath(roundedRect: NSRect(x: x, y: capsule.midY - height / 2, width: 2, height: height),
                          xRadius: 1, yRadius: 1).fill()
         }
-        if let countdown, bounds.width >= 100 {
-            (countdown as NSString).draw(in: NSRect(x: bounds.maxX - 38, y: bounds.midY - 7, width: 32, height: 14),
+        if let countdown, capsule.width >= 100 {
+            (countdown as NSString).draw(in: NSRect(x: capsule.maxX - 38, y: capsule.midY - 7, width: 32, height: 14),
                                         withAttributes: [.font: InterfaceTypography.localizedAppKit(10, weight: .medium),
                                                          .foregroundColor: VoiceBarPalette.ink.withAlphaComponent(opacityProgress)])
         }
@@ -190,29 +237,9 @@ final class IdleBarPanel: NSPanel {
 
     static let restingSize = VoiceBarGeometry.idle
     static let expandedSize = VoiceBarGeometry.hover
-    var countdownVisible = false
-
-    func resize(expanded: Bool) { setExpansion(expanded ? 1 : 0) }
-
-    func setExpansion(_ progress: CGFloat, animated: Bool = false) {
-        let compact = Self.restingSize, expanded = Self.expandedSize
-        let width = expanded.width + (countdownVisible ? 40 : 0)
-        let size = NSSize(width: compact.width + (width - compact.width) * progress,
-                          height: compact.height + (expanded.height - compact.height) * progress)
-        guard frame.size != size else { return }
-        let centreX = frame.midX
-        let bottom = frame.minY
-        let target = NSRect(x: centreX - size.width / 2, y: bottom, width: size.width, height: size.height)
-        if animated && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = VoiceBarGeometry.shapeDuration
-                context.timingFunction = CAMediaTimingFunction(controlPoints: 0.05, 0.6, 0.4, 0.95)
-                animator().setFrame(target, display: true)
-            }
-        } else {
-            setFrame(target, display: true, animate: false)
-        }
-    }
+    /// Fixed transparent canvas covering the largest expanded + countdown + shadow size,
+    /// so hover morphs never resize the backing NSWindow or reallocate its GPU surface.
+    static let canvasSize = NSSize(width: expandedSize.width + 56, height: expandedSize.height + 16)
 }
 
 final class IdleBar {
@@ -221,6 +248,12 @@ final class IdleBar {
     private var panel: IdleBarPanel?
     private var view: IdleBarView?
     private var screenObserver: NSObjectProtocol?
+
+    deinit {
+        if let screenObserver {
+            NotificationCenter.default.removeObserver(screenObserver)
+        }
+    }
 
     var hint: String = L10n.text("按 fn 听写") {
         didSet { view?.hint = hint; view?.toolTip = hint; view?.needsDisplay = true }
@@ -240,13 +273,12 @@ final class IdleBar {
     var isVisible: Bool { panel?.isVisible ?? false }
 
     private func build() {
-        let rect = NSRect(origin: .zero, size: IdleBarPanel.restingSize)
+        let rect = NSRect(origin: .zero, size: IdleBarPanel.canvasSize)
         let p = IdleBarPanel(contentRect: rect, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         let v = IdleBarView(frame: rect)
         v.wantsLayer = true
         v.hint = hint
         v.countdown = countdown
-        p.countdownVisible = countdown != nil
         v.toolTip = hint
         v.onClick = { [weak self] in self?.onClick?() }
         p.appearance = VoiceBarPalette.appearance
@@ -273,11 +305,16 @@ final class IdleBar {
         }
     }
 
-    /// Bottom centre of the main screen, just above the Dock.
+    /// Bottom centre of whichever screen currently holds the mouse (falling back to main).
     private func position() {
-        guard let p = panel, let screen = NSScreen.main ?? NSScreen.screens.first else { return }
+        let mouse = NSEvent.mouseLocation
+        let screen = NSScreen.screens.first(where: { NSMouseInRect(mouse, $0.frame, false) })
+            ?? NSScreen.main
+            ?? NSScreen.screens.first
+        guard let p = panel, let screen else { return }
         let visible = screen.visibleFrame
         let size = p.frame.size
-        p.setFrameOrigin(NSPoint(x: (visible.midX - size.width / 2).rounded(), y: (visible.minY + 24).rounded()))
+        p.setFrameOrigin(NSPoint(x: (visible.midX - size.width / 2).rounded(),
+                                 y: (visible.minY + 24 - IdleBarView.bottomPadding).rounded()))
     }
 }

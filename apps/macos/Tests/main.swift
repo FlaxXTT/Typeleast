@@ -950,7 +950,8 @@ do {
     checkEq("the first prompt stage displays Prompt", capsule.thinkingSubtitle, "Prompt")
     checkEq("capsule uses the Thinking phase after recording", capsule.phase, .thinking)
     check("capture stays in processing until explicitly completed", capsule.isProcessingCapture)
-    checkEq("Thinking reserves room for the label and dots", PillView.width(for: capsule, limit: 120), 150)
+    check("Thinking exposes a clickable cancel button", capsule.showsCancelButton)
+    checkEq("Thinking reserves room for cancel button, label and dots", PillView.width(for: capsule, limit: 120), 174)
     capsule.showThinking(detail: "Recording progress")
     checkEq("a capture progress update keeps the stacked task label", capsule.thinkingActivity, .prompt)
     capsule.hide()
@@ -979,8 +980,32 @@ do {
     bagTest.showRetry(attempt: 2, total: 5, offline: false)
     checkEq("retry state displays Retrying title", bagTest.thinkingTitle, "Retrying")
     checkEq("retry state displays attempt counter", bagTest.thinkingSubtitle, "2 / 5")
+    bagTest.showEffortHint("High")
+    check("effort hint clears any stale retry state", bagTest.retryState == nil)
+    bagTest.processing(activity: .transcription)
+    bagTest.showRetry(attempt: 1, total: 3, offline: false)
+    bagTest.hide()
+    check("hide clears any stale retry state", bagTest.retryState == nil)
+    bagTest.processing(activity: .transcription)
+    bagTest.showRetry(attempt: 2, total: 5, offline: false)
     bagTest.clearRetry()
     check("clearing retry restores dictation title", RecordingBarModel.dictationTitles.contains(bagTest.thinkingTitle))
+
+    // Sequential Retry-Reconnect -> Cleanup handoff: cleanup waits for reconnectSnapDuration.
+    var seqModel = RecordingBarModel()
+    seqModel.processing(activity: .transcription)
+    seqModel.showRetry(attempt: 1, total: 3, offline: false)
+    let seqView = PillView(frame: NSRect(x: 0, y: 0, width: 182, height: PillView.height))
+    seqView.reduceMotion = false
+    seqView.model = seqModel
+    let seqNow = ProcessInfo.processInfo.systemUptime
+    seqView.advance(at: seqNow)
+    _ = seqModel.beginCertification()
+    seqView.model = seqModel
+    for step in 1...4 { seqView.advance(at: seqNow + Double(step) * 0.05) }
+    checkEq("cleanup defers title lift during reconnect snap", seqView.certificationMotion.lift, 0)
+    for step in 5...11 { seqView.advance(at: seqNow + Double(step) * 0.05) }
+    check("cleanup begins lifting smoothly after reconnect snap completes", seqView.certificationMotion.lift > 0)
     check("recognition leaves the second line empty", capsule.thinkingSubtitle == nil)
     let recognitionWidth = PillView.width(for: capsule, limit: 120)
     let liveView = PillView(frame: NSRect(x: 0, y: 0, width: recognitionWidth, height: PillView.height))
@@ -3478,7 +3503,7 @@ do {
     latest.done()
     checkEq("a completion callback cannot interrupt active recording", bar.phase, .recording)
     latest.processing()
-    check("Thinking hides both recording controls", buttons.count == 2 && buttons.allSatisfy { $0.isHidden })
+    check("Thinking keeps cancel visible and hides the finish button", buttons.count == 2 && !buttons[0].isHidden && buttons[1].isHidden)
     check("Thinking passes mouse clicks through to the app below", recordingPanel?.ignoresMouseEvents == true)
     latest.recording(destination: "fixture", badge: "")
     checkEq("a late microphone callback cannot restart processing", bar.phase, .thinking)

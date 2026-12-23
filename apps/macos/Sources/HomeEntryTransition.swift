@@ -32,13 +32,14 @@ enum HomeEntryReveal {
 struct HomeEntryMask: View {
     var startedAt: ContinuousClock.Instant? = nil
     var resting = false
+    @Environment(\.colorScheme) private var colorScheme
     private static let size: CGFloat = 82
     private static let bars = AppIconArtwork.waveformBars(
         in: CGRect(x: 0, y: 0, width: size, height: size)
     )
 
     var body: some View {
-        Color.white
+        Theme.homeWindow
             .overlay {
                 if let startedAt {
                     TimelineView(.animation(paused: resting)) { _ in
@@ -52,13 +53,23 @@ struct HomeEntryMask: View {
             .accessibilityHidden(true)
     }
 
+    private func barColor(at index: Int) -> Color {
+        if colorScheme == .dark {
+            if index == AppIconArtwork.barRatios.count - 1 {
+                return Color(red: 0.36, green: 0.53, blue: 1.0)
+            }
+            return Color(red: 0.90, green: 0.91, blue: 0.93)
+        }
+        return Color(cgColor: AppIconArtwork.waveformColor(at: index))
+    }
+
     private func waveform(elapsed: Double) -> some View {
         ZStack {
             ForEach(Self.bars.indices, id: \.self) { index in
                 let shape = Self.bars[index]
                 let pose = HomeEntryReveal.bar(at: index, elapsed: elapsed)
                 Capsule()
-                    .fill(Color(cgColor: AppIconArtwork.waveformColor(at: index)))
+                    .fill(barColor(at: index))
                     .frame(width: shape.width, height: shape.height)
                     .scaleEffect(x: 1, y: pose.scale)
                     .opacity(pose.opacity)
@@ -90,10 +101,12 @@ struct HomeEntryTransition<Content: View>: View {
         let current = entry?.request == activeRequest ? entry : nil
         let fading = current?.phase == .fading
         let covering = startupCovered || (activeRequest != nil && current?.phase != .revealed)
+        // Avoid a blank first frame while .task(id:) initializes `entry`.
+        let effectiveStart = current?.startedAt ?? (activeRequest != nil ? ContinuousClock.now : nil)
         content(covering)
             .overlay {
                 if covering {
-                    HomeEntryMask(startedAt: current?.startedAt, resting: fading)
+                    HomeEntryMask(startedAt: effectiveStart, resting: fading)
                         .opacity(fading ? 0 : 1)
                 }
             }

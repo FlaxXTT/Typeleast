@@ -35,6 +35,7 @@ internal sealed class LearnedToast : Window
         SizeToContent = SizeToContent.WidthAndHeight;
         Focusable = false;
         SourceInitialized += (_, _) => TypeLeast.Native.MakeNoActivate(new WindowInteropHelper(this).Handle);
+        DpiChanged += (_, _) => Dispatcher.InvokeAsync(Place);
         hideTimer.Tick += (_, _) => Finish();
 
         var icon = new Grid { Width = 18, Height = 18, Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center };
@@ -76,11 +77,20 @@ internal sealed class LearnedToast : Window
         expired = onExpired;
         Show();
         UpdateLayout();
-        // Bottom-centre, above the recording pill.
-        var area = SystemParameters.WorkArea;
-        Left = area.Left + (area.Width - ActualWidth) / 2;
-        Top = area.Bottom - ActualHeight - 72;
+        Place();
         hideTimer.Start();
+    }
+
+    /// <summary>Bottom-centre of whichever monitor currently holds the cursor, using physical pixels.</summary>
+    private void Place()
+    {
+        var handle = new WindowInteropHelper(this).Handle;
+        if (handle == IntPtr.Zero || !TypeLeast.Native.GetWindowRect(handle, out var rect)) return;
+        var screen = System.Windows.Forms.Screen.FromPoint(System.Windows.Forms.Cursor.Position);
+        var area = screen.WorkingArea;
+        var scale = VisualTreeHelper.GetDpi(this).DpiScaleY;
+        TypeLeast.Native.MoveWindow(handle, area.Left + (area.Width - (rect.Right - rect.Left)) / 2,
+            area.Bottom - (rect.Bottom - rect.Top) - (int)Math.Round(72 * scale));
     }
 
     /// <summary>Go away now; anything waiting on 撤销 is dropped.</summary>

@@ -337,6 +337,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, MenuActionTarget, AppA
 
     func applicationDidBecomeActive(_ notification: Notification) { hub.applicationDidBecomeActive() }
 
+    func applicationDidHide(_ notification: Notification) { hub.applicationDidHide() }
+
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
