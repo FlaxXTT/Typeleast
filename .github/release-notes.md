@@ -3,15 +3,15 @@ TypeLeast：按一下，说话。再按一下，文字写到光标处。
 ## 本次更新 / What is new
 
 <!-- typeleast-update:zh -->
-- 将「Harness eq / Harness EQ」统一重命名为更直观的 **「技能与 MCP」**（英文 **Skills & MCP**），并更换设置侧栏图标。
-- 快捷转盘体验修复：新增 `‹ 1 / 2 ›` 翻页指示器与独立的「整理未分类 Skill」按钮（不再占用内环扇区名额）；移出转盘后自动解锁收起 MCP 外环；滚轮上下改为逐项切换、左右/Shift 翻页。
-- 稳定性与错误反馈修复：自动隐藏源文件缺失的引用型 Skill 并在管理页标记「来源不可用」；调用失败即使主窗口关闭也弹出胶囊提示；支持多选 `invoke` 顺序拼接；`agent-library.json` 损坏时自动备份恢复；整理失败明确区分断网/鉴权/限流/超时，并从本地配置回填缺失的 MCP 描述（不外传命令与 URL）；`busy` 时排队处理点击不再静默丢弃。
+- 录音胶囊与动效升级：断桥重连磁吸合拢与 20 点整理波浪顺序衔接不再硬切；`Thinking` / `Retrying` 阶段保留左侧可点击 `×` 取消按钮；静态结果与思考强度提示停留期间自动停止 120Hz 刷新降低功耗。
+- 深色模式与窗口体验修复：首页重入遮罩适配深色模式并消除首帧空白，补齐 `Cmd+H` 隐藏后重新打开时的首页遮罩播放；侧栏切换支持方向感平滑过渡；休息语音条改为固定透明画布内部形变并跟随鼠标屏幕。
+- 底层稳定性修复：修复 MLX 本地识别器取消后误留 `error` 态、清理 `retryState` 残留、补齐辅助功能类型守卫、主题切换遮罩 0.25s 兜底防卡死、子进程输出管道并发读取防死锁，并将服务并发等待改为事件唤醒（零轮询）。
 <!-- /typeleast-update -->
 
 <!-- typeleast-update:en -->
-- Renamed "Harness eq / Harness EQ" to **"Skills & MCP"** across macOS and Windows with a clearer extension icon in Settings.
-- Wheel UX fixes: added a `‹ 1 / 2 ›` page indicator and moved "Organize Skills" into a compact footer button so all 6 inner slots stay available; moving off the wheel now unlocks and collapses the MCP ring; vertical scrolling steps items while horizontal/Shift scrolling flips pages.
-- Reliability & feedback fixes: hides broken referenced Skills from the wheel and flags them in Settings; surfaces invoke failures on the floating capsule even when the main window is closed; supports ordered multi-item `invoke` with `omitted`; backs up and recovers corrupted `agent-library.json`; reports specific offline/auth/rate-limit/timeout errors during organization; backfills missing MCP descriptions locally without leaking commands or URLs; queues mutations while `busy` so clicks are never silently dropped.
+- Capsule & motion upgrades: sequential handoff from the retry-reconnect bridge snap into the 20-dot cleanup wave; clickable `×` cancel button during `Thinking` and `Retrying`; stops the 120Hz `CADisplayLink` while displaying static result or effort hints.
+- Dark Mode & window polish: adaptive Dark Mode Home entry mask without a blank first frame, restored Home reveal after `Cmd+H` hide, directional sidebar page transitions, and a fixed-canvas `IdleBar` that morphs internally and follows the active mouse display.
+- Reliability fixes: prevents user cancellation from leaving MLX in a permanent `error` state, clears stale `retryState` on hide/effort hints, guards `AXUIElement` type checks, adds a 0.25s theme-overlay failsafe, drains subprocess stdout concurrently, and replaces 50ms slot polling with event wakeup.
 <!-- /typeleast-update -->
 
 ## 安装 / Installation
