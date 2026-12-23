@@ -115,7 +115,7 @@ internal sealed class AppHost : IDictationHost
     public SpeechStatus? Speech => Health?.Speech;
     public string HotkeyLabel => TapDetector.Label(Settings.Hotkey);
     public LlmRoute? ActiveRoute => Settings.ActiveRoute(Credentials.Read);
-    public IReadOnlyList<LlmRoute> BackupRoutes => Settings.BackupRoutes(Credentials.Read, ActiveRoute);
+    public System.Collections.Generic.IReadOnlyList<LlmRoute> BackupRoutes => Settings.BackupRoutes(Credentials.Read, ActiveRoute);
     public bool LlmConfigured => ActiveRoute is not null;
 
     void IDictationHost.ClearModelAdvice() => advisor.Reset();
