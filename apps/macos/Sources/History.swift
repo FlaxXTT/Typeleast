@@ -33,6 +33,8 @@ struct LocalHistoryEntry: Codable, Equatable, Identifiable {
     var intention: String? = nil
     var variants: String? = nil
     var task: String? = nil
+    /// The main provider failed and a configured backup cleaned this text up.
+    var usedBackupModel: Bool? = nil
     /// An undecided quantity check is sealed with the existing history payload.
     /// It is never returned by displayText or paste-last until the user chooses.
     var qualityReview: QualityReview? = nil

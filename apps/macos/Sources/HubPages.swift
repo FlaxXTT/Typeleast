@@ -41,7 +41,7 @@ enum Formatters {
 
     static let day: DateFormatter = {
         let f = DateFormatter()
-        f.locale = L10n.locale
+        f.locale = Locale(identifier: "en_US")
         f.dateFormat = L10n.text("M月d日 EEEE")
         return f
     }()
@@ -269,6 +269,7 @@ private struct HomeVersionFooter: View {
             } label: {
                 Label(L10n.text("检查更新"), systemImage: "arrow.clockwise")
                     .font(InterfaceTypography.localized(12, weight: .medium))
+                    .lineLimit(1).fixedSize()
                     .padding(.vertical, 8)
                     .contentShape(Rectangle())
             }
@@ -601,7 +602,7 @@ struct HistoryPage: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             } else {
-                HubScrollView(key: "history") {
+                HubScrollView(key: "history", showsProgress: false) {
                     LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
                         ForEach(dayGroups) { group in
                             Section {
@@ -628,7 +629,7 @@ struct HistoryPage: View {
                                     .font(InterfaceTypography.localized(12, weight: .semibold)).foregroundColor(Theme.secondary)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .padding(.vertical, 12)
-                                    .background(Theme.window.opacity(0.96))
+                                    .background(Theme.window)
                             }
                         }
                     }
@@ -752,11 +753,14 @@ struct HistoryRow: View {
                     Button(L10n.text("查看并确认")) { model.actions?.reviewEntry(id: entry.id) }
                         .buttonStyle(FlatActionButtonStyle()).foregroundColor(Theme.accent)
                 }
-                if !compact && (expanded || entry.fallback) {
+                if !compact && (expanded || entry.fallback || entry.usedBackupModel == true) {
                 HStack(spacing: 6) {
                     Text(AppNames.name(for: entry.app)).font(InterfaceTypography.localized(11)).foregroundColor(Theme.tertiary).lineLimit(1)
                     if let task = entry.task { Badge(text:L10n.text(task == "assistant" ? "提示词模式" : task == "translation" ? "翻译" : "听写"),tint:task == "assistant" ? Theme.style : Theme.accent).fixedSize() }
                     else if let mode { Badge(text: mode.label, tint: modeTint).fixedSize() }
+                    if entry.usedBackupModel == true, !entry.fallback {
+                        Badge(text: L10n.text("备用模型")).fixedSize().help(entry.model ?? "")
+                    }
                     if entry.fallback && entry.qualityReview == nil {
                         if entry.fallbackReason == "silence-timeout" {
                             Badge(text: L10n.text("静音结束 · 仅原文"), tint: Theme.warning).fixedSize()
@@ -867,6 +871,10 @@ private struct HistoryDetail: View {
                         Text(AppNames.name(for: entry.app)).font(InterfaceTypography.localized(14, weight: .medium))
                         Text(Formatters.dayTitle(entry.ts) + " · " + Formatters.time.string(from: entry.ts))
                             .font(InterfaceTypography.localized(11)).foregroundColor(Theme.tertiary)
+                        if entry.usedBackupModel == true, !entry.fallback {
+                            Text(L10n.text("备用模型") + (entry.model.map { " · " + $0 } ?? ""))
+                                .font(InterfaceTypography.localized(11)).foregroundColor(Theme.tertiary)
+                        }
                     }
                     if let failure = entry.recognitionFailure {
                         detailText(failure.provider.label, failure.kind.message)

@@ -41,9 +41,31 @@ function decodeJsonString(literal) {
 // A model can write the notes *inside* its text string, even with valid JSON.
 const noteHeading = /(?:^|\r?\n)[ \t]*(?:[-*•][ \t]+|#{1,6}[ \t]+)?(?:\*{1,2}|\x60)?"?(Terminology corrections?|Corrections for spelling changes|Spelling corrections|user intention|asr_error|corrected_term)"?(?:\*{1,2}|\x60)?[ \t]*(?:[:：]|(?=\r?$))/gimu;
 
+// The effort hint asks for these fields next to `text`. A model that ignores JSON
+// writes them as plain lines; they are never something the user said.
+const effortBasisLine = /^[ \t]*(?:[-*•][ \t]+)?[*\x60"']{0,3}effort[_ ]basis\b[^\n]*$/gimu;
+const effortLine = /^[ \t]*(?:[-*•][ \t]+)?[*\x60"']{0,3}effort[*\x60"']{0,3}[ \t]*[:：][ \t*\x60"']*(?:ultra[_ -]?fast|minimal|low|default|medium|high|extra[_ -]?high|xhigh|max|ultra)?[*\x60"',.。 \t]*$/gimu;
+const bodyLabel = /^\s*[*\x60"']{0,3}(?:text|final[_ ]text)[*\x60"']{0,3}[ \t]*[:：][ \t]*/iu;
+
+function withoutEffortFields(text, dictated) {
+  if (dictated.includes("effort_basis")) return text;
+  // An "effort: high" line alone could be dictated, so it needs evidence of the other field
+  // or of a transcript that never mentions effort.
+  const body = text.replace(effortBasisLine, "");
+  const cleaned = body !== text || !dictated.includes("effort") ? body.replace(effortLine, "") : body;
+  return cleaned === text ? text : cleaned.trim().replace(bodyLabel, "");
+}
+
+/** A doubly escaped reply shows a literal backslash-n where a line break belongs. */
+function withRealLineBreaks(text, dictated) {
+  if (!text.includes("\\n") || text.includes("\n") || /\\|反斜[杠线線]|换行符|換行符|backslash|newline/iu.test(dictated)) return text;
+  return text.replace(/(?:\\r)?\\n(?![a-z])/gu, "\n");
+}
+
 function transcriptOnly(text, source) {
   const dictated = source?.toLowerCase();
   if (dictated === undefined) return text.trim();
+  text = withRealLineBreaks(withoutEffortFields(text, dictated), dictated);
   for (const match of text.matchAll(noteHeading)) {
     if (!dictated.includes(match[1].toLowerCase())) return text.slice(0, match.index).trim();
   }
@@ -90,6 +112,13 @@ export function parsePolishOutput(raw, { source, allowParagraphs = false, accept
       const prose = allowParagraphs && Array.isArray(parsed.text) && parsed.text.length <= 64
         && parsed.text.every(part => typeof part === "string" && part.trim())
         ? parsed.text.map(part => part.trim()).join("\n\n") : parsed.text;
+      // Some models wrap the whole requested object in another `text` string.
+      if (typeof prose === "string" && source !== undefined && !source.trim().startsWith("{")) {
+        const inner = stripFence(prose.trim());
+        if (/^\{[\s\S]*"text"\s*:[\s\S]*\}$/u.test(inner)) {
+          return parsePolishOutput(inner, { source, allowParagraphs, acceptDraft });
+        }
+      }
       if (typeof prose === "string") {
         const text = transcriptOnly(prose, source);
         if (text.length === 0) return { ok: false, text: "", reason, mode: "json", failure: "empty-text" };
@@ -121,6 +150,11 @@ export function parsePolishOutput(raw, { source, allowParagraphs = false, accept
   // 3. Plain text, but never JSON braces.
   if (looksLikeJson(stripped)) {
     return { ok: false, text: "", reason: null, mode: "none", failure: "unparsable-json" };
+  }
+  // A reply that repeats the request's own field names is an echo, not a draft.
+  if (source !== undefined && /^\s*"?(?:raw_asr_transcript|editor_context)"?\s*[:：]/imu.test(stripped)
+      && !/raw_asr_transcript|editor_context/iu.test(source)) {
+    return { ok: false, text: "", reason: null, mode: "none", failure: "echoed-request" };
   }
   const plain = transcriptOnly(stripped, source);
   if (!plain) return { ok: false, text: "", reason: null, mode: "none", failure: "empty-text" };

@@ -7,8 +7,14 @@ import Foundation
 // ~/Library/Logs/TypeLeast/typeleast.log, rotated to typeleast.log.1 at 256 KB.
 
 enum DiagnosticsLog {
-    static let directory = FileManager.default.homeDirectoryForCurrentUser
-        .appendingPathComponent("Library/Logs/TypeLeast", isDirectory: true)
+    /// TYPELEAST_LOG_DIR keeps test runs out of the user's own log.
+    static let directory: URL = {
+        if let override = ProcessInfo.processInfo.environment["TYPELEAST_LOG_DIR"], !override.isEmpty {
+            return URL(fileURLWithPath: override, isDirectory: true)
+        }
+        return FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Logs/TypeLeast", isDirectory: true)
+    }()
     static let file = directory.appendingPathComponent("typeleast.log")
     static let maxBytes = 256 * 1024
 

@@ -69,7 +69,7 @@ struct VocabularyPage: View {
                 }
                 .labelsHidden()
                 .pickerStyle(.segmented)
-                .frame(width: 210)
+                .frame(width: 210, alignment: .leading)
                 Spacer()
                 HStack(spacing: 7) {
                     Image(systemName: "magnifyingglass").foregroundStyle(Theme.tertiary)
@@ -93,7 +93,7 @@ struct VocabularyPage: View {
         return Group {
             if visible.isEmpty { emptyState(items.isEmpty ? "还没有热词" : "没有匹配的词条") }
             else {
-                HubScrollView(key: "vocabulary.hotwords") {
+                HubScrollView(key: "vocabulary.hotwords", showsProgress: false) {
                     LazyVStack(spacing: 7) {
                         ForEach(visible, id: \.self) { word in
                             row(symbol: "waveform", edit: {
@@ -114,7 +114,7 @@ struct VocabularyPage: View {
         return Group {
             if visible.isEmpty { emptyState(items.isEmpty ? "还没有替换规则" : "没有匹配的词条") }
             else {
-                HubScrollView(key: "vocabulary.replacements") {
+                HubScrollView(key: "vocabulary.replacements", showsProgress: false) {
                     LazyVStack(spacing: 7) {
                         ForEach(visible) { rule in
                             row(symbol: "arrow.left.arrow.right", edit: {

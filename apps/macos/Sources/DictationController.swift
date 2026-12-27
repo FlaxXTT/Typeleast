@@ -1435,6 +1435,7 @@ final class DictationController {
             entry.translated = resp.translated
             entry.corrections = resp.corrections
             entry.intention = resp.intention
+            entry.usedBackupModel = resp.switchedProvider ? true : nil
             entry.variants = variants
             entry.task = resp.task
             if heldCleanup {

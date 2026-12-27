@@ -115,8 +115,8 @@ export async function runDictation(ctx, { cleanupOverride = "", pendingCorrectio
       + (markdown ? dictationFormatInstruction(true) : (needsSymbolInstruction ? dictationFormatInstruction(false) : ""))
       + notationAddendum
       + spellingInstruction(request, pieceRaw, ctx.redact)
-      + variantsAddendum
-      + (includeAgentEffort && agentTarget ? agentEffortAddendum(agentTarget) : "");
+      + variantsAddendum;
+    const effortAddendum = includeAgentEffort && agentTarget ? agentEffortAddendum(agentTarget) : "";
     // The transcript is redacted on the way OUT to the provider: a dictated key or
     // password must not reach the model. The user gets the model's text (or the original).
     const user = compactZhOnDevice
@@ -128,11 +128,12 @@ export async function runDictation(ctx, { cleanupOverride = "", pendingCorrectio
       budget.timeoutMs = Math.min(config.timeoutMs ?? 300000, Math.max(budget.timeoutMs, 90000));
     }
     const modelOptions = { ...budget, signal: pieceTask.signal, retryBudget: pieceTask };
-    let result = await ctx.complete({ ...modelOptions, system, user });
+    let result = await ctx.complete({ ...modelOptions, system: system + effortAddendum, user });
     pieceTask.assertTime();
     // Providers can return a JSON envelope or a paste-ready plain-text draft.
     let parsed = parsePolishOutput(result.text, { source: pieceRaw, allowParagraphs: true, acceptDraft: true });
     if (!parsed.ok && pieceTask.retry()) {
+      // The optional effort hint can distract a weaker model from the draft itself: ask only for the text.
       const retry = await ctx.repairComplete({ ...modelOptions, system, maxTransportAttempts: 1,
         user: JSON.stringify({ raw_asr_transcript: pieceRedacted, formatting_problem: parsed.failure }) });
       parsed = parsePolishOutput(retry.text, { source: pieceRaw, allowParagraphs: true, acceptDraft: true });
