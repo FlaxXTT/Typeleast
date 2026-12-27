@@ -261,6 +261,9 @@ final class DictationController {
         }
     }
 
+    /// Identifies the recording in progress, so a late answer cannot act on a newer one.
+    var activeCaptureID: UUID? { phase == .starting || phase == .recording ? progressID : nil }
+
     func commitSpeculativeFnRecording() {
         speculativeCommitWork?.cancel()
         speculativeCommitWork = nil
@@ -628,7 +631,7 @@ final class DictationController {
             client.cancelGeneration()
             translationPanel.hide()
             unregisterEscape(); stopTick()
-            if let take { take.cancel() } else { recordingBar.hide() }
+            if let take { take.cancel() } else { recordingBar.cancel() }
             phase = .idle
             if betaPending != nil { showBetaQuestions() }
             setHint(L10n.text("已取消"));applyState();updateIdleBar()
@@ -637,7 +640,8 @@ final class DictationController {
                 presentReviewedCandidate(pending)
             }
         case .idle:
-            break
+            // The text is already in; × only clears what is left of the finale.
+            if recordingBar.isPlayingPasteFinale { recordingBar.cancel() }
         }
     }
 
@@ -1509,20 +1513,9 @@ final class DictationController {
                                      showsCapsule: take == nil && !animatePaste, offersHistoryRecovery: keepsHistory,
                                      stoppedAt: stoppedAt, effortHint: effortHint)
                 }
-                if animatePaste {
-                    phase = .thinking
-                    registerEscape()
-                    recordingBar.beginPasteFinale { [weak self] in
-                        guard let self, self.progressID == generation, self.phase == .thinking else { return }
-                        self.phase = .idle
-                        self.unregisterEscape()
-                        self.recordingBar.hide()
-                        deliver()
-                    }
-                    applyState()
-                } else {
-                    deliver()
-                }
+                // The text never waits for the animation: it lands first and the finale plays beside it.
+                deliver()
+                if animatePaste { recordingBar.finishWithPasteFinale() }
             } else {
                 host.copyRetryResult(text)
                 showRequestResult(text, resp.fallback)

@@ -1345,6 +1345,8 @@ final class RecordingBar {
     static let selectionCountHold: TimeInterval = 0.75
     static let selectionCountFade: TimeInterval = 0.30
     private static let fadeDuration: TimeInterval = VoiceBarGeometry.opacityDuration
+    /// Cancelling answers a key press, so the capsule leaves at once instead of easing away.
+    static let cancelFadeDuration: TimeInterval = 0.15
 
     /// Both views are created on first use.
     ///
@@ -1591,7 +1593,7 @@ final class RecordingBar {
             }
         }
 
-        func cancel() { apply { $0.hide() } }
+        func cancel() { apply { $0.cancel() } }
         func cancelImmediate() { apply { $0.hide(animated: false) } }
     }
 
@@ -1705,10 +1707,22 @@ final class RecordingBar {
             && panelBox?.isVisible == true && !Self.prefersReducedMotion
     }
 
-    func beginPasteFinale(completion: @escaping () -> Void) {
-        pill.beginPasteFinale(completion: completion)
-        startTimer()
+    /// The text is already on its way: play the finale beside it, then leave.
+    /// Anything shown meanwhile (a new recording, a warning) takes the capsule over.
+    func finishWithPasteFinale() {
+        onMain {
+            guard self.canAnimatePaste, !self.isDismissing else { self.hide(); return }
+            let token = self.fadeToken
+            self.isPlayingPasteFinale = true
+            self.pill.beginPasteFinale { [weak self] in
+                guard let self, self.fadeToken == token else { return }
+                self.hide()
+            }
+            self.startTimer()
+        }
     }
+
+    private(set) var isPlayingPasteFinale = false
 
     /// Brief confirmation, then a short fade out. A warning shows an amber mark instead.
     func showResult(_ text: String, warning: Bool, requiresReview: Bool = false) {
@@ -1789,6 +1803,19 @@ final class RecordingBar {
             } else {
                 self.dismiss()
             }
+        }
+    }
+
+    /// The user cancelled: hold the current frame still and clear the capsule quickly.
+    func cancel() {
+        onMain {
+            self.currentTake = nil
+            self.cancelPendingFade()
+            self.stopPointerTracking()
+            self.hideMicrophoneHint()
+            self.stopTimer()
+            self.resizing = nil
+            self.fadeOut(phase: self.model.phase, duration: Self.cancelFadeDuration, timing: .easeOut)
         }
     }
 
@@ -2035,11 +2062,13 @@ final class RecordingBar {
     private func cancelPendingFade() {
         fadeToken += 1
         isDismissing = false
+        isPlayingPasteFinale = false
         resultDismissWork?.cancel()
         resultDismissWork = nil
     }
 
-    private func fadeOut(phase: RecordingBarModel.Phase = .result, duration: TimeInterval = RecordingBar.fadeDuration) {
+    private func fadeOut(phase: RecordingBarModel.Phase = .result, duration: TimeInterval = RecordingBar.fadeDuration,
+                         timing: CAMediaTimingFunctionName = .easeInEaseOut) {
         guard model.phase == phase, let panel = panelBox, panel.isVisible, !Self.prefersReducedMotion else {
             dismiss()
             return
@@ -2057,7 +2086,7 @@ final class RecordingBar {
         }
         NSAnimationContext.runAnimationGroup({ context in
             context.duration = duration
-            context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            context.timingFunction = CAMediaTimingFunction(name: timing)
             panel.animator().alphaValue = 0
         }, completionHandler: finish)
         // AppKit can omit the completion when the window's animation is interrupted.

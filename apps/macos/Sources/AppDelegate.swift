@@ -92,6 +92,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, MenuActionTarget, AppA
     private var heldShortcutSlot: String?
     private var fnPressSpeculative = false
     private var pendingSelectionRefine: FocusedField?
+    /// A Fn recording in a browser whose selection is still to be read once Fn is up.
+    private var pendingBrowserSelection: BrowserSelectionCheck?
+    private struct BrowserSelectionCheck {
+        let bundle: String
+        let pid: pid_t
+        let capture: UUID
+        let pressedAt: TimeInterval
+    }
     private let healthRefresh = CoalescingRefresh<(HealthResponse, SpeechModelCatalog?, Bool)>()
 
     // MARK: lifecycle
@@ -805,6 +813,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, MenuActionTarget, AppA
     /// `fnPressSpoiled()` cancels the speculative capture silently before the chord runs.
     func fnPressed() -> Bool {
         guard !onboarding.isKeyWindow, !settings.needsPractice, !skillInvocation.isOpen else { return false }
+        pendingBrowserSelection = nil
         switch phase {
         case .idle:
             guard !(dictationNeedsCredentials && model.credentialsLocked) else { return false }
@@ -813,16 +822,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, MenuActionTarget, AppA
                 pendingSelectionRefine = field
                 return true
             }
-            if let bundle = NSWorkspace.shared.frontmostApplication?.bundleIdentifier,
-               bundle != Bundle.main.bundleIdentifier, !FieldContextReader.isBlocked(bundleId: bundle),
-               Inserter.readsSelectionByCopy(bundle) {
-                // Defer to fnTapped() -> hotkeyPressed() so browsers that only expose selections via copy
-                // can detect selected text cleanly without opening the microphone first.
-                return false
-            }
+            let app = NSWorkspace.shared.frontmostApplication
             fnPressSpeculative = true
             pendingSelectionRefine = nil
             dictation.startSpeculativeFnRecording()
+            // Browsers only give up a selection to ⌘C, which has to wait for Fn to come up.
+            // The capsule answers the press now; a selection found later swaps to refining it.
+            if let app, let bundle = app.bundleIdentifier, bundle != Bundle.main.bundleIdentifier,
+               !FieldContextReader.isBlocked(bundleId: bundle), Inserter.readsSelectionByCopy(bundle),
+               let capture = dictation.activeCaptureID {
+                pendingBrowserSelection = BrowserSelectionCheck(bundle: bundle, pid: app.processIdentifier, capture: capture,
+                                                                pressedAt: ProcessInfo.processInfo.systemUptime)
+            }
             return true
         case .starting, .recording:
             fnPressSpeculative = false
@@ -838,6 +849,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, MenuActionTarget, AppA
         guard fnPressSpeculative else { return }
         fnPressSpeculative = false
         pendingSelectionRefine = nil
+        pendingBrowserSelection = nil
         dictation.cancelSpeculativeFnStart()
     }
 
@@ -849,7 +861,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate, MenuActionTarget, AppA
             triggerSelectionRefine(field)
             return
         }
+        // Held past a tap, Fn was held to talk: never drop that speech for a selection.
+        if let check = pendingBrowserSelection,
+           FnTapDetector.inDecisionWindow(from: check.pressedAt, to: ProcessInfo.processInfo.systemUptime) {
+            readBrowserSelection(check)
+            return
+        }
+        pendingBrowserSelection = nil
         dictation.commitSpeculativeFnRecording()
+    }
+
+    /// The recording keeps running while the browser answers; the start chime follows its own
+    /// 220 ms timer, so a selection is normally found before anything is heard.
+    private func readBrowserSelection(_ check: BrowserSelectionCheck) {
+        Inserter.shared.copySelection(whileFrontmost: check.pid) { [weak self] text in
+            guard let self, self.pendingBrowserSelection?.capture == check.capture else { return }
+            self.pendingBrowserSelection = nil
+            guard self.dictation.activeCaptureID == check.capture else { return }
+            guard let text, DictationController.hasText(text),
+                  NSWorkspace.shared.frontmostApplication?.processIdentifier == check.pid,
+                  let field = FieldContextReader.frontmostApp(bundleId: check.bundle, selection: text) else {
+                self.dictation.commitSpeculativeFnRecording()
+                return
+            }
+            self.dictation.cancelSpeculativeFnStart()
+            self.triggerSelectionRefine(field)
+        }
     }
 
     /// A clean Fn tap. Stopping is immediate; starting waits a moment, and if the

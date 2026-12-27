@@ -130,9 +130,11 @@ final class Inserter {
             guard !Inserter.isSecureInputEnabled(), postCommand(0x08) else { completion(nil); return } // kVK_ANSI_C
             selectionCopyInProgress = true
             func check(_ tries: Int) {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-                    if self.pasteboard.changeCount != before {
-                        let text = self.pasteboard.string(forType: .string)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.015) {
+                    let changed = self.pasteboard.changeCount != before
+                    let text = changed ? self.pasteboard.string(forType: .string) : nil
+                    // The count moves when the app clears the clipboard, a moment before its text arrives.
+                    if changed && (text != nil || tries == 0) {
                         self.restore(snap)
                         self.selectionCopyInProgress = false
                         completion(text)
@@ -144,7 +146,7 @@ final class Inserter {
                     }
                 }
             }
-            check(8)
+            check(29)
         }
         waitForRelease(40)
     }

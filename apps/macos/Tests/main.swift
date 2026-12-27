@@ -1073,10 +1073,10 @@ do {
     var pasteFinaleCompletions = 0
     liveView.beginPasteFinale { pasteFinaleCompletions += 1 }
     for index in 1...12 { liveView.advance(at: now + 0.43 + Double(index) * 0.05) }
-    checkEq("paste waits through the final pose hold", pasteFinaleCompletions, 0)
+    checkEq("the finale holds its final pose before the capsule leaves", pasteFinaleCompletions, 0)
     liveView.advance(at: now + 1.08)
     liveView.advance(at: now + 1.13)
-    checkEq("paste starts exactly once after the full finale", pasteFinaleCompletions, 1)
+    checkEq("the finale reports its end exactly once", pasteFinaleCompletions, 1)
     var nextCapsule = capsule
     nextCapsule.hide()
     nextCapsule.processing()
@@ -3512,6 +3512,39 @@ do {
     RunLoop.current.run(until: Date().addingTimeInterval(VoiceBarGeometry.opacityDuration + 0.1))
     checkEq("Thinking closes at the end of its fade", bar.phase, .hidden)
     check("the success callback leaves no visible result capsule", !bar.isVisible)
+
+    let cancelled = bar.begin(handsFree: true)
+    cancelled.recording(destination: "fixture", badge: "")
+    RunLoop.current.run(until: Date().addingTimeInterval(0.25))
+    cancelled.cancel()
+    RunLoop.current.run(until: Date().addingTimeInterval(RecordingBar.cancelFadeDuration + 0.1))
+    check("cancelling clears the capsule well before the ordinary fade", !bar.isVisible && bar.phase == .hidden)
+    let afterCancel = bar.begin(handsFree: true)
+    afterCancel.recording(destination: "fixture", badge: "")
+    RunLoop.current.run(until: Date().addingTimeInterval(0.25))
+    checkEq("the capsule animates again after a cancelled recording", bar.capsuleSize?.width.rounded(), 116)
+    afterCancel.cancel()
+    let reopened = bar.begin(handsFree: true)
+    RunLoop.current.run(until: Date().addingTimeInterval(RecordingBar.cancelFadeDuration + 0.1))
+    check("a recording started during the cancel fade stays on screen", bar.isVisible && bar.phase == .thinking)
+
+    reopened.recording(destination: "fixture", badge: "")
+    reopened.processing()
+    bar.beginCertification()
+    if bar.canAnimatePaste {
+        bar.finishWithPasteFinale()
+        check("the finale runs on its own after the text is sent", bar.isPlayingPasteFinale && bar.isVisible)
+        let next = bar.begin(handsFree: true)
+        next.recording(destination: "fixture", badge: "")
+        RunLoop.current.run(until: Date().addingTimeInterval(1.3))
+        check("a new recording takes over the finale and is not dismissed by it",
+              bar.isVisible && bar.phase == .recording && !bar.isPlayingPasteFinale)
+        next.processing()
+        bar.beginCertification()
+        bar.finishWithPasteFinale()
+        RunLoop.current.run(until: Date().addingTimeInterval(1.9))
+        check("the finale ends by dismissing the capsule", !bar.isVisible && !bar.isPlayingPasteFinale)
+    }
 
     let failed = bar.begin(handsFree: false)
     failed.recording(destination: "fixture", badge: "")
