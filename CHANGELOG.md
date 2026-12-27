@@ -2,6 +2,12 @@
 
 每个版本的安装包都在 [Releases](https://github.com/FlaxXTT/Typeleast/releases) 页面。
 
+## 未发布
+
+- macOS：修正文字拥挤、折行和截断。
+  - 首页引擎卡片行距加大；「Finish setup」并入版本栏，右侧一列不再超出窗口。
+  - 设置侧栏图标与文字分开；翻译下拉菜单不再截断；Fn 提示和提示词页说明缩为一行。
+
 ## 2.1.70（2026-12-27）
 
 - macOS 与 Windows：修复断网录音、网络恢复后插入内部字段（`effort_basis` / `effort`）的问题。

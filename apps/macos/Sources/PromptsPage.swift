@@ -137,7 +137,7 @@ struct PromptsPage: View {
                                 Text(L10n.text("内生 prompts.chat 提示词库"))
                                     .font(Theme.rowFont.weight(.semibold))
                                     .foregroundColor(Theme.ink)
-                                Text(L10n.text("输入中英文关键词或点上方标签实时检索社区提示词，支持一键复制或导入为本地 Skill（离线进入 Fn + 空格转盘）。"))
+                                Text(L10n.text("搜索后可复制，或存为 Skill。"))
                                     .font(Theme.captionFont)
                                     .foregroundColor(Theme.secondary)
                             }

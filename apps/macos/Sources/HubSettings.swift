@@ -76,7 +76,7 @@ struct SettingsPage: View {
                     } label: {
                         HStack(spacing: 8) {
                             Image(systemName: category.symbol)
-                                .font(.system(size: 16)).frame(width: 16)
+                                .font(.system(size: 16)).frame(width: 24)
                             Text(category.title).font(Theme.rowFont)
                             Spacer()
                         }
@@ -183,7 +183,7 @@ struct SettingsPage: View {
             }
             if model.settings.hotkeyMain.isFn || model.settings.hotkeyAlt.isFn {
                 NoteRow(symbol: "globe",
-                        text: L10n.text("Fn 需要辅助功能权限，并在「系统设置 › 键盘」把「按下 🌐 键时」设为「无操作」。"),
+                        text: L10n.text("Fn 需辅助功能权限，且 🌐 键设为「无操作」。"),
                         action: L10n.text("打开键盘设置")) { model.actions?.openKeyboardSettings() }
             }
         }
@@ -215,7 +215,7 @@ struct SettingsPage: View {
                     .disabled(!model.settings.selectionTranslate)
             }
             SettingRow(title: L10n.text("原文已是目标语言时"),
-                       detail: L10n.text("不显示翻译按钮，避免日常划选本国语言时打扰；或指定第二目标语言实现双向互译。")) {
+                       detail: L10n.text("不显示按钮，或译成另一种语言。")) {
                 Picker(L10n.text("原文已是目标语言时"), selection: model.setting(\.effectiveSelectionSameLanguageFallback)) {
                     Text(L10n.text("不显示按钮")).tag("skip")
                     Text(L10n.text("自动切换（中 ⇄ 英）")).tag("auto")
@@ -648,8 +648,8 @@ private struct NoteRow: View {
     let perform: (() -> Void)?
 
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: symbol).foregroundColor(Theme.secondary).padding(.top, 1)
+        HStack(alignment: .center, spacing: 10) {
+            Image(systemName: symbol).foregroundColor(Theme.secondary)
             Text(text).font(InterfaceTypography.localized(12)).foregroundColor(Theme.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 8)

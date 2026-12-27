@@ -68,7 +68,6 @@ enum Formatters {
 
 struct HomePage: View {
     @EnvironmentObject var model: AppModel
-    @State private var showsSetup = false
     var animationsReady = true
     static let horizontalInset: CGFloat = 12
     static let columnGap: CGFloat = 14
@@ -90,18 +89,6 @@ struct HomePage: View {
                 VStack(alignment: .leading, spacing: 12) {
                     ShortcutReferenceCard()
                     EngineCard()
-                    if SetupCard.pending(model) {
-                        Button { showsSetup.toggle() } label: {
-                            Label(L10n.text("完成设置"), systemImage: "exclamationmark.circle")
-                                .font(Theme.captionFont)
-                                .foregroundColor(Theme.accent)
-                                .padding(.vertical, 4)
-                        }
-                        .buttonStyle(FlatActionButtonStyle())
-                        .popover(isPresented: $showsSetup, arrowEdge: .trailing) {
-                            SetupCard().frame(width: 420).padding(12)
-                        }
-                    }
                     HomeVersionFooter()
                 }
                 .padding(.top, 20)
@@ -257,6 +244,7 @@ private struct ShortcutKeyLayout: Layout {
 
 private struct HomeVersionFooter: View {
     @EnvironmentObject var model: AppModel
+    @State private var showsSetup = false
 
     var body: some View {
         HStack(spacing: 8) {
@@ -264,22 +252,32 @@ private struct HomeVersionFooter: View {
                 .foregroundColor(Theme.homeLabel)
                 .lineLimit(1).minimumScaleFactor(0.8)
             Spacer(minLength: 0)
-            Button {
-                model.actions?.checkForUpdates(interactive: true)
-            } label: {
-                Label(L10n.text("检查更新"), systemImage: "arrow.clockwise")
-                    .font(InterfaceTypography.localized(12, weight: .medium))
-                    .lineLimit(1).fixedSize()
-                    .padding(.vertical, 8)
-                    .contentShape(Rectangle())
+            // One action at a time keeps this column inside the window; updates stay in Settings and the menu.
+            if SetupCard.pending(model) {
+                action(L10n.text("完成设置"), symbol: "exclamationmark.circle") { showsSetup.toggle() }
+                    .popover(isPresented: $showsSetup, arrowEdge: .trailing) {
+                        SetupCard().frame(width: 420).padding(12)
+                    }
+            } else {
+                action(L10n.text("检查更新"), symbol: "arrow.clockwise") { model.actions?.checkForUpdates(interactive: true) }
             }
-            .buttonStyle(FlatActionButtonStyle())
-            .foregroundColor(Theme.accent)
         }
         .padding(.horizontal, 16)
         .frame(maxWidth: .infinity, minHeight: 54)
         .background(Theme.homeTileSurface, in: RoundedRectangle(cornerRadius: Theme.homeActivityRadius))
         .overlay(RoundedRectangle(cornerRadius: Theme.homeActivityRadius).strokeBorder(Theme.homeBorder, lineWidth: 1))
+    }
+
+    private func action(_ title: String, symbol: String, perform: @escaping () -> Void) -> some View {
+        Button(action: perform) {
+            Label(title, systemImage: symbol)
+                .font(InterfaceTypography.localized(12, weight: .medium))
+                .lineLimit(1).fixedSize()
+                .padding(.vertical, 8)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(FlatActionButtonStyle())
+        .foregroundColor(Theme.accent)
     }
 }
 
@@ -428,7 +426,7 @@ private struct EngineRow: View {
     let brand: EngineBrand?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 6) {
             Label(title, systemImage: symbol).font(Theme.captionFont).foregroundColor(Theme.homeLabel)
             HStack(spacing: 7) {
                 if let brand { EngineLogo(brand: brand) }
