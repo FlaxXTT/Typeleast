@@ -151,10 +151,7 @@ struct SettingsPage: View {
             refreshLoginStatus()
         }
         .onAppear {
-            DispatchQueue.global(qos: .userInitiated).async {
-                let inputs = AudioDevices.inputs()
-                DispatchQueue.main.async { devices = inputs }
-            }
+            refreshDevices()
             model.refreshPermissions()
             refreshLoginStatus()
         }
@@ -162,7 +159,16 @@ struct SettingsPage: View {
             // Reflect changes made in System Settings when the user returns.
             refreshLoginStatus()
         }
+        .onReceive(NotificationCenter.default.publisher(for: AudioDevices.didChange)) { _ in refreshDevices() }
         .onDisappear { meter.stop() }
+    }
+
+    private func refreshDevices() {
+        DispatchQueue.global(qos: .userInitiated).async {
+            AudioDevices.startWatching()
+            let inputs = AudioDevices.inputs()
+            DispatchQueue.main.async { devices = inputs }
+        }
     }
 
     // MARK: sections
@@ -331,6 +337,10 @@ struct SettingsPage: View {
                     })) {
                         Text(L10n.text("自动检测")).tag("")
                         ForEach(devices) { Text($0.name).tag($0.uid) }
+                        let chosen = Settings.shared.inputDeviceUID
+                        if !chosen.isEmpty, !devices.isEmpty, !devices.contains(where: { $0.uid == chosen }) {
+                            Text(L10n.text("所选麦克风未连接")).tag(chosen)
+                        }
                     }
                     .labelsHidden()
                     .menuWidth(190)

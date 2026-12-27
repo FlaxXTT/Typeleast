@@ -36,6 +36,11 @@ final class RecordingStartup {
         isPending = false
     }
 
+    /// Work on an open device (reconnecting a changed microphone) between opens and closes.
+    func perform(_ work: @escaping () -> Void) {
+        queue.async(execute: work)
+    }
+
     /// Tear down a finished or cancelled audio device on the same serial queue so it
     /// never blocks the UI thread and always finishes closing before the next open.
     func close(_ work: @escaping () -> Void) {

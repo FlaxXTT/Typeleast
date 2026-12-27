@@ -13,6 +13,25 @@ struct AudioInputDevice: Identifiable, Hashable {
 }
 
 enum AudioDevices {
+    /// Posted on the main thread when a device is plugged in or removed.
+    static let didChange = Notification.Name("com.dsh.voice.audio-devices-changed")
+    /// Posted on the main thread when macOS switches to another default microphone.
+    static let defaultInputDidChange = Notification.Name("com.dsh.voice.default-input-changed")
+
+    /// Listen for device changes from now on; repeated calls do nothing.
+    static func startWatching() { _ = watching }
+    private static let watching: Bool = {
+        for (selector, name) in [(kAudioHardwarePropertyDevices, didChange),
+                                 (kAudioHardwarePropertyDefaultInputDevice, defaultInputDidChange)] {
+            var address = AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal,
+                                                     mElement: kAudioObjectPropertyElementMain)
+            AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, .main) { _, _ in
+                NotificationCenter.default.post(name: name, object: nil)
+            }
+        }
+        return true
+    }()
+
     /// Every device with at least one input channel.
     static func inputs() -> [AudioInputDevice] {
         deviceIDs(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDevices).compactMap { id in
@@ -55,7 +74,7 @@ enum AudioDevices {
         deviceIDs(id, kAudioAggregateDevicePropertyActiveSubDeviceList)
     }
 
-    private static func systemDefaultInput() -> AudioDeviceID? {
+    static func systemDefaultInput() -> AudioDeviceID? {
         deviceIDs(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultInputDevice).first
     }
 

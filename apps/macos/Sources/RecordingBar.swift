@@ -1638,10 +1638,10 @@ final class RecordingBar {
     }
 
     /// Show the capture device without taking keyboard or mouse focus.
-    func showMicrophoneHint(_ name: String) {
+    func showMicrophoneHint(_ name: String, title: String = L10n.text("当前麦克风")) {
         onMain { [self] in
             self.hideMicrophoneHint()
-            let view = MicrophoneHintView(name: name)
+            let view = MicrophoneHintView(name: name, title: title)
             let hint = PillPanel(contentRect: NSRect(origin: .zero, size: view.fittingSize),
                                  styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
             hint.appearance = VoiceBarPalette.appearance
@@ -2118,11 +2118,13 @@ final class RecordingBar {
 
 final class MicrophoneHintView: NSView {
     private let name: String
+    private let title: String
     private static let titleFont = InterfaceTypography.localizedAppKit(10, weight: .medium)
     private static let nameFont = InterfaceTypography.localizedAppKit(12, weight: .semibold)
 
-    init(name: String) {
+    init(name: String, title: String = L10n.text("当前麦克风")) {
         self.name = name
+        self.title = title
         let width = min(300, max(160, ceil((name as NSString).size(withAttributes: [.font: Self.nameFont]).width) + 48))
         super.init(frame: NSRect(x: 0, y: 0, width: width, height: 46))
         appearance = VoiceBarPalette.appearance
@@ -2148,7 +2150,7 @@ final class MicrophoneHintView: NSView {
             symbol.draw(in: iconRect)
             NSGraphicsContext.restoreGraphicsState()
         }
-        (L10n.text("当前麦克风") as NSString).draw(at: NSPoint(x: 37, y: 27), withAttributes: [
+        (title as NSString).draw(at: NSPoint(x: 37, y: 27), withAttributes: [
             .font: Self.titleFont, .foregroundColor: VoiceBarPalette.ink.withAlphaComponent(0.6)])
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineBreakMode = .byTruncatingTail

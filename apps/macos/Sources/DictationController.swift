@@ -382,6 +382,7 @@ final class DictationController {
         recorder.prepareEngine = { engine in
             AudioInputSelector.apply(deviceID: AudioDevices.deviceID(forUID: inputUID), to: engine)
         }
+        recorder.followsDefaultInput = { AudioDevices.deviceID(forUID: inputUID) == nil }
         recorder.maxSeconds = max(5, min(3600, settings.maxSeconds))
         phase = .starting
         idleBar.hide()
@@ -390,6 +391,16 @@ final class DictationController {
         recorder.onAutoStop = { [weak self, weak take] in
             guard let self, let take, self.captureTake === take else { return }
             self.stopRecording(auto: true)
+        }
+        recorder.onInputChanged = { [weak self, weak take] name in
+            guard let self, let take, self.captureTake === take, self.phase == .recording else { return }
+            if self.microphoneHints.shouldShow(name, at: ProcessInfo.processInfo.systemUptime) {
+                self.recordingBar.showMicrophoneHint(name)
+            }
+        }
+        recorder.onInputLost = { [weak self, weak take] in
+            guard let self, let take, self.captureTake === take else { return }
+            self.stopRecording(inputLost: true)
         }
         registerEscape()
         applyState()
@@ -511,7 +522,7 @@ final class DictationController {
         StartChime.play(start: true) { DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: mute) }
     }
 
-    func stopRecording(auto: Bool = false, silenceTimeout: Bool = false) {
+    func stopRecording(auto: Bool = false, silenceTimeout: Bool = false, inputLost: Bool = false) {
         guard phase == .recording else { return }
         speculativeCommitWork?.cancel()
         speculativeCommitWork = nil
@@ -552,6 +563,10 @@ final class DictationController {
                          insert: !silenceTimeout, deleteWhenDone: !keep, betaSession: betaSession, translateTo: translateTo,
                          baseline: baseline, take: take, liveDoubao: doubao?.result, doubaoScene: doubao?.scene, stoppedAt: stoppedAt,
                          keepRawOnlyInHistory: silenceTimeout)
+            if inputLost {
+                recordingBar.showMicrophoneHint(L10n.text("前面的内容已保留"), title: L10n.text("麦克风已断开"))
+                setHint(L10n.text("麦克风已断开"), warning: true)
+            }
         } catch {
             doubao?.result.cancel()
             playStopSound()
@@ -562,8 +577,9 @@ final class DictationController {
             if silenceTimeout, case RecorderError.tooShort = error { isEmptySilence = true } else { isEmptySilence = false }
             let msg = isEmptySilence
                 ? L10n.text("长时间无声音，已自动结束")
+                : inputLost ? L10n.text("麦克风已断开")
                 : ((error as? RecorderError)?.description ?? error.localizedDescription)
-            if isEmptySilence {
+            if isEmptySilence || inputLost {
                 recordingBar.showResult(msg, warning: true)
             } else {
                 take?.cancel()

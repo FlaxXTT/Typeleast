@@ -1162,6 +1162,56 @@ do {
     checkEq("cancelled recorder startup never turns ready later", cancelledReady, 0)
     recorder.cancel()
     check("cancelled async recording releases its UI state and audio", !recorder.isStarting && !recorder.isRecording && recorder.byteCount == 0)
+
+    // A microphone that changes, or goes away, in the middle of a recording.
+    final class FakeMic { var running = true; var closed = 0 }
+    var mics: [FakeMic] = [], failures = 0, attempts = 0
+    let switching = Recorder()
+    switching.openForTests = {
+        attempts += 1
+        if failures > 0 { failures -= 1; throw RecorderError.noInputDevice }
+        let mic = FakeMic(); mics.append(mic)
+        return CaptureInput(isRunning: { mic.running }, close: { mic.closed += 1 })
+    }
+    var lost = 0
+    switching.onInputLost = { lost += 1 }
+    var switchReady = false
+    switching.startAsync { switchReady = (try? $0.get()) != nil }
+    check("the fixture microphone opens", pumpStartup { switchReady })
+    let before = Data(repeating: 1, count: 32_000), after = Data(repeating: 2, count: 16_000)
+    switching.appendSimulatedPCM(before)
+    switching.inputMayHaveChanged()
+    RunLoop.current.run(until: Date().addingTimeInterval(0.4))
+    checkEq("a change that leaves the microphone running does not interrupt it", mics.count, 1)
+    failures = 1
+    mics[0].running = false
+    for _ in 0..<5 { switching.inputMayHaveChanged() }
+    check("a stopped microphone is replaced, retrying while the new one settles", pumpStartup { mics.count == 2 })
+    RunLoop.current.run(until: Date().addingTimeInterval(0.4))
+    checkEq("one burst of changes reopens once", attempts, 3)
+    checkEq("the old microphone is closed once", mics[0].closed, 1)
+    switching.appendSimulatedPCM(after)
+    check("the recording goes on with everything said before the switch",
+          switching.isRecording && switching.pcmSnapshot(fromByteOffset: 0).pcm == before + after)
+
+    failures = 100
+    mics[1].running = false
+    switching.inputMayHaveChanged()
+    let lostDeadline = Date().addingTimeInterval(4)
+    while lost == 0, Date() < lostDeadline { RunLoop.current.run(until: Date().addingTimeInterval(0.02)) }
+    checkEq("no microphone left is reported once", lost, 1)
+    checkEq("the audio so far can still be finished", (try? switching.finishDetached())?.pcm, before + after)
+
+    failures = 0; switchReady = false; mics = []
+    switching.startAsync { switchReady = (try? $0.get()) != nil }
+    check("the next recording opens normally", pumpStartup { switchReady })
+    failures = 1
+    mics[0].running = false
+    switching.inputMayHaveChanged()
+    RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+    switching.cancel()
+    RunLoop.current.run(until: Date().addingTimeInterval(0.6))
+    check("stopping during a switch leaves no microphone open", mics.allSatisfy { $0.closed == 1 } && !switching.isRecording)
 }
 
 // A silent recorder fixture exercises take boundaries without contacting Doubao.

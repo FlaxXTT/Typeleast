@@ -282,8 +282,17 @@ final class MeetingController: ObservableObject {
             }
             return
         }
-        let deviceID = AudioDevices.deviceID(forUID: deviceUID)
-        recorder.prepareEngine = { engine in AudioInputSelector.apply(deviceID: deviceID, to: engine) }
+        recorder.prepareEngine = { engine in
+            AudioInputSelector.apply(deviceID: AudioDevices.deviceID(forUID: deviceUID), to: engine)
+        }
+        recorder.followsDefaultInput = { AudioDevices.deviceID(forUID: deviceUID) == nil }
+        recorder.onInputChanged = { name in
+            if !name.isEmpty { HubFeedback.shared.show(L10n.text("当前麦克风") + " · " + name) }
+        }
+        recorder.onInputLost = { [weak self] in
+            self?.stopRecording()
+            HubFeedback.shared.show(L10n.text("麦克风已断开"))
+        }
         recorder.maxSeconds = MeetingLimits.maxSeconds
         recorder.onAutoStop = { [weak self] in self?.stopRecording() }
         do { try recorder.start() } catch { fail(String(describing: error)); return }
