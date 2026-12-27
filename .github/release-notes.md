@@ -3,17 +3,15 @@ TypeLeast：按一下，说话。再按一下，文字写到光标处。
 ## 本次更新 / What is new
 
 <!-- typeleast-update:zh -->
-- 修复断网录音、恢复网络后可能插入 effort_basis 等内部字段的问题。
-- 主模型连接失败时先重连一次，再切换到备用模型；模型只返回内部内容时不再插入，原话保留在历史记录。
-- 中文界面的导航、按钮和设置项改用简短英文，说明和报错仍为中文。
-- 设置、提示词和历史页对齐与显示优化；会议页直接给出下一步；历史中标出由备用模型整理的记录。
+- 修正首页和设置中文字拥挤、折行和截断的问题。
+- 首页 Finish setup 并入版本栏，右侧内容不再超出窗口。
+- 包含 2.1.70 的断网修复：恢复网络后不再插入 effort_basis 等内部字段。
 <!-- /typeleast-update -->
 
 <!-- typeleast-update:en -->
-- Fixed internal fields such as effort_basis being inserted when the network returned after an offline recording.
-- Retries the main model once before using a backup. Unusable model replies are never inserted; your words stay in History.
-- The Chinese interface now uses short English labels for navigation, buttons and settings. Help and errors stay in Chinese.
-- Cleaner alignment in Settings, Prompts and History, a direct setup step for meetings, and a badge for backup-model results.
+- Fixed crowded, wrapped and cut-off text on Home and in Settings.
+- Finish setup now sits in the version bar, so the right column on Home stays inside the window.
+- Includes the 2.1.70 fix: internal fields such as effort_basis are no longer inserted when the network returns.
 <!-- /typeleast-update -->
 
 ## 安装 / Installation

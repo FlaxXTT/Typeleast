@@ -2,7 +2,7 @@
 
 每个版本的安装包都在 [Releases](https://github.com/FlaxXTT/Typeleast/releases) 页面。
 
-## 未发布
+## 2.1.71（2026-12-27）
 
 - macOS：修正文字拥挤、折行和截断。
   - 首页引擎卡片行距加大；「Finish setup」并入版本栏，右侧一列不再超出窗口。
