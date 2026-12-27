@@ -228,6 +228,8 @@ struct IconButton: View {
         }
         .buttonStyle(FlatActionButtonStyle(cornerRadius: Theme.smallControlRadius, feedback: feedback))
         .help(help)
+        // Without a label VoiceOver reads the symbol itself ("gear shape").
+        .accessibilityLabel(help)
         .transientHover($hovering)
     }
 }

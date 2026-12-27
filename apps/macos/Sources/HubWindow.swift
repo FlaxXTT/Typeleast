@@ -355,11 +355,7 @@ private struct SidebarItem: View {
                 Image(systemName: page.symbol)
                     .font(.system(size: 16))
                     .frame(width: 16, height: 16)
-                if L10n.language == "en" {
-                    Text("\(initial)\(remainder)")
-                } else {
-                    Text(verbatim: page.sidebarTitle).font(Theme.rowFont)
-                }
+                Text("\(initial)\(remainder)")
                 Spacer()
             }
             .foregroundColor(selected ? ink : label)

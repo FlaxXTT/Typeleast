@@ -28,7 +28,7 @@ struct PromptsPage: View {
     ]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 0) {
             PageHeader(title: HubPage.prompts.title) {
                 Button {
                     registerBuiltinMcp()
@@ -49,6 +49,7 @@ struct PromptsPage: View {
                 .help(L10n.text("将 prompts.chat 远程 MCP 注册到 技能与 MCP 库，便于分配给 Claude Code / Codex / OpenCode"))
             }
 
+            VStack(alignment: .leading, spacing: 14) {
             // Search bar + quick topic pills
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
@@ -191,7 +192,7 @@ struct PromptsPage: View {
                             }
                         }
                     }
-                    .padding(.vertical, 5)
+                    .padding(.bottom, 5)
                 }
                 .frame(width: 290)
 
@@ -290,7 +291,8 @@ struct PromptsPage: View {
                 .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius).stroke(Theme.border, lineWidth: 1))
             }
         }
-        .padding(Theme.pageInset)
+            .padding([.horizontal, .bottom], Theme.pageInset)
+        }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 

@@ -11,6 +11,15 @@ function unavailable(error) {
   return code === "NETWORK" || (status !== null && ([401, 402, 403, 404, 429].includes(Number(status[1])) || Number(status[1]) >= 500));
 }
 
+/** Wait briefly before trying the same provider again; cancellation ends the wait. */
+function pause(ms, signal) {
+  return new Promise(resolve => {
+    const finish = () => { clearTimeout(timer); signal?.removeEventListener("abort", finish); resolve(); };
+    const timer = setTimeout(finish, ms);
+    signal?.addEventListener("abort", finish, { once: true });
+  });
+}
+
 /** Routes exist only for this request and are never persisted by the service. */
 export function modelRoutes(primary, backups) {
   const routes = [primary];
@@ -28,8 +37,11 @@ export function modelRoutes(primary, backups) {
 }
 
 /** A model call may be retried on the next user-configured provider, without duplicating output. */
-export function modelCompletion({ routes, hasDeferredBackups, rawText, task, complete, onSuccess }) {
+export function modelCompletion({ routes, hasDeferredBackups, rawText, task, complete, onSuccess, reconnectDelayMs = 500 }) {
   let activeIndex = 0;
+  // Right after the network returns, the first connection often fails (a dead pooled socket,
+  // DNS not ready). One reconnect keeps the user's chosen model instead of switching providers.
+  let reconnected = false;
   const originalChars = Array.from(rawText).length;
   return async (options) => {
     const alternatives = routes.length > 1 || hasDeferredBackups;
@@ -53,6 +65,12 @@ export function modelCompletion({ routes, hasDeferredBackups, rawText, task, com
         return result;
       } catch (error) {
         if (options.signal?.aborted || !unavailable(error)) throw error;
+        if (alternatives && !reconnected && i === 0 && error.code === "NETWORK" && (!options.retryBudget || options.retryBudget.retry())) {
+          reconnected = true;
+          await pause(reconnectDelayMs, options.signal);
+          i -= 1;
+          continue;
+        }
         if (i + 1 < routes.length) continue;
         if (hasDeferredBackups && error instanceof ModelCallError) error.offerFailover = true;
         throw error;

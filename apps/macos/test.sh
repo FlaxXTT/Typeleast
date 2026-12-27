@@ -28,6 +28,7 @@ CMD=("$SWIFTC" -swift-version 5 -O
 echo "compile: ${CMD[*]}"
 "${CMD[@]}"
 echo "run: $BIN"
+export TYPELEAST_LOG_DIR="$BUILD_DIR/test-logs"
 TYPELEAST_RELEASE_NOTES="$ROOT/../../service/test/fixtures/release-notes.json" \
 TYPELEAST_CLIENT_CONTRACT="$ROOT/../../tests/conformance/client-v2.json" "$BIN"
 if [ "${TYPELEAST_TEST_UPDATE_IDENTITY:-}" = 1 ]; then

@@ -198,7 +198,7 @@ struct SettingsPage: View {
             SettingRow(title: L10n.text("翻译成"), detail: nil) {
                 Picker(L10n.text("翻译成"), selection: model.setting(\.translateTarget)) {
                     ForEach(TranslateLanguage.allCases, id: \.self) { Text($0.label).tag($0.rawValue) }
-                }.labelsHidden().frame(width: 180).hoverFeedback(.fixed)
+                }.labelsHidden().menuWidth(180).hoverFeedback(.fixed)
             }
         }
     }
@@ -211,7 +211,7 @@ struct SettingsPage: View {
                 Picker(L10n.text("首选译文语言"), selection: model.setting(\.selectionTranslateTargetPickerValue)) {
                     Text(L10n.text("跟随快捷键设置")).tag("follow")
                     ForEach(TranslateLanguage.allCases, id: \.self) { Text($0.label).tag($0.rawValue) }
-                }.labelsHidden().frame(width: 180).hoverFeedback(.fixed)
+                }.labelsHidden().menuWidth(180).hoverFeedback(.fixed)
                     .disabled(!model.settings.selectionTranslate)
             }
             SettingRow(title: L10n.text("原文已是目标语言时"),
@@ -220,7 +220,7 @@ struct SettingsPage: View {
                     Text(L10n.text("不显示按钮")).tag("skip")
                     Text(L10n.text("自动切换（中 ⇄ 英）")).tag("auto")
                     ForEach(TranslateLanguage.allCases, id: \.self) { Text($0.label).tag($0.rawValue) }
-                }.labelsHidden().frame(width: 180).hoverFeedback(.fixed)
+                }.labelsHidden().menuWidth(180).hoverFeedback(.fixed)
                     .disabled(!model.settings.selectionTranslate)
             }
         }
@@ -256,7 +256,7 @@ struct SettingsPage: View {
                             Text(option.label).tag(option)
                         }
                     }
-                    .labelsHidden().frame(width: 200).hoverFeedback(.fixed)
+                    .labelsHidden().menuWidth(200).hoverFeedback(.fixed)
                     .accessibilityLabel(L10n.text("豆包 ASR 场景提示词"))
                 }
                 if scene == .custom {
@@ -301,7 +301,7 @@ struct SettingsPage: View {
                 }
                 .disabled(onDevice && model.speech?.canSetLanguage != true)
                 .labelsHidden()
-                .frame(width: 150)
+                .menuWidth(150)
                 .hoverFeedback(.fixed)
             }
             SettingRow(title: L10n.text("中文字形"),
@@ -309,7 +309,7 @@ struct SettingsPage: View {
                         ? L10n.text("此模型不会确认听写语言。选择中文时应用繁体；听写日语请选日语，以免只有汉字的日文被转换。自动模式不转换。") : nil) {
                 Picker("", selection: model.setting(\.zhVariant)) {
                     ForEach(ChineseVariant.allCases, id: \.self) { Text($0.label).tag($0.rawValue) }
-                }.labelsHidden().frame(width: 150).hoverFeedback(.fixed)
+                }.labelsHidden().menuWidth(150).hoverFeedback(.fixed)
             }
         }
     }
@@ -333,7 +333,7 @@ struct SettingsPage: View {
                         ForEach(devices) { Text($0.name).tag($0.uid) }
                     }
                     .labelsHidden()
-                    .frame(width: 190)
+                    .menuWidth(190)
                     .hoverFeedback(.fixed)
                 }
             }
@@ -349,7 +349,7 @@ struct SettingsPage: View {
                     Text(L10n.text("跟随系统")).tag("system")
                     Text("简体中文").font(Theme.rowFont).tag("zh-Hans")
                     Text("English").tag("en")
-                }.labelsHidden().frame(width: 150).hoverFeedback(.fixed)
+                }.labelsHidden().menuWidth(150).hoverFeedback(.fixed)
             }
             SettingRow(title: L10n.text("外观"), detail: nil) {
                 HStack(spacing: 2) {
@@ -447,7 +447,7 @@ struct SettingsPage: View {
                     Text(L10n.text("自动（GitHub 慢时用镜像）")).tag("auto")
                     Text(L10n.text("只用 GitHub")).tag("github")
                     Text(L10n.text("镜像优先")).tag("mirror")
-                }.labelsHidden().frame(width: 220).hoverFeedback(.fixed)
+                }.labelsHidden().menuWidth(220).hoverFeedback(.fixed)
             }
             if let version = model.health?.version {
                 InterfaceTypography.text(L10n.text("服务版本 ") + version, size: 11)
@@ -535,6 +535,29 @@ struct SettingsSection<Content: View>: View {
     }
 }
 
+/// macOS draws a pop-up button at its own width, centred in a wider frame. Its visible edge
+/// must meet the row's edge: trailing beside the label, leading when it wraps below it.
+private struct MenuAlignmentKey: EnvironmentKey {
+    static let defaultValue: Alignment = .leading
+}
+
+extension EnvironmentValues {
+    var menuAlignment: Alignment {
+        get { self[MenuAlignmentKey.self] }
+        set { self[MenuAlignmentKey.self] = newValue }
+    }
+}
+
+private struct MenuWidth: ViewModifier {
+    let width: CGFloat
+    @Environment(\.menuAlignment) private var alignment
+    func body(content: Content) -> some View { content.frame(width: width, alignment: alignment) }
+}
+
+extension View {
+    func menuWidth(_ width: CGFloat) -> some View { modifier(MenuWidth(width: width)) }
+}
+
 struct SettingRow<Trailing: View>: View {
     let title: String
     let detail: String?
@@ -565,7 +588,7 @@ struct SettingRow<Trailing: View>: View {
             HStack(alignment: .center, spacing: 16) {
                 labels.frame(minWidth: 140, alignment: .leading)
                 Spacer(minLength: 12)
-                trailing.fixedSize()
+                trailing.fixedSize().environment(\.menuAlignment, .trailing)
             }
             VStack(alignment: .leading, spacing: compact ? 8 : 10) {
                 labels
@@ -870,7 +893,7 @@ struct ModelSection: View {
                             ForEach(LLMPreset.all) { Text($0.name).tag($0.id) }
                         }
                         .labelsHidden()
-                        .frame(width: 220)
+                        .menuWidth(220)
                         .hoverFeedback(.fixed)
                     }
                 }
@@ -936,7 +959,7 @@ struct ModelSection: View {
                                     Text(Self.effortLabel(effort)).tag(effort)
                                 }
                             }
-                            .labelsHidden().frame(width: 180).hoverFeedback(.fixed)
+                            .labelsHidden().menuWidth(180).hoverFeedback(.fixed)
                         }
                     }
                     ToggleRow(title: L10n.text("服务故障时自动切换"), detail: L10n.text("文字会发给备用服务商。"), isOn: model.setting(\.automaticProviderFallback))

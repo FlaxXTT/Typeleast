@@ -99,7 +99,7 @@ struct ASRProviderPicker: View {
             }
         }
         .labelsHidden()
-        .frame(width: doubaoLabel == nil ? 225 : 285)
+        .menuWidth(doubaoLabel == nil ? 225 : 285)
         .hoverFeedback(.fixed)
     }
 

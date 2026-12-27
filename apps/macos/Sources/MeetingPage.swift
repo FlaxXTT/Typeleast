@@ -134,7 +134,26 @@ private struct MeetingControls: View {
                         .disabled(meeting.busy)
                 }
                 .help(provider == .local ? "" : L10n.text("录音结束或导入后上传，可能按用量计费。"))
-                if let setup {
+                if let setup, setup != .configured, !meeting.busy {
+                    Divider().padding(.vertical, 4)
+                    HStack(spacing: 16) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            if setup == .missingStorage {
+                                Text(L10n.text("还差一步：配置音频上传")).font(InterfaceTypography.localized(14, weight: .medium))
+                            }
+                            if let guidance = setup.guidance {
+                                Text(guidance).font(Theme.captionFont).foregroundStyle(Theme.secondary)
+                            }
+                        }
+                        Spacer()
+                        Button(setup == .locked ? setup.actionTitle : L10n.text("去配置")) {
+                            if setup == .locked { model.actions?.unlockCredentials() }
+                            else { configuringDoubao = true }
+                        }
+                        .buttonStyle(PrimaryButtonStyle())
+                    }
+                    .padding(.vertical, 4)
+                } else if let setup {
                     HStack {
                         Button(setup.actionTitle) {
                             if setup == .locked { model.actions?.unlockCredentials() }
@@ -152,6 +171,7 @@ private struct MeetingControls: View {
                     }
                     .buttonStyle(FlatActionButtonStyle()).foregroundColor(Theme.accent)
                 }
+                if canStart || meeting.busy {
                 Divider().padding(.vertical, 4)
                 HStack(spacing: 10) {
                     switch meeting.stage {
@@ -182,12 +202,9 @@ private struct MeetingControls: View {
                             .help(L10n.text("仅录麦克风 · 最长 {0} 分钟", limit))
                     }
                 }
+                }
                 if !meeting.message.isEmpty {
                     Text(meeting.message).font(InterfaceTypography.localized(14)).foregroundColor(Color.red)
-                }
-                if !meeting.busy, let guidance = setup?.guidance {
-                    Label(guidance, systemImage: "info.circle")
-                        .font(Theme.captionFont).foregroundStyle(Theme.secondary)
                 }
             }
         }

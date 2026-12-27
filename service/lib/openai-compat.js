@@ -235,6 +235,25 @@ async function contextLimit(response) {
   finally { await reader.cancel().catch(() => {}); }
 }
 
+/**
+ * Remove reasoning and chat-template tokens some models leave around an otherwise usable reply.
+ * `request` is what the user sent: markup that is part of their own text is kept.
+ */
+export function withoutModelMarkup(text, request = "") {
+  const dictated = String(request ?? "").toLowerCase();
+  let out = String(text ?? "");
+  if (!/<\/?think/iu.test(dictated)) {
+    out = out.replace(/^\s*<think(?:ing)?>[\s\S]*?<\/think(?:ing)?>/iu, "");
+    // The opening tag may already have been consumed by the provider's chat template.
+    const close = /<\/think(?:ing)?>/iu.exec(out);
+    if (close && !/<think(?:ing)?>/iu.test(out.slice(0, close.index))) out = out.slice(close.index + close[0].length);
+    // Reasoning that never ended has no answer after it.
+    if (/^\s*<think(?:ing)?>/iu.test(out)) out = "";
+  }
+  if (!dictated.includes("<|")) out = out.replace(/<\|[a-z_]{2,40}\|>/giu, "");
+  return out === text ? out : out.trim();
+}
+
 /** A label for history and /health that identifies the route without the key. */
 export function routeLabel(route) {
   return isAppleIntelligence(route) ? "apple-intelligence" : `custom:${route.host}`;
@@ -308,7 +327,7 @@ export async function completeOpenAI(options) {
       }
       const body = await response.json();
       const choice = Array.isArray(body?.choices) ? body.choices[0] : undefined;
-      const text = typeof choice?.message?.content === "string" ? choice.message.content : "";
+      const text = typeof choice?.message?.content === "string" ? withoutModelMarkup(choice.message.content, user) : "";
       // All of the budget went to thinking (the switch was ignored): one retry
       // with room to answer beats falling back to the raw transcript.
       if (choice?.finish_reason === "length" && text.trim() === "" && !widened && budget !== undefined) {
