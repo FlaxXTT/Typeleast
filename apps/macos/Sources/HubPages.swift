@@ -269,6 +269,7 @@ private struct HomeVersionFooter: View {
             } label: {
                 Label(L10n.text("检查更新"), systemImage: "arrow.clockwise")
                     .font(InterfaceTypography.localized(12, weight: .medium))
+                    .lineLimit(1).fixedSize()
                     .padding(.vertical, 8)
                     .contentShape(Rectangle())
             }
