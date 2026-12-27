@@ -3,15 +3,17 @@ TypeLeast：按一下，说话。再按一下，文字写到光标处。
 ## 本次更新 / What is new
 
 <!-- typeleast-update:zh -->
-- 录音胶囊与动效升级：断桥重连磁吸合拢与 20 点整理波浪顺序衔接不再硬切；`Thinking` / `Retrying` 阶段保留左侧可点击 `×` 取消按钮；静态结果与思考强度提示停留期间自动停止 120Hz 刷新降低功耗。
-- 深色模式与窗口体验修复：首页重入遮罩适配深色模式并消除首帧空白，补齐 `Cmd+H` 隐藏后重新打开时的首页遮罩播放；侧栏切换支持方向感平滑过渡；休息语音条改为固定透明画布内部形变并跟随鼠标屏幕。
-- 底层稳定性修复：修复 MLX 本地识别器取消后误留 `error` 态、清理 `retryState` 残留、补齐辅助功能类型守卫、主题切换遮罩 0.25s 兜底防卡死、子进程输出管道并发读取防死锁，并将服务并发等待改为事件唤醒（零轮询）。
+- 修复断网录音、恢复网络后可能插入 effort_basis 等内部字段的问题。
+- 主模型连接失败时先重连一次，再切换到备用模型；模型只返回内部内容时不再插入，原话保留在历史记录。
+- 中文界面的导航、按钮和设置项改用简短英文，说明和报错仍为中文。
+- 设置、提示词和历史页对齐与显示优化；会议页直接给出下一步；历史中标出由备用模型整理的记录。
 <!-- /typeleast-update -->
 
 <!-- typeleast-update:en -->
-- Capsule & motion upgrades: sequential handoff from the retry-reconnect bridge snap into the 20-dot cleanup wave; clickable `×` cancel button during `Thinking` and `Retrying`; stops the 120Hz `CADisplayLink` while displaying static result or effort hints.
-- Dark Mode & window polish: adaptive Dark Mode Home entry mask without a blank first frame, restored Home reveal after `Cmd+H` hide, directional sidebar page transitions, and a fixed-canvas `IdleBar` that morphs internally and follows the active mouse display.
-- Reliability fixes: prevents user cancellation from leaving MLX in a permanent `error` state, clears stale `retryState` on hide/effort hints, guards `AXUIElement` type checks, adds a 0.25s theme-overlay failsafe, drains subprocess stdout concurrently, and replaces 50ms slot polling with event wakeup.
+- Fixed internal fields such as effort_basis being inserted when the network returned after an offline recording.
+- Retries the main model once before using a backup. Unusable model replies are never inserted; your words stay in History.
+- The Chinese interface now uses short English labels for navigation, buttons and settings. Help and errors stay in Chinese.
+- Cleaner alignment in Settings, Prompts and History, a direct setup step for meetings, and a badge for backup-model results.
 <!-- /typeleast-update -->
 
 ## 安装 / Installation
