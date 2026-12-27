@@ -140,7 +140,16 @@ final class EffortCaretTag {
     private var dismissWork: DispatchWorkItem?
     private var generation: UInt64 = 0
 
+    /// Where the caret or field is, asked off the main thread: the app being asked may be slow to answer.
+    private static let anchorQueue = DispatchQueue(label: "com.dsh.voice.effort-anchor", qos: .userInitiated)
+
     private init() {}
+
+    /// The first panel and serif font cost several frames; build them before they are needed.
+    func warmUp() {
+        _ = ensurePanel()
+        _ = NSAttributedString(string: "High", attributes: [.font: Self.serifFont]).size()
+    }
 
     func show(_ label: String) {
         let trimmed = label.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -155,14 +164,25 @@ final class EffortCaretTag {
         revealTimer = nil
         dismissWork?.cancel()
         dismissWork = nil
+        let primaryHeight = NSScreen.screens.first?.frame.height ?? NSScreen.main?.frame.height ?? 900
+        Self.anchorQueue.async { [weak self] in
+            let caret = Self.focusedCaretRectInAppKit(primaryHeight: primaryHeight)
+            let field = caret == nil ? Self.focusedElementRectInAppKit(primaryHeight: primaryHeight) : nil
+            DispatchQueue.main.async {
+                guard let self, self.generation == token else { return }
+                self.present(trimmed, token: token, caret: caret, field: field)
+            }
+        }
+    }
 
+    private func present(_ trimmed: String, token: UInt64, caret: NSRect?, field: NSRect?) {
         let panel = ensurePanel()
         let (ink, border) = Self.palette(for: trimmed)
         surface.configure(text: trimmed, font: Self.serifFont, ink: ink, border: border, kern: 0.35)
 
         let textWidth = ceil(surface.attributedLabel.size().width)
         let size = NSSize(width: max(50, textWidth + Self.horizontalPadding * 2), height: Self.height)
-        let targetOrigin = Self.anchorOrigin(for: size)
+        let targetOrigin = Self.anchorOrigin(for: size, caret: caret, field: field)
         let reduced = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
 
         let visibleCount = max(1, surface.glyphSlots.count)
@@ -304,13 +324,12 @@ final class EffortCaretTag {
 
     /// Resolve a screen-space bottom-left origin just above the text caret, falling back to
     /// the focused input's top-right edge and finally the mouse pointer.
-    private static func anchorOrigin(for size: NSSize) -> NSPoint {
-        let primaryHeight = NSScreen.screens.first?.frame.height ?? NSScreen.main?.frame.height ?? 900
-        if let caret = focusedCaretRectInAppKit(primaryHeight: primaryHeight) {
+    private static func anchorOrigin(for size: NSSize, caret: NSRect?, field: NSRect?) -> NSPoint {
+        if let caret {
             let preferred = NSPoint(x: caret.maxX + 6, y: caret.maxY + 8)
             return clamped(preferred, size: size)
         }
-        if let field = focusedElementRectInAppKit(primaryHeight: primaryHeight) {
+        if let field {
             let preferred = NSPoint(x: field.maxX - size.width - 8, y: field.maxY + 8)
             return clamped(preferred, size: size)
         }

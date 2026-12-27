@@ -500,15 +500,15 @@ final class DictationController {
     private func triggerStartFeedback() {
         guard !startFeedbackPlayed else { return }
         startFeedbackPlayed = true
-        playSound(start: true)
-        if settings.muteWhileDictating {
-            // The chime plays on the same output device: mute only after it (0.24 s) has played.
-            let started = recordingStartedAt
-            DispatchQueue.main.asyncAfter(deadline: .now() + (settings.soundEnabled ? 0.3 : 0)) { [weak self] in
-                guard let self, self.phase == .recording, self.recordingStartedAt == started else { return }
-                OutputMuter.shared.muteIfNeeded()
-            }
+        let started = recordingStartedAt
+        let mute = { [weak self] in
+            guard let self, self.settings.muteWhileDictating,
+                  self.phase == .recording, self.recordingStartedAt == started else { return }
+            OutputMuter.shared.muteIfNeeded()
         }
+        guard settings.soundEnabled else { mute(); return }
+        // The chime plays on the same output device: mute only after it (0.24 s) has played.
+        StartChime.play(start: true) { DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: mute) }
     }
 
     func stopRecording(auto: Bool = false, silenceTimeout: Bool = false) {
@@ -543,7 +543,7 @@ final class DictationController {
         do {
             let r = try recorder.finishDetached()
             doubao?.audio.finish(byteCount: r.bytes, pcm: r.pcm)
-            playSound(start: false)
+            playStopSound()
             phase = .thinking
             setHint(silenceTimeout ? L10n.text("长时间无声音，正在保存原文…") : (auto ? Self.limitReachedNotice(seconds: recorder.maxSeconds) : nil))
             applyState()
@@ -554,7 +554,7 @@ final class DictationController {
                          keepRawOnlyInHistory: silenceTimeout)
         } catch {
             doubao?.result.cancel()
-            playSound(start: false)
+            playStopSound()
             phase = .idle
             recordingStartedAt = nil
             captureTake = nil
@@ -1648,9 +1648,16 @@ final class DictationController {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.09) {
                         guard self.progressID == generation, self.phase == .idle,
                               NSWorkspace.shared.frontmostApplication?.bundleIdentifier == appBundleId else { return }
-                        if let title = field?.context.windowTitle, !title.isEmpty,
-                           FieldContextReader.windowTitle(ofApp: appBundleId) != title { return }
-                        EffortCaretTag.shared.show(effortHint)
+                        let title = field?.context.windowTitle ?? ""
+                        guard !title.isEmpty else { EffortCaretTag.shared.show(effortHint); return }
+                        // The app is busy taking the paste: ask it off the main thread, or the finale stutters.
+                        DispatchQueue.global(qos: .userInitiated).async {
+                            guard FieldContextReader.windowTitle(ofApp: appBundleId) == title else { return }
+                            DispatchQueue.main.async {
+                                guard self.progressID == generation, self.phase == .idle else { return }
+                                EffortCaretTag.shared.show(effortHint)
+                            }
+                        }
                     }
                 }
                 self.applyState()
@@ -1731,15 +1738,8 @@ final class DictationController {
         lastTickedSecond = -1
     }
 
-    func playSound(start: Bool) {
-        guard settings.soundEnabled else { return }
-        if start {
-            StartChime.sound?.stop()
-            StartChime.sound?.play()
-        } else {
-            StartChime.stopSound?.stop()
-            StartChime.stopSound?.play()
-        }
+    private func playStopSound() {
+        if settings.soundEnabled { StartChime.play(start: false) }
     }
 
     // MARK: Prompt Beta

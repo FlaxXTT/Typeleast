@@ -1,4 +1,4 @@
-import AppKit
+import AVFoundation
 
 // StartChime.swift - the two cue sounds, synthesised once in memory: a soft "登登".
 // Start rises (G4 then C5), stop falls (G4 then D4). Near-pure sine notes with an 8 ms
@@ -35,12 +35,29 @@ enum StartChime {
     private static let startWavData: Data = Wav.wrap(pcm: pcm(), sampleRate: sampleRate)
     private static let stopWavData: Data = Wav.wrap(pcm: stopPCM(), sampleRate: sampleRate)
 
-    /// Pre-synthesise the PCM/WAV buffers off the main thread so the first recording never stalls.
+    /// Starting playback wakes the output device, which can take 80 ms or more over Bluetooth.
+    /// The players live on this queue so the capsule keeps drawing meanwhile.
+    private static let queue = DispatchQueue(label: "com.dsh.voice.chime", qos: .userInteractive)
+    private static let startPlayer = try? AVAudioPlayer(data: startWavData)
+    private static let stopPlayer = try? AVAudioPlayer(data: stopWavData)
+
+    /// Prepare both sounds ahead of the first recording.
     static func warmUp() {
-        _ = startWavData.count
-        _ = stopWavData.count
+        queue.async {
+            _ = startPlayer
+            _ = stopPlayer
+        }
     }
 
-    static let sound: NSSound? = NSSound(data: startWavData)
-    static let stopSound: NSSound? = NSSound(data: stopWavData)
+    /// `started` runs on the main thread once the sound is actually under way.
+    static func play(start: Bool, started: (() -> Void)? = nil) {
+        queue.async {
+            if let player = start ? startPlayer : stopPlayer {
+                player.stop()
+                player.currentTime = 0
+                player.play()
+            }
+            if let started { DispatchQueue.main.async(execute: started) }
+        }
+    }
 }

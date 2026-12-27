@@ -306,9 +306,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, MenuActionTarget, AppA
         pendingAction?()
 
         if settings.warmUpPill && !settings.needsPractice {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.recordingBar.warmUp() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+                self?.recordingBar.warmUp()
+                EffortCaretTag.shared.warmUp()
+            }
         }
-        DispatchQueue.global(qos: .utility).async { StartChime.warmUp() }
+        StartChime.warmUp()
 
         #if TYPELEAST_DEV
         // Development builds only: these hooks let the environment drive the app (paste a
