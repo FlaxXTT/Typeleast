@@ -1,4 +1,4 @@
-# TypeLeast 2.1.71 for Windows 11 x64
+# TypeLeast 2.1.72 for Windows 11 x64
 
 <!-- typeleast-update:zh -->
 - 修复断网录音、恢复网络后可能插入 effort_basis 等内部字段的问题。

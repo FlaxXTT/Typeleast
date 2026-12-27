@@ -3,15 +3,17 @@ TypeLeast：按一下，说话。再按一下，文字写到光标处。
 ## 本次更新 / What is new
 
 <!-- typeleast-update:zh -->
-- 修正首页和设置中文字拥挤、折行和截断的问题。
-- 首页 Finish setup 并入版本栏，右侧内容不再超出窗口。
-- 包含 2.1.70 的断网修复：恢复网络后不再插入 effort_basis 等内部字段。
+- 整理完的文字立即插入，不再先等约 0.6 秒的收尾动画。
+- 按 Esc 取消时，胶囊立刻停住并快速消失。
+- 在 Chrome、Edge、Firefox 等浏览器中，按下 Fn 就开始录音。
+- 修复结束录音时胶囊卡顿的问题，使用蓝牙耳机时更明显。
 <!-- /typeleast-update -->
 
 <!-- typeleast-update:en -->
-- Fixed crowded, wrapped and cut-off text on Home and in Settings.
-- Finish setup now sits in the version bar, so the right column on Home stays inside the window.
-- Includes the 2.1.70 fix: internal fields such as effort_basis are no longer inserted when the network returns.
+- Finished text is inserted at once instead of waiting about 0.6 seconds for the closing animation.
+- Pressing Esc stops the capsule at once and clears it quickly.
+- In Chrome, Edge, Firefox and similar browsers, recording starts as soon as Fn is pressed.
+- Fixed the capsule stuttering when a recording ends, most visible with Bluetooth audio.
 <!-- /typeleast-update -->
 
 ## 安装 / Installation
