@@ -3,17 +3,15 @@ TypeLeast：按一下，说话。再按一下，文字写到光标处。
 ## 本次更新 / What is new
 
 <!-- typeleast-update:zh -->
-- 整理完的文字立即插入，不再先等约 0.6 秒的收尾动画。
-- 录音中途切换或断开麦克风时，自动接上可用的麦克风，已录内容不再丢失。
-- 在 Chrome、Edge、Firefox 等浏览器中，按下 Fn 就开始录音。
-- 修复结束录音时胶囊卡顿；按 Esc 取消时胶囊立刻停住并快速消失。
+- 整理服务回应慢时，约 2–3 秒后自动重发，先回来的先用；只有一个 API Key 也有效。
+- DeepSeek 独立复审过慢时跳过，直接输入已整理好的文字。
+- 选择中文界面时，设置、菜单和各页内容均为中文；导航和首页标题保持英文。
 <!-- /typeleast-update -->
 
 <!-- typeleast-update:en -->
-- Finished text is inserted at once instead of waiting about 0.6 seconds for the closing animation.
-- Switching or unplugging the microphone while recording moves to one that works and keeps what you already said.
-- In Chrome, Edge, Firefox and similar browsers, recording starts as soon as Fn is pressed.
-- Fixed the capsule stuttering when a recording ends. Pressing Esc now stops and clears it at once.
+- When the cleanup service is slow, the request is sent again after 2–3 seconds and the first answer is used. One API key is enough.
+- A slow DeepSeek review is skipped, and the finished text is inserted right away.
+- The Chinese interface now uses Chinese in Settings, menus and every page. Page names and Home headings stay English.
 <!-- /typeleast-update -->
 
 ## 安装 / Installation
