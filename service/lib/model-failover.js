@@ -1,3 +1,4 @@
+import { canHedge, hedged } from "./hedge.js";
 import { ModelCallError } from "./llm.js";
 import { normalizeRoute } from "./openai-compat.js";
 
@@ -43,7 +44,7 @@ export function modelCompletion({ routes, hasDeferredBackups, rawText, task, com
   // DNS not ready). One reconnect keeps the user's chosen model instead of switching providers.
   let reconnected = false;
   const originalChars = Array.from(rawText).length;
-  return async (options) => {
+  return async ({ hedgeAfterMs, ...options }) => {
     const alternatives = routes.length > 1 || hasDeferredBackups;
     // Assistant turns can contain earlier answers even when the current answer is empty.
     const userChars = Array.from(String(options.user ?? "")).length;
@@ -53,13 +54,19 @@ export function modelCompletion({ routes, hasDeferredBackups, rawText, task, com
       options.retryBudget?.assertTime();
       const canContinue = i < routes.length - 1 || hasDeferredBackups;
       try {
-        const result = await complete({ ...options, route: routes[i],
+        const call = { ...options, route: routes[i],
           ...(alternatives ? { maxTransportAttempts: 1 } : {}),
           // Translation and thinking-enabled refine have their own output budgets.
           // A backup must not turn a slow but healthy call into an early timeout;
           // its shared task clock still bounds all routes and batches.
           ...(canContinue && task !== "translation" && task !== "refine" ? { timeoutMs: Math.min(options.timeoutMs, shortTimeout) } : {}),
-        });
+        };
+        const result = hedgeAfterMs > 0 && hedgeAfterMs < call.timeoutMs && canHedge(routes[i])
+          ? await hedged(({ signal, second }) => complete({ ...call, signal,
+              // The second request ends with the first one and never retries on its own.
+              ...(second ? { maxTransportAttempts: 1, timeoutMs: call.timeoutMs - hedgeAfterMs } : {}),
+            }), { afterMs: hedgeAfterMs, signal: options.signal })
+          : await complete(call);
         activeIndex = i;
         onSuccess(routes[i], i > 0);
         return result;

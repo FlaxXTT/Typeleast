@@ -28,8 +28,9 @@ Return JSON with keys in this exact order:
 export async function auditIntentDraft(ctx, task, source, draft, options = {}) {
   try {
     task.assertTime();
-    // Skip optional editing when the request is close to its deadline.
-    const timeoutMs = Math.min(options.timeoutMs ?? 20000, task.remainingMs() - 20000);
+    // The review is optional: skip it close to the deadline, and drop it when the provider is slow
+    // (`limitMs`), because the finished draft is already usable.
+    const timeoutMs = Math.min(options.timeoutMs ?? 20000, options.limitMs ?? Infinity, task.remainingMs() - 20000);
     if (timeoutMs <= 0) return null;
 
     const formulaFormat = normalizeFormulaFormat(options.formulaFormat);

@@ -15,6 +15,7 @@
 import { auditIntentDraft } from "../intent-audit.js";
 import { CleanupTask, cleanupParameters } from "../cleanup-task.js";
 import { normalizeFieldContext, redactFieldContext } from "../context.js";
+import { slowAfterMs } from "../hedge.js";
 import { failureDetail, failureReason, ModelCallError } from "../llm.js";
 import { parsePolishOutput } from "../parse-output.js";
 import { buildUserMessage, systemPromptFor } from "../prompt.js";
@@ -128,7 +129,8 @@ export async function runDictation(ctx, { cleanupOverride = "", pendingCorrectio
       budget.timeoutMs = Math.min(config.timeoutMs ?? 300000, Math.max(budget.timeoutMs, 90000));
     }
     const modelOptions = { ...budget, signal: pieceTask.signal, retryBudget: pieceTask };
-    let result = await ctx.complete({ ...modelOptions, system: system + effortAddendum, user });
+    const slowAfter = slowAfterMs(Array.from(pieceRaw).length);
+    let result = await ctx.complete({ ...modelOptions, system: system + effortAddendum, user, hedgeAfterMs: slowAfter });
     pieceTask.assertTime();
     // Providers can return a JSON envelope or a paste-ready plain-text draft.
     let parsed = parsePolishOutput(result.text, { source: pieceRaw, allowParagraphs: true, acceptDraft: true });
@@ -143,7 +145,7 @@ export async function runDictation(ctx, { cleanupOverride = "", pendingCorrectio
       return { ok: false, failure: parsed.failure, attempts: result.attempts };
     }
     if (allowIntentReview && reviewIntent && base.provider === "custom:api.deepseek.com") {
-      const revision = await auditIntentDraft(ctx, pieceTask, pieceRaw, parsed.text, { ...modelOptions, formulaFormat });
+      const revision = await auditIntentDraft(ctx, pieceTask, pieceRaw, parsed.text, { ...modelOptions, formulaFormat, limitMs: slowAfter });
       if (revision) parsed = { ok: true, mode: "json", text: revision };
     }
     if (parsed.mode !== "json") stats.jsonRecovered++;
