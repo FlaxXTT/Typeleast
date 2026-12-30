@@ -176,9 +176,11 @@ func meetingTests() {
     let originalLanguage = L10n.language
     L10n.language = "zh-Hans"
     checkEq("Chinese interface keeps English sidebar titles", sidebarPages.map(\.sidebarTitle), ["Home", "History", "Vocabulary", "Prompts", "Conference"])
-    checkEq("short labels are English in the Chinese interface", L10n.text("开始录音"), "Start recording")
+    checkEq("buttons are Chinese in the Chinese interface", L10n.text("开始录音"), "开始录音")
+    checkEq("General settings are Chinese in the Chinese interface",
+            ["外观", "开机启动", "权限", "检查更新"].map { L10n.text($0) }, ["外观", "开机启动", "权限", "检查更新"])
+    checkEq("Home headings stay English in the Chinese interface", L10n.home("引擎"), "Engine")
     checkEq("explanations stay Chinese in the Chinese interface", L10n.text("录音太短。"), "录音太短。")
-    check("every short label has an English form", L10n.shortLabels.allSatisfy { L10n.english[$0] != nil })
     checkEq("Chinese interface keeps English page titles", sidebarPages.map(\.title), ["Home", "History", "Vocabulary", "Prompts", "Conference"])
     L10n.language = "en"
     checkEq("English sidebar titles", sidebarPages.map(\.sidebarTitle), ["Home", "History", "Vocabulary", "Prompts", "Conference"])

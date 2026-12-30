@@ -41,7 +41,7 @@ enum Formatters {
 
     static let day: DateFormatter = {
         let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US")
+        f.locale = L10n.locale
         f.dateFormat = L10n.text("M月d日 EEEE")
         return f
     }()
@@ -114,16 +114,16 @@ private struct ShortcutReferenceCard: View {
         VStack(alignment: .leading, spacing: 12) {
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .top, spacing: 8) {
-                    shortcut(L10n.text("口述"), binding: model.settings.hotkeyMain)
+                    shortcut(L10n.home("口述"), binding: model.settings.hotkeyMain)
                     ServiceBadge().fixedSize(horizontal: true, vertical: false)
                 }
                 VStack(alignment: .leading, spacing: 8) {
                     ServiceBadge()
-                    shortcut(L10n.text("口述"), binding: model.settings.hotkeyMain)
+                    shortcut(L10n.home("口述"), binding: model.settings.hotkeyMain)
                 }
             }
-            shortcut(L10n.text("翻译"), binding: model.settings.hotkeyTranslate)
-            shortcut(L10n.text("调用"), binding: model.settings.hotkeyAssistant)
+            shortcut(L10n.home("翻译"), binding: model.settings.hotkeyTranslate)
+            shortcut(L10n.home("调用"), binding: model.settings.hotkeyAssistant)
             Menu(L10n.text("试试听写")) {
                 Button(L10n.text("备忘录")) { model.actions?.openRecommendedApp("com.apple.Notes") }
                 Button(L10n.text("文本编辑")) { model.actions?.openRecommendedApp("com.apple.TextEdit") }
@@ -248,7 +248,7 @@ private struct HomeVersionFooter: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            InterfaceTypography.text(L10n.text("版本 {0}", "v" + Updater.currentVersion), size: 12)
+            InterfaceTypography.text(L10n.home("版本 {0}", "v" + Updater.currentVersion), size: 12)
                 .foregroundColor(Theme.homeLabel)
                 .lineLimit(1).minimumScaleFactor(0.8)
             Spacer(minLength: 0)
@@ -381,13 +381,13 @@ private struct EngineCard: View {
             EngineBrand.cleanup(providerID: model.settings.llmPresetID, modelID: model.settings.llmModel)
         }
         VStack(alignment: .leading, spacing: 0) {
-            InterfaceTypography.text(L10n.text("引擎"), size: Theme.homeFigureSize, weight: .medium)
+            InterfaceTypography.text(L10n.home("引擎"), size: Theme.homeFigureSize, weight: .medium)
             Spacer(minLength: 4)
             VStack(alignment: .leading, spacing: 9) {
-                EngineRow(symbol: "waveform", title: L10n.text("语音识别"), value: speech.name, detail: speech.detail,
+                EngineRow(symbol: "waveform", title: L10n.home("语音识别"), value: speech.name, detail: speech.detail,
                           brand: speechBrand)
                 Divider().overlay(Theme.homeBorder)
-                EngineRow(symbol: "sparkles", title: L10n.text("整理"), value: cleanup.name, detail: cleanup.detail,
+                EngineRow(symbol: "sparkles", title: L10n.home("整理"), value: cleanup.name, detail: cleanup.detail,
                           brand: cleanupBrand)
             }
             Spacer(minLength: 5)

@@ -19,12 +19,12 @@ struct PromptsPage: View {
     @State private var errorMessage: String?
 
     private static let quickTopics: [(label: String, query: String)] = [
-        ("Code Review", "code review"),
-        ("Debugging", "debug"),
-        ("Architecture", "architecture"),
-        ("Writing", "writing"),
+        (L10n.text("代码审查"), "code review"),
+        (L10n.text("调试"), "debug"),
+        (L10n.text("架构"), "architecture"),
+        (L10n.text("写作"), "writing"),
         ("SQL", "sql"),
-        ("Prompt", "prompt engineer"),
+        (L10n.text("提示词"), "prompt engineer"),
     ]
 
     var body: some View {
@@ -36,7 +36,7 @@ struct PromptsPage: View {
                     HStack(spacing: 5) {
                         Image(systemName: "plus.circle")
                             .font(.system(size: 12, weight: .semibold))
-                        Text(registeringMcp ? L10n.text("接入中…") : L10n.text("接入 技能与 MCP"))
+                        Text(registeringMcp ? L10n.text("接入中…") : L10n.text("接入技能与 MCP"))
                             .font(Theme.captionFont.weight(.medium))
                     }
                     .padding(.horizontal, 10)

@@ -40,9 +40,14 @@ enum L10n {
     static func text(_ key: String, _ arguments: Any...) -> String {
         render(key, arguments: arguments)
     }
+    /// Headings on the Home page are English in every interface language, like the page names.
+    /// Its buttons and small captions, and every other page, follow the interface language.
+    static func home(_ key: String, _ arguments: Any...) -> String {
+        render(key, arguments: arguments, language: "en")
+    }
     static func render(_ key: String, arguments: [Any], language selected: String? = nil) -> String {
         let current = selected ?? language
-        let template = current == "en" || shortLabels.contains(key) ? (english[key] ?? key) : key
+        let template = current == "en" ? (english[key] ?? key) : key
         guard !arguments.isEmpty else { return template }
         // Replace all slots in a single pass so user text containing {1} stays verbatim.
         var result = template
@@ -58,34 +63,10 @@ enum L10n {
         }
         return result
     }
-    /// Labels short and common enough to read at a glance stay English in the Chinese interface too.
-    /// Explanations, errors and onboarding are not listed here: those are read, so they stay Chinese.
-    static let shortLabels: Set<String> = [
-        "DeepSeek 官方 API", "就绪", "完成设置", "未选择语音模型", "豆包 ASR 2.0", "豆包录音文件识别模型 2.0", "重启本地服务",
-        "今天", "昨天", "M月d日 EEEE", "本地", "本地模型", "保留录音 5 分钟", "豆包 ASR 场景提示词",
-        "自定义场景提示词", "原文已是目标语言时", "自动切换（中 ⇄ 英）",
-        "首页", "历史", "词表", "提示词", "会议", "设置", "技能与 MCP", "通用", "听写", "翻译设置", "个性化", "模型", "引擎", "口述",
-        "翻译", "调用", "语音识别", "整理", "管理模型", "试试听写", "检查更新", "可更新", "已配置", "待配置 API Key", "钥匙串已锁定",
-        "版本 {0}", "更少", "更多", "全部", "已整理", "已用原文", "导出 JSON", "保留 ", "不保存", "24 小时", "1 周", "1 个月",
-        "1 年", "永久", "复制", "复制原话", "复制全文", "复制所选文字", "删除", "编辑", "取消", "保存", "关闭", "完成", "打开", "撤销",
-        "重试", "继续", "选择", "搜索", "导入", "预览", "返回", "停止", "放弃", "重启", "重新启动", "帮助", "联系我们", "重新整理",
-        "重试整理", "用这段录音重试", "记录详情", "听写结果", "原始识别", "已复制", "热词", "替换规则", "新增热词", "新增替换", "搜索词表", "替换为",
-        "识别文字", "管理词表", "导入音频", "开始录音", "结束录音", "取消转写", "会议模型", "听写模型", "配置音频上传", "解锁钥匙串",
-        "API Key 已验证", "去配置", "备用模型", "用 Touch ID 解锁", "快捷键", "粘贴上一条", "取消听写", "语言", "听写语言", "音频",
-        "麦克风", "测试麦克风", "停止测试", "自动检测", "自动识别", "提示音", "听写时静音", "整理选项", "公式格式", "Unicode 符号",
-        "LaTeX 源码", "快捷键翻译", "翻译快捷键", "翻译成", "显示翻译按钮", "首选译文语言", "跟随快捷键设置", "不显示按钮", "界面语言", "外观",
-        "跟随系统", "浅色", "深色", "开机启动", "在 Dock 中显示", "显示语音条", "新手引导", "隐私与数据", "权限", "辅助功能", "已允许", "允许",
-        "待授权", "未设置", "可选", "版本与更新", "当前版本 ", "高级", "更新下载源", "只用 GitHub", "镜像优先", "本地服务", "运行中",
-        "语音识别来源", "语音模型", "可下载的语音模型", "本地听写模型文件", "无本地文件", "更多模型", "下载", "下载模型", "已下载", "使用", "使用中",
-        "推荐", "整理模型", "服务商", "接口地址", "获取列表", "获取 API Key", "测试连接", "思考", "推理强度", "模型默认", "低", "中", "高",
-        "最高", "官网", "豆包语义顺滑", "打开编辑", "恢复默认", "恢复默认…", "听写整理提示词", "翻译提示词", "软件开发", "学术研究", "会议讨论",
-        "自定义", "不使用场景提示", "扫描本机 Skill", "扫描本机 MCP", "选择文件", "GitHub 链接", "从 GitHub 导入", "搜索工具",
-        "整理 Skill", "整理 MCP", "另存为 .md", "写作与编辑", "资料与研究", "代码与开发", "规划与决策", "数据与分析", "设计与创作", "学习与教学",
-        "运维与自动化", "其他", "待整理", "接入 技能与 MCP", "导入为 Skill", "分享", "活跃天数", "提示词模式", "打开设置", "打开系统设置",
-        "打开键盘设置", "退出 TypeLeast", "打开 TypeLeast", "更新 TypeLeast", "检查更新…", "历史…", "设置…", "关于 TypeLeast",
-        "隐藏 TypeLeast", "隐藏其他", "全部显示", "剪切", "拷贝", "粘贴", "全选", "重做", "窗口", "最小化", "缩放", "前置全部窗口",
-    ]
     static let english: [String: String] = [
+        "架构": "Architecture",
+        "调试": "Debugging",
+        "代码审查": "Code Review",
         "去配置": "Set Up",
         "备用模型": "Backup model",
         "还差一步：配置音频上传": "One step left: set up audio uploads",
@@ -1233,7 +1214,7 @@ enum L10n {
         "Apple Intelligence 不可用。请在系统设置检查是否已开启并下载模型。": "Apple Intelligence is unavailable. Check System Settings to make sure it is enabled and downloaded.",
         "Apple Intelligence 未能完成请求。": "Apple Intelligence could not complete the request.",
         "接入中…": "Connecting…",
-        "接入 技能与 MCP": "Add to Skills & MCP",
+        "接入技能与 MCP": "Add to Skills & MCP",
         "将 prompts.chat 远程 MCP 注册到 技能与 MCP 库，便于分配给 Claude Code / Codex / OpenCode": "Register the prompts.chat remote MCP in your Skills & MCP library for Claude Code, Codex, and OpenCode.",
         "搜索社区提示词（支持中英文，如：代码审查、周报、code review）": "Search community prompts (e.g. code review, debugging, architecture)",
         "搜索中…": "Searching…",
