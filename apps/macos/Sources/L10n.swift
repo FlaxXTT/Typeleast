@@ -18,6 +18,8 @@ enum L10n {
         return (preferred.first ?? "en").lowercased().hasPrefix("zh") ? "zh-Hans" : "en"
     }
     static var language = resolve(UserDefaults.standard.string(forKey: preferenceKey))
+    /// Chinese sentences follow each other without a space.
+    static var sentenceGap: String { language == "en" ? " " : "" }
     static var locale: Locale {
         Locale(identifier: language == "en" ? "en_US" : "zh_CN")
     }
@@ -538,7 +540,7 @@ enum L10n {
         "选择编辑器": "Choose an editor",
         "恢复默认…": "Restore default…",
         "恢复默认提示词？": "Restore the default prompt?",
-        "编辑 {0}": "Edit {0}",
+        "编辑{0}": "Edit {0}",
         "无法准备提示词文件。": "Could not prepare the prompt file.",
         "无法打开提示词文件。": "Could not open the prompt file.",
         "已恢复默认提示词。": "Default prompt restored.",
@@ -920,7 +922,6 @@ enum L10n {
         "听写结束后再更新。": "Update after dictation stops.",
         "听写语言": "Dictation language",
         "听到了 ✓": "Voice detected ✓",
-        "听到了。{0} 秒后关闭麦克风": "Voice detected. Microphone closes in {0} s",
         "在 Dock 中显示": "Show in Dock",
         "在任何 App 里按 {0} 听写。": "Press {0} in any app to dictate.",
         "在任何 App 里按 Fn 说话，再按一下结束。文字写到光标处。": "Press Fn in any app to speak. Press again to stop. The text goes to the cursor.",
@@ -1016,7 +1017,7 @@ enum L10n {
         "当前版本 ": "Version ",
         "安全输入已开启，未写入。": "Secure Input is active. Text was not inserted.",
         "录音在本机识别。": "Speech is recognized on this Mac.",
-        "录音发往 {0}。": "Recordings are sent to {0}.",
+        "录音发往{0}。": "Recordings are sent to {0}.",
         "联网整理会发送文字，自动隐藏部分凭据。": "Online cleanup sends text and masks some credentials.",
         "录音太短（%.2f 秒）": "Recording too short (%.2f s)",
         "微信": "WeChat",
@@ -1098,7 +1099,6 @@ enum L10n {
         "正在下载更新 ": "Downloading update ",
         "正在下载语音模型": "Downloading speech model",
         "正在听 ": "Listening ",
-        "正在听…请说话，条变蓝表示听到了": "Listening… Speak. The bar becomes blue when it hears you",
         "正在听写": "Dictation in progress",
         "正在安装更新，TypeLeast 会重新打开…": "Installing update. TypeLeast opens again…",
         "正在检查更新…": "Checking for updates…",
@@ -1222,7 +1222,6 @@ enum L10n {
         "内生 prompts.chat 提示词库": "Built-in prompts.chat Library",
         "搜索后可复制，或存为 Skill。": "Search, then copy or save as a Skill.",
         "加载完整提示词…": "Loading full prompt…",
-        "已复制到剪贴板": "Copied to clipboard",
         "导入中…": "Importing…",
         "导入为 Skill": "Import as Skill",
         "选择左侧条目预览完整提示词": "Select a prompt on the left to preview its full text.",

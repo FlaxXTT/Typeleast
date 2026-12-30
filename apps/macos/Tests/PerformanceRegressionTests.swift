@@ -129,6 +129,25 @@ func dashboardMotionTests() {
             EngineBrand.cleanup(providerID: "custom", modelID: "custom/private"), nil)
 }
 
+/// The window used to grow by the title bar's height when it appeared, which left the close,
+/// minimise and zoom buttons in the bottom-left corner.
+func onboardingWindowTests(_ wait: (TimeInterval) -> Void) {
+    let onboarding = OnboardingWindowController(model: AppModel(loadCacheImmediately: false))
+    let before = Set(NSApp.windows.map(ObjectIdentifier.init))
+    onboarding.show()
+    defer { onboarding.close() }
+    guard let window = NSApp.windows.first(where: { !before.contains(ObjectIdentifier($0)) && $0.styleMask.contains(.titled) }),
+          let close = window.standardWindowButton(.closeButton), let frame = close.superview else {
+        check("the onboarding window opens with a close button", false)
+        return
+    }
+    wait(0.4)
+    checkEq("the onboarding window keeps its size once shown", window.frame.size, NSSize(width: 940, height: 610))
+    checkEq("the onboarding close button stays 14 points from the top",
+            window.frame.height - frame.convert(close.bounds, from: close).maxY, 14)
+    checkEq("the onboarding window has a name", window.title, "TypeLeast")
+}
+
 func dashboardWindowTests() {
     func wait(_ seconds: TimeInterval) { RunLoop.current.run(until: Date().addingTimeInterval(seconds)) }
     func waitFor(_ condition: () -> Bool) -> Bool {
@@ -150,6 +169,7 @@ func dashboardWindowTests() {
     cancelledTranscriptionToastTests()
     pageTransitionRenderingTests()
     homeEntryMaskTests()
+    onboardingWindowTests(wait)
 
     let model = AppModel(loadCacheImmediately: false)
     let hub = HubWindowController(model: model)
@@ -169,6 +189,18 @@ func dashboardWindowTests() {
     check("the mask is removed once shell and cache are ready", mask.superview == nil)
     check("the shell is visible before its dashboard deliveries", model.stats == nil && !model.activityReady)
     check("statistics and activity both reach the visible shell", waitFor { model.stats != nil && model.activityReady })
+
+    // The Home page once redrew on every display frame for as long as it was open.
+    func mainThreadCPU() -> Double {
+        var time = timespec()
+        clock_gettime(CLOCK_THREAD_CPUTIME_ID, &time)
+        return Double(time.tv_sec) + Double(time.tv_nsec) / 1e9
+    }
+    wait(HeatmapMotion.finishTime(columns: 20) + 2)
+    let cpuBefore = mainThreadCPU()
+    wait(2)
+    let homeCPU = (mainThreadCPU() - cpuBefore) / 2
+    check("Home uses no CPU once its entrance has finished (\(Int(homeCPU * 100))%)", homeCPU < 0.05)
 
     hub.applicationDidBecomeActive()
     let initialPresentation = model.homePresentationID

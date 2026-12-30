@@ -6,12 +6,14 @@ TypeLeast：按一下，说话。再按一下，文字写到光标处。
 - 整理服务回应慢时，约 2–3 秒后自动重发，先回来的先用；只有一个 API Key 也有效。
 - DeepSeek 独立复审过慢时跳过，直接输入已整理好的文字。
 - 选择中文界面时，设置、菜单和各页内容均为中文；导航和首页标题保持英文。
+- 修复停在首页时持续占用 CPU 的问题。
 <!-- /typeleast-update -->
 
 <!-- typeleast-update:en -->
 - When the cleanup service is slow, the request is sent again after 2–3 seconds and the first answer is used. One API key is enough.
 - A slow DeepSeek review is skipped, and the finished text is inserted right away.
 - The Chinese interface now uses Chinese in Settings, menus and every page. Page names and Home headings stay English.
+- Fixed constant CPU use while the Home page is open.
 <!-- /typeleast-update -->
 
 ## 安装 / Installation

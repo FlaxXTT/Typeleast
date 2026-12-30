@@ -6,7 +6,8 @@ import QuartzCore
 /// Finite frame schedules leave the dashboard idle once each animation finishes.
 private func animationFrames(from start: Date, duration: TimeInterval) -> [Date] {
     let frameCount = Int(ceil(duration * 60))
-    return (0...frameCount).map { start.addingTimeInterval(min(Double($0) / 60, duration)) }
+    // macOS 27 keeps redrawing a timeline that has run out of dates, so the last one never comes.
+    return (0...frameCount).map { start.addingTimeInterval(min(Double($0) / 60, duration)) } + [.distantFuture]
 }
 
 struct CountUpTransition {

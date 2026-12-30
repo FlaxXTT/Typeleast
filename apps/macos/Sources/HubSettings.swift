@@ -322,9 +322,7 @@ struct SettingsPage: View {
 
     private var audio: some View {
         SettingsSection(title: L10n.text("音频")) {
-            SettingRow(title: L10n.text("麦克风"), detail: meter.running
-                       ? (meter.heardVoice ? L10n.text("听到了。{0} 秒后关闭麦克风", Int(MicMeter.maxSeconds)) : L10n.text("正在听…请说话，条变蓝表示听到了"))
-                       : "") {
+            SettingRow(title: L10n.text("麦克风"), detail: nil) {
                 HStack(spacing: 12) {
                     LevelBars(level: meter.level)
                     Button(meter.running ? L10n.text("停止") : L10n.text("测试麦克风")) {
@@ -396,7 +394,7 @@ struct SettingsPage: View {
             ToggleRow(title: L10n.text("保留录音 5 分钟"), detail: nil,
                       isOn: model.setting(\.keepAudio24h))
             NoteRow(symbol: "lock", text: model.settings.onlineASRProvider.recordingPrivacyText
-                    + " " + L10n.text("联网整理会发送文字，自动隐藏部分凭据。"),
+                    + L10n.sentenceGap + L10n.text("联网整理会发送文字，自动隐藏部分凭据。"),
                     action: nil, perform: nil)
         }
     }
@@ -1239,7 +1237,7 @@ private struct PromptFileRow: View {
                 }
                 .menuStyle(.borderlessButton)
                 .hoverFeedback()
-                .accessibilityLabel(L10n.text("编辑 {0}", title))
+                .accessibilityLabel(L10n.text("编辑{0}", title))
             }
             if let message {
                 Text(message).font(Theme.captionFont).foregroundColor(Theme.secondary)

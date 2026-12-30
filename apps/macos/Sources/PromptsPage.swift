@@ -16,6 +16,7 @@ struct PromptsPage: View {
     @State private var importingSkill = false
     @State private var registeringMcp = false
     @State private var statusMessage: String?
+    @State private var copiedContent: String?
     @State private var errorMessage: String?
 
     private static let quickTopics: [(label: String, query: String)] = [
@@ -226,10 +227,10 @@ struct PromptsPage: View {
                             Button {
                                 NSPasteboard.general.clearContents()
                                 NSPasteboard.general.setString(detail.content, forType: .string)
-                                statusMessage = L10n.text("已复制到剪贴板")
-                                errorMessage = nil
+                                copiedContent = detail.content
                             } label: {
-                                Label(L10n.text("复制"), systemImage: "doc.on.doc")
+                                let copied = copiedContent == detail.content
+                                Label(L10n.text(copied ? "已复制" : "复制"), systemImage: copied ? "checkmark" : "doc.on.doc")
                                     .font(Theme.captionFont.weight(.medium))
                                     .padding(.horizontal, 10)
                                     .padding(.vertical, 5)

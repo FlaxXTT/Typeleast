@@ -147,7 +147,6 @@ enum AudioInputSelector {
 final class MicMeter: ObservableObject {
     @Published private(set) var level: Float = 0
     @Published private(set) var running = false
-    @Published private(set) var heardVoice = false
 
     private var engine: AVAudioEngine?
     private var autoStop: Timer?
@@ -160,7 +159,6 @@ final class MicMeter: ObservableObject {
     /// never from onAppear, so showing a page alone never turns the microphone on.
     func start(deviceUID: String) {
         stop()
-        heardVoice = false
         guard AVCaptureDevice.authorizationStatus(for: .audio) == .authorized else { return }
         let engine = AVAudioEngine()
         AudioInputSelector.apply(deviceID: AudioDevices.deviceID(forUID: deviceUID), to: engine)
@@ -172,7 +170,6 @@ final class MicMeter: ObservableObject {
             DispatchQueue.main.async {
                 guard let self = self, self.running else { return }
                 self.level = Recorder.smoothLevel(previous: self.level, sample: Recorder.loudness(rms: rms))
-                if rms > 0.02 { self.heardVoice = true }
             }
         }
         do {

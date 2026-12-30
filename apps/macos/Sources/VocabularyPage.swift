@@ -250,7 +250,7 @@ struct VocabularyPage: View {
         var body: some View {
             let conflict = duplicate(draft)
             VStack(alignment: .leading, spacing: 14) {
-                Text(draft.editing ? L10n.text("编辑 {0}", draft.tab.title) : draft.tab.addTitle)
+                Text(draft.editing ? L10n.text("编辑{0}", draft.tab.title) : draft.tab.addTitle)
                     .font(.headline)
                 if draft.tab == .hotwords { field("热词", text: $draft.original) }
                 else {

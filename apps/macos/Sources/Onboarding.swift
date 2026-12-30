@@ -87,7 +87,12 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
             practice.enter(nil)
             let host = NSHostingController(rootView: OnboardingView(practice: practice, finish: { [weak self] exit in self?.finish(exit) })
                 .environmentObject(model))
+            // The page fills the window, title bar included. Otherwise the title bar's safe area makes
+            // the window taller when it appears, and AppKit moves the window buttons to the bottom corner.
+            host.sizingOptions = []
+            host.safeAreaRegions = []
             let window = NSWindow(contentViewController: host)
+            window.title = "TypeLeast"
             window.styleMask = [.titled, .closable, .fullSizeContentView]
             window.titlebarAppearsTransparent = true
             window.titleVisibility = .hidden
